@@ -21,6 +21,15 @@
 - Static UI assets are served with `Cache-Control: no-cache` (ETag revalidation), and module imports are versioned, so an updated build never runs stale cached JavaScript.
 - Tests: 6 new regression tests (23–28); 28 total.
 
+### Data integrity — fresh installs and startup seeding (found while building the .exe)
+- A fresh install on a PC that had the original Excel workbooks on the Desktop silently imported real patients and visits at first launch (startup fell back to `hc_data_validator`'s hard-coded `C:\Users\Pc\Desktop\*.xlsx` paths). Startup no longer imports spreadsheets; Excel data enters only through the Excel Import tool.
+- Removed the hard-coded sample patients (real names and PINs) and sample visits from `db_visits.py`; a fresh install starts with only the demo patient.
+- Startup no longer refills a service from the seed file whenever that service has zero visits; seeding runs only on the one-time import or an explicit reset (previously deleted visits could reappear).
+- The demo database keeps the "seed import done" marker so first launch never re-imports.
+- UI placeholders no longer show a real patient PIN.
+- Verified with the built exe: fresh install = 1 demo patient, 0 visits; a copy of the live database is unchanged after startup (74 patients, 249 visits, 306 requests, totals identical).
+- Tests: 3 new regression tests (29–31); 31 total.
+
 ## [2.0.0] — 2026-11-16
 
 ### Native Desktop Shell (Step 2)

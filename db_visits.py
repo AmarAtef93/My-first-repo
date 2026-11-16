@@ -142,82 +142,6 @@ INITIAL_STAFF_BY_SERVICE: dict[str, list[tuple[str, str, str]]] = {
     ],
 }
 
-INITIAL_HOMECARE_PATIENTS = [
-    ("30015285", "MONA ABDELSATAR MOHAMED", 10),
-    ("30055544", "Ayman Mohamed Rizk", 10),
-    ("30052517", "Mahry Moustafa Mokhtar", 10),
-    ("300715681", "Mohamed Moustafa ElShaer", 10),
-    ("30059417", "Aziza Ali Abdelhamid", 10),
-    ("30060801", "Aly El-Sayed Afify", 10),
-]
-
-INITIAL_VISITS_BY_SERVICE: dict[str, list[tuple[str, str, str, str, str]]] = {
-    "physio": [
-        ("30015285", "101375", "2026-08-30", "2026-09-03", "Initial PT Assessment & Lumbar Mobilization"),
-        ("30015285", "101375", "2026-09-06", "2026-09-08", "TENS & Therapeutic Exercises"),
-        ("30015285", "101375", "2026-09-10", "2026-09-13", "Core Strengthening & ROM"),
-        ("30015285", "101375", "2026-09-13", "2026-09-15", "Myofascial Release & Stretching"),
-        ("30059417", "100688", "2026-09-06", "2026-09-08", "Cervical Spine Evaluation"),
-        ("30059417", "100688", "2026-09-08", "2026-09-10", "Postural Correction & Ultrasound"),
-        ("30059417", "100688", "2026-09-12", "2026-09-15", "Isometric Neck Exercises"),
-        ("30059417", "100688", "2026-09-13", "2026-09-15", "Manual Traction & Mobilization"),
-        ("30059417", "100688", "2026-09-15", "2026-09-17", "Progressive Resistance Protocol"),
-        ("30060801", "100688", "2026-09-06", "2026-09-08", "Knee Rehab Assessment"),
-        ("30060801", "101113", "2026-09-08", "2026-09-10", "Quadriceps Strengthening & Cryotherapy"),
-        ("30060801", "101113", "2026-09-10", "2026-09-13", "Patellar Mobilization & Gait Training"),
-        ("30060801", "101113", "2026-09-13", "2026-09-15", "Proprioception & Balance Protocol"),
-        ("300715681", "101375", "2026-09-06", "2026-09-06", "Acute Muscular Spasm Evaluation"),
-        ("300715681", "101113", "2026-09-07", "2026-09-08", "Deep Tissue Release & TENS"),
-        ("30015285", "101375", "2026-09-15", "2026-09-17", "Lumbar Stabilization Session"),
-        ("30015285", "101375", "2026-09-17", "2026-09-20", "Functional Mobility & Resistance"),
-        ("30015285", "101375", "2026-09-22", "2026-09-24", "Ergonomic & Postural Re-education"),
-        ("30015285", "101375", "2026-09-24", "2026-09-24", "Final Rehab Protocol & Home Exercise Plan"),
-    ],
-    "nursing": [
-        ("30015285", "200101", "2026-09-01", "2026-09-03", "Post-Op Wound Inspection & Sterile Dressing"),
-        ("30015285", "200103", "2026-09-03", "2026-09-05", "Hydrocolloid Dressing & Exudate Assessment"),
-        ("30015285", "200103", "2026-09-06", "2026-09-08", "Wound Healing Review & Granulation Check"),
-        ("30055544", "200102", "2026-09-02", "2026-09-04", "Vital Signs Monitoring & Morning Glycemic Profile"),
-        ("30055544", "200104", "2026-09-04", "2026-09-06", "Peripheral IV Cannula Flush & Antibiotic Administration"),
-        ("30055544", "200102", "2026-09-07", "2026-09-09", "Electrolyte Hydration Infusion & BP Check"),
-        ("30052517", "200105", "2026-09-02", "2026-09-05", "Foley Catheter Care & Urine Bag Replacement"),
-        ("30052517", "200105", "2026-09-05", "2026-09-08", "Bladder Irrigation & Skin Integrity Check"),
-        ("30059417", "200101", "2026-09-03", "2026-09-05", "Subcutaneous Insulin Protocol & Injection Education"),
-        ("30059417", "200104", "2026-09-05", "2026-09-07", "IV Iron Sucrose Infusion Protocol"),
-        ("30059417", "200101", "2026-09-07", "2026-09-10", "Wound Margin Measurement & Antiseptic Care"),
-        ("30060801", "200103", "2026-09-04", "2026-09-06", "Knee Surgical Incision Care & Suture Inspection"),
-        ("30060801", "200103", "2026-09-06", "2026-09-08", "Staple Removal (Partial) & Steri-Strip Application"),
-        ("30060801", "200102", "2026-09-09", "2026-09-12", "Final Wound Closure Evaluation & Dry Dressing"),
-    ],
-    "doctor": [
-        ("30015285", "300201", "2026-08-28", "2026-09-05", "Comprehensive Geriatric Medical Evaluation & Lab Order"),
-        ("30015285", "300201", "2026-09-05", "2026-09-19", "Post-Discharge Medication Reconciliation & HTN Review"),
-        ("30055544", "300203", "2026-09-01", "2026-09-08", "Cardiovascular Checkup & CHF Stability Assessment"),
-        ("30055544", "300203", "2026-09-08", "2026-09-22", "Diuretic Dose Adjustment & Echocardiogram Review"),
-        ("30052517", "300202", "2026-09-03", "2026-09-10", "Cognitive Assessment & Geriatric Polypharmacy Check"),
-        ("30052517", "300202", "2026-09-10", "2026-09-24", "Caregiver Counseling & Osteoporosis Management"),
-        ("30059417", "300201", "2026-09-02", "2026-09-09", "Uncontrolled Diabetes Review & Insulin Titration"),
-        ("30060801", "300201", "2026-09-04", "2026-09-18", "Orthopedic Post-Operative Clinical Clearance"),
-    ],
-    "lab": [
-        ("30015285", "400301", "2026-08-30", "2026-09-06", "Venipuncture: CBC, Serum Creatinine, Liver Enzymes"),
-        ("30015285", "400301", "2026-09-06", "2026-09-13", "Fasting Blood Glucose & Lipid Profile Sample"),
-        ("30055544", "400302", "2026-09-01", "2026-09-08", "Bedside Rapid INR Testing (Target 2.0-3.0)"),
-        ("30055544", "400302", "2026-09-08", "2026-09-15", "Follow-up Bedside INR (INR: 2.4 - Optimal)"),
-        ("30052517", "400303", "2026-09-02", "2026-09-09", "Clean Catch Urinalysis & Urine Culture Sampling"),
-        ("30052517", "400303", "2026-09-09", "2026-09-16", "Serum Electrolytes (Sodium, Potassium, Chloride)"),
-        ("30059417", "400301", "2026-09-03", "2026-09-10", "Glycated Hemoglobin (HbA1c) & Microalbuminuria"),
-        ("30059417", "400302", "2026-09-10", "2026-09-17", "Complete Metabolic Panel & Serum Ferritin"),
-        ("30060801", "400301", "2026-09-04", "2026-09-11", "Inflammatory Markers (CRP & ESR) Post-Surgery"),
-        ("300715681", "400303", "2026-09-05", "2026-09-12", "Mobile 12-Lead Electrocardiogram (ECG) Recording"),
-    ],
-    "emergency": [
-        ("300715681", "800701", "2026-09-06", "2026-09-07", "Acute Chest Pain Triage & Immediate SGH Alex West Admission"),
-        ("300715681", "800702", "2026-09-07", "2026-09-09", "Post-ER Stabilization & Home Care Transition Plan"),
-        ("30052517", "800703", "2026-09-08", "2026-09-09", "Sudden Desaturation Triage, Mobile ICU O2 Delivery"),
-        ("30055544", "800701", "2026-09-10", "2026-09-11", "Severe Hypotensive Crisis Triage & ER Escalation"),
-    ],
-}
 
 _SERVICES_SEEDED = False
 
@@ -238,14 +162,10 @@ def _load_validated_hc_seed() -> dict[str, Any] | None:
                     return data
             except Exception:
                 pass
-    try:
-        import hc_data_validator
-
-        res = hc_data_validator.validate_and_prepare_excel_files()
-        if res and res.get("visits"):
-            return res
-    except Exception:
-        pass
+    # Deliberately no fallback to hc_data_validator's hard-coded Desktop workbooks:
+    # startup must never silently import patient spreadsheets from the user's
+    # Desktop (it turned the shipped demo DB into real patient data on this PC).
+    # Excel data enters only through the explicit Excel Import tool.
     return None
 
 
@@ -328,7 +248,10 @@ def ensure_physio_seeded(force_reset: bool = False, service_type: str | None = N
         conn.execute(f"DELETE FROM homecare_patient_targets WHERE service_type NOT IN ({placeholders})", active_keys)
 
         now = time.time()
-        if seed_bundle:
+        # Seed patients/visits only on the one-time import or an explicit reset.
+        # Previously any service with zero visits was refilled from the seed on every
+        # start, resurrecting deleted visits and filling fresh installs with real data.
+        if seed_bundle and (force_reset or needs_excel_migration):
             # 1. Seed Validated Excel Patients (18 canonical patients)
             pat_cnt = conn.execute("SELECT COUNT(*) FROM clinical_patients").fetchone()[0]
             if pat_cnt == 0:
@@ -410,14 +333,9 @@ def ensure_physio_seeded(force_reset: bool = False, service_type: str | None = N
             conn.execute(
                 "INSERT OR REPLACE INTO clinical_settings (key, value) VALUES ('hc_excel_5files_v4_master2026', '1')"
             )
-        else:
-            # Fallback hardcoded seed if validated_hc_seed.json is absent
-            pat_cnt = conn.execute("SELECT COUNT(*) FROM clinical_patients").fetchone()[0]
-            if pat_cnt == 0:
-                conn.executemany(
-                    "INSERT OR REPLACE INTO clinical_patients (pin, name, target_sessions) VALUES (?, ?, ?)",
-                    INITIAL_HOMECARE_PATIENTS,
-                )
+        elif not seed_bundle:
+            # Without a validated seed, only the staff directory is pre-filled.
+            # No patients or visits are ever invented: a fresh install starts empty.
             for svc_id, staff_list in INITIAL_STAFF_BY_SERVICE.items():
                 if service_type and service_type != svc_id and force_reset:
                     continue
@@ -426,17 +344,6 @@ def ensure_physio_seeded(force_reset: bool = False, service_type: str | None = N
                     conn.executemany(
                         "INSERT OR REPLACE INTO clinical_staff (id, name, service_type, role_title) VALUES (?, ?, ?, ?)",
                         [(sid, sname, svc_id, srole) for (sid, sname, srole) in staff_list],
-                    )
-            for svc_id, visit_list in INITIAL_VISITS_BY_SERVICE.items():
-                if service_type and service_type != svc_id and force_reset:
-                    continue
-                svc_vis_cnt = conn.execute("SELECT COUNT(*) FROM clinical_visits WHERE service_type = ?", (svc_id,)).fetchone()[0]
-                if svc_vis_cnt == 0:
-                    conn.executemany(
-                        """INSERT INTO clinical_visits 
-                           (patient_pin, doctor_id, visit_date, next_visit_date, notes, created_at, service_type) 
-                           VALUES (?, ?, ?, ?, ?, ?, ?)""",
-                        [(pin, did, vdate, nvdate, notes, now, svc_id) for (pin, did, vdate, nvdate, notes) in visit_list],
                     )
 
         # 4. Seed Default Targets in Settings

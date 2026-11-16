@@ -32,7 +32,11 @@ CLEARED_TABLES = (
 )
 
 # Settings that embed import reports (patient names, PINs, file names).
-CLEARED_SETTINGS = ("latest_excel_audit_report", "hc_excel_5files_v4_master2026")
+CLEARED_SETTINGS = ("latest_excel_audit_report",)
+
+# Marks the one-time Excel seed import as done so a fresh install never tries
+# to (re)import spreadsheets into the demo database.
+IMPORT_DONE_MARKER = ("hc_excel_5files_v4_master2026", "1")
 
 DEMO_PATIENT = ("90000001", "Demo Patient (Sample)", 10, "01000000000", "Smouha", "مريض تجريبي")
 
@@ -74,6 +78,9 @@ def build_demo_database(output_path: str, source_path: str | None = None) -> dic
             if _table_exists(conn, "clinical_settings"):
                 conn.executemany(
                     "DELETE FROM clinical_settings WHERE key = ?", [(k,) for k in CLEARED_SETTINGS]
+                )
+                conn.execute(
+                    "INSERT OR REPLACE INTO clinical_settings (key, value) VALUES (?, ?)", IMPORT_DONE_MARKER
                 )
             if _table_exists(conn, "sqlite_sequence"):
                 conn.execute("DELETE FROM sqlite_sequence")

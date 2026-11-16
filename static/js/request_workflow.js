@@ -319,7 +319,7 @@
               <div class="form-group">
                 <label for="reqPatientInput">Patient PIN or Name <span class="req-star">*</span></label>
                 <div class="patient-search-wrapper">
-                  <input type="text" id="reqPatientInput" class="form-input" placeholder="Type PIN (e.g. 30015285) or patient name..." list="patientsDatalist" onchange="window.handlePatientSelected(this.value)" required>
+                  <input type="text" id="reqPatientInput" class="form-input" placeholder="Type PIN or patient name..." list="patientsDatalist" onchange="window.handlePatientSelected(this.value)" required>
                   <datalist id="patientsDatalist">
                     ${state.patientsList.map(p => `<option value="${p.pin}">${escapeHtml(p.name)} (${p.district || 'Alexandria'})</option>`).join('')}
                   </datalist>

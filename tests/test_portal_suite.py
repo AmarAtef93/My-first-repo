@@ -546,6 +546,70 @@ class SecurityHardeningTests(unittest.TestCase):
                         offenders.append(f"{os.path.relpath(path, ROOT)}:{n}")
         self.assertEqual(offenders, [], "API URLs opened without the session header")
 
+    def test_29_startup_never_imports_desktop_spreadsheets(self) -> None:
+        import db_visits
+        import hc_data_validator
+
+        empty = tempfile.mkdtemp(prefix="sgh_hc_noseed_")
+        self.addCleanup(lambda: shutil.rmtree(empty, ignore_errors=True))
+        calls = []
+        orig = (db_visits.DATA_DIR, db_visits.BUNDLE_DIR, hc_data_validator.validate_and_prepare_excel_files)
+
+        def _restore():
+            db_visits.DATA_DIR, db_visits.BUNDLE_DIR, hc_data_validator.validate_and_prepare_excel_files = orig
+
+        self.addCleanup(_restore)
+        db_visits.DATA_DIR = empty
+        db_visits.BUNDLE_DIR = empty
+        hc_data_validator.validate_and_prepare_excel_files = lambda *a, **k: calls.append(1) or {"visits": [{}]}
+        self.assertIsNone(db_visits._load_validated_hc_seed())
+        self.assertEqual(calls, [], "startup fell back to importing Desktop Excel files")
+
+    def test_30_demo_db_marks_seed_import_done(self) -> None:
+        sys.path.insert(0, os.path.join(ROOT, "scripts"))
+        import build_demo_db
+
+        out_dir = tempfile.mkdtemp(prefix="sgh_hc_demo2_")
+        self.addCleanup(lambda: shutil.rmtree(out_dir, ignore_errors=True))
+        out = os.path.join(out_dir, "demo.db")
+        build_demo_db.build_demo_database(out, source_path=db_core.DB_PATH)
+        demo = sqlite3.connect(out)
+        try:
+            row = demo.execute(
+                "SELECT value FROM clinical_settings WHERE key = 'hc_excel_5files_v4_master2026'").fetchone()
+        finally:
+            demo.close()
+        self.assertEqual(row[0], "1")
+
+    def test_31_fresh_install_startup_adds_no_patients_or_visits(self) -> None:
+        sys.path.insert(0, os.path.join(ROOT, "scripts"))
+        import build_demo_db
+        import db_visits
+
+        out_dir = tempfile.mkdtemp(prefix="sgh_hc_demo3_")
+        self.addCleanup(lambda: shutil.rmtree(out_dir, ignore_errors=True))
+        demo = os.path.join(out_dir, "demo.db")
+        build_demo_db.build_demo_database(demo, source_path=db_core.DB_PATH)
+
+        original = db_core.DB_PATH
+        db_core.DB_PATH = demo
+        self.addCleanup(lambda: setattr(db_core, "DB_PATH", original))
+        # Mirror a cold start of the app: module not yet seeded, normal (non-reset) path.
+        seeded_before = db_visits._SERVICES_SEEDED
+        self.addCleanup(lambda: setattr(db_visits, "_SERVICES_SEEDED", seeded_before))
+        db_visits._SERVICES_SEEDED = False
+        db_visits.ensure_physio_seeded(force_reset=False)
+        db.backfill_legacy_visits_to_requests()
+
+        conn = sqlite3.connect(demo)
+        try:
+            counts = {t: conn.execute(f"SELECT COUNT(*) FROM {t}").fetchone()[0]
+                      for t in ("clinical_patients", "clinical_visits", "hc_requests")}
+        finally:
+            conn.close()
+        self.assertEqual(counts, {"clinical_patients": 1, "clinical_visits": 0, "hc_requests": 0})
+        self.assertFalse(hasattr(db_visits, "INITIAL_HOMECARE_PATIENTS"))
+
     def test_28_static_assets_always_revalidated(self) -> None:
         r = self.client.get("/static/js/core/api_client.js")
         self.assertEqual(r.status_code, 200)

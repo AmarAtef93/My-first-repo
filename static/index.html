@@ -1892,14 +1892,46 @@
       </div>
       <div id="loginErrorMsg" style="display:none; background:var(--danger-soft); color:var(--danger); border:1px solid var(--danger); border-radius:6px; padding:8px 10px; font-size:13px; margin-bottom:12px;"></div>
       <label for="loginUsername" style="display:block; font-size:13px; font-weight:600; margin-bottom:4px;">Username</label>
-      <input id="loginUsername" name="username" type="text" required autocomplete="username" placeholder="admin / coordinator / clinician / viewer" style="width:100%; padding:9px 10px; border:1px solid var(--border); border-radius:6px; margin-bottom:12px; font-size:14px;" />
+      <input id="loginUsername" name="username" type="text" required autocomplete="username" maxlength="40" style="width:100%; padding:9px 10px; border:1px solid var(--border); border-radius:6px; margin-bottom:12px; font-size:14px;" />
       <label for="loginPassword" style="display:block; font-size:13px; font-weight:600; margin-bottom:4px;">Password</label>
       <input id="loginPassword" name="password" type="password" required autocomplete="current-password" style="width:100%; padding:9px 10px; border:1px solid var(--border); border-radius:6px; margin-bottom:16px; font-size:14px;" />
       <button type="submit" class="ds-btn ds-btn-primary" style="width:100%; padding:10px;">Sign In</button>
     </form>
+
+    <!-- First-run: create the administrator account (shown only when no Admin exists) -->
+    <form id="setupForm" style="display:none; background:var(--surface); color:var(--text); border:1px solid var(--border); border-radius:14px; padding:28px 32px; width:100%; max-width:380px; box-shadow:0 20px 50px rgba(0,0,0,0.35);">
+      <h2 style="margin:0 0 4px; font-size:18px;">Create administrator</h2>
+      <div style="font-size:12px; color:var(--text-muted); margin-bottom:16px;">First launch. This account manages users, backups and the audit log.</div>
+      <div id="setupErrorMsg" role="alert" style="display:none; background:var(--danger-soft); color:var(--danger); border:1px solid var(--danger); border-radius:6px; padding:8px 10px; font-size:13px; margin-bottom:12px;"></div>
+      <label for="setupFullName" style="display:block; font-size:13px; font-weight:600; margin-bottom:4px;">Full name</label>
+      <input id="setupFullName" type="text" maxlength="80" autocomplete="name" style="width:100%; padding:9px 10px; border:1px solid var(--border); border-radius:6px; margin-bottom:12px; font-size:14px;" />
+      <label for="setupUsername" style="display:block; font-size:13px; font-weight:600; margin-bottom:4px;">Username</label>
+      <input id="setupUsername" type="text" required maxlength="40" autocomplete="username" style="width:100%; padding:9px 10px; border:1px solid var(--border); border-radius:6px; margin-bottom:12px; font-size:14px;" />
+      <label for="setupPassword" style="display:block; font-size:13px; font-weight:600; margin-bottom:4px;">Password</label>
+      <input id="setupPassword" type="password" required minlength="10" maxlength="128" autocomplete="new-password" style="width:100%; padding:9px 10px; border:1px solid var(--border); border-radius:6px; margin-bottom:12px; font-size:14px;" />
+      <label for="setupPassword2" style="display:block; font-size:13px; font-weight:600; margin-bottom:4px;">Confirm password</label>
+      <input id="setupPassword2" type="password" required minlength="10" maxlength="128" autocomplete="new-password" style="width:100%; padding:9px 10px; border:1px solid var(--border); border-radius:6px; margin-bottom:6px; font-size:14px;" />
+      <div style="font-size:12px; color:var(--text-muted); margin-bottom:16px;">At least 10 characters, with letters and numbers.</div>
+      <button type="submit" class="ds-btn ds-btn-primary" style="width:100%; padding:10px;">Create and sign in</button>
+    </form>
+
+    <!-- Forced password change (default password or admin-reset account) -->
+    <form id="changePasswordForm" style="display:none; background:var(--surface); color:var(--text); border:1px solid var(--border); border-radius:14px; padding:28px 32px; width:100%; max-width:380px; box-shadow:0 20px 50px rgba(0,0,0,0.35);">
+      <h2 style="margin:0 0 4px; font-size:18px;">Choose a new password</h2>
+      <div style="font-size:12px; color:var(--text-muted); margin-bottom:16px;">Your current password must be replaced before you continue.</div>
+      <div id="changePwErrorMsg" role="alert" style="display:none; background:var(--danger-soft); color:var(--danger); border:1px solid var(--danger); border-radius:6px; padding:8px 10px; font-size:13px; margin-bottom:12px;"></div>
+      <label for="changePwCurrent" style="display:block; font-size:13px; font-weight:600; margin-bottom:4px;">Current password</label>
+      <input id="changePwCurrent" type="password" required maxlength="128" autocomplete="current-password" style="width:100%; padding:9px 10px; border:1px solid var(--border); border-radius:6px; margin-bottom:12px; font-size:14px;" />
+      <label for="changePwNew" style="display:block; font-size:13px; font-weight:600; margin-bottom:4px;">New password</label>
+      <input id="changePwNew" type="password" required minlength="10" maxlength="128" autocomplete="new-password" style="width:100%; padding:9px 10px; border:1px solid var(--border); border-radius:6px; margin-bottom:12px; font-size:14px;" />
+      <label for="changePwNew2" style="display:block; font-size:13px; font-weight:600; margin-bottom:4px;">Confirm new password</label>
+      <input id="changePwNew2" type="password" required minlength="10" maxlength="128" autocomplete="new-password" style="width:100%; padding:9px 10px; border:1px solid var(--border); border-radius:6px; margin-bottom:6px; font-size:14px;" />
+      <div style="font-size:12px; color:var(--text-muted); margin-bottom:16px;">At least 10 characters, with letters and numbers.</div>
+      <button type="submit" class="ds-btn ds-btn-primary" style="width:100%; padding:10px;">Save password</button>
+    </form>
   </div>
 
-  <script type="module" src="/static/js/modules/portal_shell.js?v=3.0"></script>
+  <script type="module" src="/static/js/modules/portal_shell.js?v=3.1"></script>
   <script src="/static/js/app_main.js?v=2.6"></script>
   <script src="/static/js/app_clinical.js?v=2.6"></script>
   <script src="/static/js/professional.js?v=2.4"></script>

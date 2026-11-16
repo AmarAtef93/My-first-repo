@@ -70,16 +70,16 @@ VALIDATED_SEED_PATH = os.path.join(DATA_DIR, "validated_hc_seed.json")
 LOG_FILE_PATH = os.path.join(LOGS_DIR, "home_care_portal.log")
 STATIC_DIR = os.path.join(BUNDLE_DIR, "static")
 
-# Seed initial SQLite DB into user data dir on first launch if missing
+# Seed the anonymized demo DB into the user data dir on first launch if missing.
+# Only the scrubbed demo database is ever copied; a bundled live
+# alexandria_care.db (real patient data) is never used as a seed.
 if not os.path.exists(DB_PATH):
-    for _db_name in ("demo_alexandria_care.db", "alexandria_care.db"):
-        _bundled_db = os.path.join(BUNDLE_DIR, "data", _db_name)
-        if os.path.exists(_bundled_db) and os.path.abspath(_bundled_db) != os.path.abspath(DB_PATH):
-            try:
-                shutil.copy2(_bundled_db, DB_PATH)
-                break
-            except OSError:
-                pass
+    _bundled_db = os.path.join(BUNDLE_DIR, "data", "demo_alexandria_care.db")
+    if os.path.exists(_bundled_db) and os.path.abspath(_bundled_db) != os.path.abspath(DB_PATH):
+        try:
+            shutil.copy2(_bundled_db, DB_PATH)
+        except OSError:
+            pass
 
 # Ensure essential bundled JSON assets exist in DATA_DIR
 for _filename in ("sample_process.json", "sgh_staff_master.json", "validated_hc_seed.json"):

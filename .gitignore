@@ -24,6 +24,9 @@ __pycache__/
 .venv/
 venv/
 
+# Local preview config (machine-specific paths)
+.claude/launch.json
+
 # OS / editor
 Thumbs.db
 desktop.ini

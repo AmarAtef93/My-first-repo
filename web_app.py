@@ -540,6 +540,8 @@ async def auth_login_endpoint(request: Request) -> JSONResponse:
         body = await request.json()
     except ValueError:
         return JSONResponse({"ok": False, "error": "Invalid JSON body"}, status_code=400)
+    if not isinstance(body, dict):
+        return JSONResponse({"ok": False, "error": "Invalid JSON body"}, status_code=400)
     res = security_auth.authenticate_user(body.get("username", ""), body.get("password", ""))
     if not res.get("ok"):
         status = 423 if res.get("locked") else 401
@@ -551,6 +553,48 @@ async def auth_logout_endpoint(request: Request) -> JSONResponse:
     token = request.headers.get("X-SGH-Session-Token", "")
     security_auth.revoke_session(token)
     return JSONResponse({"ok": True})
+
+
+async def auth_setup_status_endpoint(request: Request) -> JSONResponse:
+    return JSONResponse({"setup_required": security_auth.setup_required()})
+
+
+async def auth_setup_endpoint(request: Request) -> JSONResponse:
+    try:
+        body = await request.json()
+    except ValueError:
+        return JSONResponse({"ok": False, "error": "Invalid JSON body"}, status_code=400)
+    if not isinstance(body, dict):
+        return JSONResponse({"ok": False, "error": "Invalid JSON body"}, status_code=400)
+    if not security_auth.setup_required():
+        return JSONResponse({"ok": False, "error": "Setup has already been completed."}, status_code=409)
+    res = security_auth.create_initial_admin(
+        str(body.get("username", "")), str(body.get("full_name", "")), str(body.get("password", ""))
+    )
+    if not res.get("ok"):
+        return JSONResponse(res, status_code=400)
+    login = security_auth.authenticate_user(res["username"], str(body.get("password", "")))
+    return JSONResponse(login, status_code=200 if login.get("ok") else 500)
+
+
+async def auth_change_password_endpoint(request: Request) -> JSONResponse:
+    try:
+        body = await request.json()
+    except ValueError:
+        return JSONResponse({"ok": False, "error": "Invalid JSON body"}, status_code=400)
+    if not isinstance(body, dict):
+        return JSONResponse({"ok": False, "error": "Invalid JSON body"}, status_code=400)
+    token = request.headers.get("X-SGH-Session-Token", "")
+    session = security_auth.resolve_session(token)
+    if not session:
+        return JSONResponse({"ok": False, "error": "Not signed in."}, status_code=401)
+    res = security_auth.change_password(
+        session["username"],
+        str(body.get("current_password", "")),
+        str(body.get("new_password", "")),
+        keep_token=token,
+    )
+    return JSONResponse(res, status_code=200 if res.get("ok") else 400)
 
 
 async def auth_session_endpoint(request: Request) -> JSONResponse:
@@ -2410,7 +2454,10 @@ async def entity_detail_endpoint(request: Request) -> JSONResponse:
 os.makedirs(STATIC_DIR, exist_ok=True)
 
 class SecurityAndSessionMiddleware(BaseHTTPMiddleware):
-    EXEMPT_API_PATHS = {"/api/health", "/api/auth/login", "/api/auth/session"}
+    EXEMPT_API_PATHS = {
+        "/api/health", "/api/auth/login", "/api/auth/session",
+        "/api/auth/setup-status", "/api/auth/setup",
+    }
 
     @staticmethod
     def _apply_security_headers(response: Response) -> Response:
@@ -2442,6 +2489,11 @@ class SecurityAndSessionMiddleware(BaseHTTPMiddleware):
                 ))
             actor_username = session["username"]
             actor_role = session["role"]
+            if session.get("must_change_password") and path not in security_auth.PASSWORD_CHANGE_ALLOWED_PATHS:
+                return self._apply_security_headers(JSONResponse(
+                    {"status": "error", "message": "Password change required", "must_change_password": True},
+                    status_code=403,
+                ))
             if not security_auth.is_authorized(actor_role, request.method, path):
                 return self._apply_security_headers(JSONResponse(
                     {"status": "error", "message": f"Role '{actor_role}' is not permitted for this action"},
@@ -2476,6 +2528,9 @@ app = Starlette(
         Route("/api/auth/login", auth_login_endpoint, methods=["POST"]),
         Route("/api/auth/logout", auth_logout_endpoint, methods=["POST"]),
         Route("/api/auth/session", auth_session_endpoint, methods=["GET"]),
+        Route("/api/auth/setup-status", auth_setup_status_endpoint, methods=["GET"]),
+        Route("/api/auth/setup", auth_setup_endpoint, methods=["POST"]),
+        Route("/api/auth/change-password", auth_change_password_endpoint, methods=["POST"]),
         Route("/api/audit-log", audit_log_endpoint, methods=["GET"]),
         Route("/api/audit-log/export", audit_log_export_endpoint, methods=["GET"]),
         Route("/api/receipts/cleanup-list", receipts_cleanup_list_endpoint, methods=["GET"]),

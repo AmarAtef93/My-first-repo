@@ -13,6 +13,16 @@ import unittest
 _TEST_TMP_DIR = tempfile.mkdtemp(prefix="sgh_hc_test_")
 os.environ["HOMECARE_DATA_DIR"] = _TEST_TMP_DIR
 
+# Test-only account passwords (the app has no built-in defaults any more).
+TEST_PASSWORDS = {
+    "SGH_ADMIN_PW": "TestAdmin#4821",
+    "SGH_COORD_PW": "TestCoord#4821",
+    "SGH_CLIN_PW": "TestClin#4821",
+    "SGH_VIEW_PW": "TestView#4821",
+}
+for _k, _v in TEST_PASSWORDS.items():
+    os.environ[_k] = _v
+
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if ROOT not in sys.path:
     sys.path.insert(0, ROOT)
@@ -36,10 +46,19 @@ class HomeCarePortalTestSuite(unittest.TestCase):
     def setUpClass(cls) -> None:
         db_core.init_db()
         security_auth.ensure_auth_tables()
+        # Start from the env-seeded test accounts regardless of what the copied DB held.
+        conn = db_core.get_connection()
+        try:
+            with conn:
+                conn.execute("DELETE FROM portal_sessions")
+                conn.execute("DELETE FROM portal_users")
+        finally:
+            conn.close()
+        security_auth.ensure_auth_tables()
         cls.client = TestClient(web_app.app)
         login_res = cls.client.post(
             "/api/auth/login",
-            json={"username": "admin", "password": os.environ.get("SGH_ADMIN_PW", "SghAdmin#2026")},
+            json={"username": "admin", "password": os.environ["SGH_ADMIN_PW"]},
         )
         assert login_res.status_code == 200, login_res.text
         cls.admin_headers = {"X-SGH-Session-Token": login_res.json()["token"]}
@@ -75,7 +94,7 @@ class HomeCarePortalTestSuite(unittest.TestCase):
         self.assertIn("loginOverlay", r_idx.text)
 
         # Read-only login & RBAC enforcement
-        r_login = self.client.post("/api/auth/login", json={"username": "viewer", "password": os.environ.get("SGH_VIEW_PW", "SghView#2026")})
+        r_login = self.client.post("/api/auth/login", json={"username": "viewer", "password": os.environ["SGH_VIEW_PW"]})
         self.assertEqual(r_login.status_code, 200)
         viewer_tok = r_login.json()["token"]
         r_mut = self.client.post("/api/db/backup", headers={"X-SGH-Session-Token": viewer_tok})
@@ -127,7 +146,7 @@ class HomeCarePortalTestSuite(unittest.TestCase):
 
     def test_06_audit_trail_append_only_and_admin_only(self) -> None:
         # Non-admin (viewer) cannot read audit log
-        r_login = self.client.post("/api/auth/login", json={"username": "viewer", "password": os.environ.get("SGH_VIEW_PW", "SghView#2026")})
+        r_login = self.client.post("/api/auth/login", json={"username": "viewer", "password": os.environ["SGH_VIEW_PW"]})
         viewer_tok = r_login.json()["token"]
         self.assertEqual(self.client.get("/api/audit-log", headers={"X-SGH-Session-Token": viewer_tok}).status_code, 403)
 
@@ -314,6 +333,161 @@ class HomeCarePortalTestSuite(unittest.TestCase):
             "physio_entry",
         ):
             self.assertIn(f'id="mode-view-{tab}"', html, f"Missing view container: mode-view-{tab}")
+
+
+class SecurityHardeningTests(unittest.TestCase):
+    """Regression tests for Phase 1 item 4 / default-credential fixes."""
+
+    @classmethod
+    def setUpClass(cls) -> None:
+        cls.client = TestClient(web_app.app)
+
+    def _login(self, username: str, password: str):
+        return self.client.post("/api/auth/login", json={"username": username, "password": password})
+
+    def _with_fresh_db(self):
+        """Points db_core at an empty temp DB for the duration of a test."""
+        fresh_dir = tempfile.mkdtemp(prefix="sgh_hc_fresh_")
+        original = db_core.DB_PATH
+        db_core.DB_PATH = os.path.join(fresh_dir, "fresh.db")
+        self.addCleanup(lambda: setattr(db_core, "DB_PATH", original))
+        self.addCleanup(lambda: shutil.rmtree(fresh_dir, ignore_errors=True))
+
+    def test_16_fresh_install_has_no_default_accounts(self) -> None:
+        self._with_fresh_db()
+        saved = {k: os.environ.pop(k) for k in list(TEST_PASSWORDS) if k in os.environ}
+        self.addCleanup(lambda: os.environ.update(saved))
+
+        security_auth.ensure_auth_tables()
+        self.assertTrue(security_auth.setup_required())
+        for pw in ("SghAdmin#2026", "SghCoord#2026", "SghClin#2026", "SghView#2026"):
+            self.assertFalse(self._login("admin", pw).json().get("ok"))
+        self.assertEqual(self.client.get("/api/auth/setup-status").json(), {"setup_required": True})
+
+    def test_17_first_run_setup_validates_and_runs_once(self) -> None:
+        self._with_fresh_db()
+        saved = {k: os.environ.pop(k) for k in list(TEST_PASSWORDS) if k in os.environ}
+        self.addCleanup(lambda: os.environ.update(saved))
+
+        weak = self.client.post("/api/auth/setup", json={"username": "boss", "password": "short1"})
+        self.assertEqual(weak.status_code, 400)
+        published = self.client.post("/api/auth/setup", json={"username": "boss", "password": "SghAdmin#2026"})
+        self.assertEqual(published.status_code, 400)
+        bad_name = self.client.post("/api/auth/setup", json={"username": "a b<script>", "password": "GoodPass#9911"})
+        self.assertEqual(bad_name.status_code, 400)
+
+        ok = self.client.post("/api/auth/setup", json={"username": "Boss", "full_name": "Head", "password": "GoodPass#9911"})
+        self.assertEqual(ok.status_code, 200, ok.text)
+        self.assertTrue(ok.json()["token"])
+        self.assertEqual(ok.json()["user"]["role"], "Admin")
+        self.assertFalse(security_auth.setup_required())
+
+        again = self.client.post("/api/auth/setup", json={"username": "intruder", "password": "Another#99112"})
+        self.assertEqual(again.status_code, 409)
+
+    def test_18_known_default_password_forces_change_before_any_api_use(self) -> None:
+        conn = db_core.get_connection()
+        try:
+            with conn:
+                conn.execute("DELETE FROM portal_users WHERE username = 'legacycoord'")
+                conn.execute(
+                    "INSERT INTO portal_users (username, full_name, role, password_hash, created_at) VALUES (?, ?, 'Coordinator', ?, 0)",
+                    ("legacycoord", "Legacy", security_auth.hash_password("SghCoord#2026")),
+                )
+        finally:
+            conn.close()
+
+        first = self._login("legacycoord", "SghCoord#2026").json()
+        self.assertTrue(first["ok"])
+        self.assertTrue(first["must_change_password"])
+        other = self._login("legacycoord", "SghCoord#2026").json()
+        hdr = {"X-SGH-Session-Token": first["token"]}
+
+        blocked = self.client.get("/api/visits/data", headers=hdr)
+        self.assertEqual(blocked.status_code, 403)
+        self.assertTrue(blocked.json().get("must_change_password"))
+        self.assertEqual(self.client.get("/api/auth/session", headers=hdr).status_code, 200)
+
+        wrong_current = self.client.post("/api/auth/change-password", headers=hdr,
+                                         json={"current_password": "nope", "new_password": "Fresh#Pass7788"})
+        self.assertEqual(wrong_current.status_code, 400)
+        reuse_default = self.client.post("/api/auth/change-password", headers=hdr,
+                                         json={"current_password": "SghCoord#2026", "new_password": "SghView#2026"})
+        self.assertEqual(reuse_default.status_code, 400)
+        changed = self.client.post("/api/auth/change-password", headers=hdr,
+                                   json={"current_password": "SghCoord#2026", "new_password": "Fresh#Pass7788"})
+        self.assertEqual(changed.status_code, 200, changed.text)
+
+        self.assertEqual(self.client.get("/api/visits/data", headers=hdr).status_code, 200)
+        # The second session opened with the old password is revoked.
+        self.assertEqual(
+            self.client.get("/api/visits/data", headers={"X-SGH-Session-Token": other["token"]}).status_code, 401
+        )
+        self.assertFalse(self._login("legacycoord", "SghCoord#2026").json().get("ok"))
+
+    def test_19_disabled_account_session_is_rejected(self) -> None:
+        conn = db_core.get_connection()
+        try:
+            with conn:
+                conn.execute("DELETE FROM portal_users WHERE username = 'tempclin'")
+                conn.execute(
+                    "INSERT INTO portal_users (username, full_name, role, password_hash, created_at) VALUES (?, ?, 'Clinician', ?, 0)",
+                    ("tempclin", "Temp", security_auth.hash_password("TempClin#5566")),
+                )
+        finally:
+            conn.close()
+        tok = self._login("tempclin", "TempClin#5566").json()["token"]
+        hdr = {"X-SGH-Session-Token": tok}
+        self.assertEqual(self.client.get("/api/visits/data", headers=hdr).status_code, 200)
+        conn = db_core.get_connection()
+        try:
+            with conn:
+                conn.execute("UPDATE portal_users SET is_active = 0 WHERE username = 'tempclin'")
+        finally:
+            conn.close()
+        self.assertEqual(self.client.get("/api/visits/data", headers=hdr).status_code, 401)
+
+    def test_20_login_rejects_malformed_and_oversized_input(self) -> None:
+        self.assertEqual(self.client.post("/api/auth/login", json=["admin"]).status_code, 400)
+        self.assertEqual(self.client.post("/api/auth/login", json={"username": 5, "password": None}).status_code, 401)
+        self.assertEqual(self._login("a" * 5000, "x" * 5000).status_code, 401)
+
+    def test_21_demo_db_contains_no_patients_accounts_or_audit(self) -> None:
+        sys.path.insert(0, os.path.join(ROOT, "scripts"))
+        import build_demo_db
+
+        out_dir = tempfile.mkdtemp(prefix="sgh_hc_demo_")
+        self.addCleanup(lambda: shutil.rmtree(out_dir, ignore_errors=True))
+        out = os.path.join(out_dir, "demo.db")
+        counts = build_demo_db.build_demo_database(out, source_path=db_core.DB_PATH)
+        self.assertEqual(counts["clinical_patients"], 1)
+        for tbl in ("clinical_visits", "hc_requests", "hc_request_events", "portal_users", "security_audit_log"):
+            self.assertEqual(counts.get(tbl, 0), 0, tbl)
+
+        demo = sqlite3.connect(out)
+        try:
+            keys = {r[0] for r in demo.execute("SELECT key FROM clinical_settings")}
+        finally:
+            demo.close()
+        self.assertNotIn("latest_excel_audit_report", keys)
+        # No real PIN or receipt text may remain anywhere in the file, including free pages.
+        with open(out, "rb") as fh:
+            raw = fh.read()
+        for needle in ("30015285", "30066209", "WCS27731", "Inpatient Bill"):
+            self.assertNotIn(needle.encode("utf-8"), raw, needle)
+
+        with self.assertRaises(ValueError):
+            build_demo_db.build_demo_database(db_core.DB_PATH, source_path=db_core.DB_PATH)
+
+    def test_22_first_launch_never_seeds_the_live_database(self) -> None:
+        import subprocess
+
+        empty_dir = tempfile.mkdtemp(prefix="sgh_hc_seed_")
+        self.addCleanup(lambda: shutil.rmtree(empty_dir, ignore_errors=True))
+        env = dict(os.environ, HOMECARE_DATA_DIR=empty_dir)
+        subprocess.run([sys.executable, "-c", "import app_paths"], cwd=ROOT, env=env, check=True)
+        # data/ in the source tree holds the live DB but no demo DB, so nothing may be copied.
+        self.assertFalse(os.path.exists(os.path.join(empty_dir, "alexandria_care.db")))
 
 
 if __name__ == "__main__":

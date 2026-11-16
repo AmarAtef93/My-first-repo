@@ -26,6 +26,61 @@ ROLES = ("Admin", "Coordinator", "Clinician", "Read-only")
 MAX_FAILED_ATTEMPTS = 5
 LOCKOUT_SECONDS = 300
 PBKDF2_ITERATIONS = 120_000
+MIN_PASSWORD_LENGTH = 10
+MAX_PASSWORD_LENGTH = 128
+USERNAME_MAX_LENGTH = 40
+
+# Passwords that shipped as hard-coded defaults in v2.0.0. Any account still
+# using one of these is forced to choose a new password at its next sign-in.
+KNOWN_DEFAULT_PASSWORDS = frozenset({
+    "SghAdmin#2026", "SghCoord#2026", "SghClin#2026", "SghView#2026",
+})
+
+# Optional, deployment-provided initial accounts (e.g. CI or scripted installs).
+# There are deliberately no fallback passwords: with none set, the first launch
+# shows a "create administrator" screen instead.
+_ENV_SEED_USERS = (
+    ("admin", "System Administrator", "Admin", "SGH_ADMIN_PW"),
+    ("coordinator", "Home Care Coordinator", "Coordinator", "SGH_COORD_PW"),
+    ("clinician", "Home Care Clinician", "Clinician", "SGH_CLIN_PW"),
+    ("viewer", "Audit Read-Only", "Read-only", "SGH_VIEW_PW"),
+)
+
+# API paths a signed-in user may still call while a password change is pending.
+PASSWORD_CHANGE_ALLOWED_PATHS = frozenset({
+    "/api/auth/session", "/api/auth/logout", "/api/auth/change-password",
+})
+
+
+def validate_password_strength(password: str, username: str = "") -> Optional[str]:
+    """Returns an error message if the password is unacceptable, else None."""
+    if not isinstance(password, str):
+        return "Password is required."
+    if len(password) < MIN_PASSWORD_LENGTH:
+        return f"Password must be at least {MIN_PASSWORD_LENGTH} characters."
+    if len(password) > MAX_PASSWORD_LENGTH:
+        return f"Password must be at most {MAX_PASSWORD_LENGTH} characters."
+    if not any(ch.isalpha() for ch in password) or not any(ch.isdigit() for ch in password):
+        return "Password must contain both letters and numbers."
+    if password in KNOWN_DEFAULT_PASSWORDS:
+        return "This password was a published default and cannot be used."
+    if username and username.strip().lower() in password.lower():
+        return "Password must not contain the username."
+    return None
+
+
+def _normalize_username(username: str) -> str:
+    return (username or "").strip().lower()
+
+
+def _validate_username(uname: str) -> Optional[str]:
+    if not uname:
+        return "Username is required."
+    if len(uname) > USERNAME_MAX_LENGTH:
+        return f"Username must be at most {USERNAME_MAX_LENGTH} characters."
+    if not all(ch.isalnum() or ch in "._-" for ch in uname):
+        return "Username may only contain letters, numbers, dot, dash and underscore."
+    return None
 
 # Random per-process desktop session token required on /api/* requests
 PROCESS_SESSION_TOKEN = secrets.token_urlsafe(32)
@@ -101,16 +156,18 @@ def ensure_auth_tables(conn: Optional[sqlite3.Connection] = None) -> None:
                     created_at TEXT NOT NULL
                 );
             """)
+            user_cols = {r[1] for r in conn.execute("PRAGMA table_info(portal_users)").fetchall()}
+            if "must_change_password" not in user_cols:
+                conn.execute(
+                    "ALTER TABLE portal_users ADD COLUMN must_change_password INTEGER NOT NULL DEFAULT 0"
+                )
             count = conn.execute("SELECT COUNT(*) FROM portal_users").fetchone()[0]
             if count == 0:
                 now = time.time()
-                defaults = [
-                    ("admin", "System Administrator", "Admin", os.environ.get("SGH_ADMIN_PW", "SghAdmin#2026")),
-                    ("coordinator", "Home Care Coordinator", "Coordinator", os.environ.get("SGH_COORD_PW", "SghCoord#2026")),
-                    ("clinician", "Home Care Clinician", "Clinician", os.environ.get("SGH_CLIN_PW", "SghClin#2026")),
-                    ("viewer", "Audit Read-Only", "Read-only", os.environ.get("SGH_VIEW_PW", "SghView#2026")),
-                ]
-                for uname, fname, role, pw in defaults:
+                for uname, fname, role, env_var in _ENV_SEED_USERS:
+                    pw = os.environ.get(env_var, "")
+                    if not pw:
+                        continue
                     conn.execute(
                         "INSERT INTO portal_users (username, full_name, role, password_hash, created_at) VALUES (?, ?, ?, ?, ?)",
                         (uname, fname, role, hash_password(pw), now),
@@ -120,17 +177,90 @@ def ensure_auth_tables(conn: Optional[sqlite3.Connection] = None) -> None:
             conn.close()
 
 
+def setup_required() -> bool:
+    """True when no active Admin account exists, so first-run setup must run."""
+    ensure_auth_tables()
+    conn = db_core.get_connection()
+    try:
+        row = conn.execute(
+            "SELECT COUNT(*) FROM portal_users WHERE role = 'Admin' AND is_active = 1"
+        ).fetchone()
+        return int(row[0]) == 0
+    finally:
+        conn.close()
+
+
+def create_initial_admin(username: str, full_name: str, password: str) -> dict[str, Any]:
+    """Creates the first Admin account. Refused once any active Admin exists."""
+    ensure_auth_tables()
+    uname = _normalize_username(username)
+    err = _validate_username(uname) or validate_password_strength(password, uname)
+    fname = (full_name or "").strip()[:80] or "Administrator"
+    if err:
+        return {"ok": False, "error": err}
+    conn = db_core.get_connection()
+    try:
+        with conn:
+            # Re-check inside the write transaction so two setup calls cannot both win.
+            conn.execute("BEGIN IMMEDIATE")
+            admins = conn.execute(
+                "SELECT COUNT(*) FROM portal_users WHERE role = 'Admin' AND is_active = 1"
+            ).fetchone()[0]
+            if admins:
+                return {"ok": False, "error": "Setup has already been completed."}
+            if conn.execute("SELECT 1 FROM portal_users WHERE username = ?", (uname,)).fetchone():
+                return {"ok": False, "error": "That username is already taken."}
+            conn.execute(
+                "INSERT INTO portal_users (username, full_name, role, password_hash, created_at) VALUES (?, ?, 'Admin', ?, ?)",
+                (uname, fname, hash_password(password), time.time()),
+            )
+        return {"ok": True, "username": uname}
+    finally:
+        conn.close()
+
+
+def change_password(username: str, current_password: str, new_password: str, keep_token: str = "") -> dict[str, Any]:
+    """Changes a user's password after verifying the current one; revokes their other sessions."""
+    ensure_auth_tables()
+    uname = _normalize_username(username)
+    if new_password == current_password:
+        return {"ok": False, "error": "The new password must be different from the current one."}
+    err = validate_password_strength(new_password, uname)
+    if err:
+        return {"ok": False, "error": err}
+    conn = db_core.get_connection()
+    try:
+        row = conn.execute(
+            "SELECT id, password_hash FROM portal_users WHERE username = ? AND is_active = 1", (uname,)
+        ).fetchone()
+        if not row or not verify_password(current_password or "", row["password_hash"]):
+            return {"ok": False, "error": "Current password is incorrect."}
+        with conn:
+            conn.execute(
+                "UPDATE portal_users SET password_hash = ?, must_change_password = 0, failed_attempts = 0, locked_until = 0 WHERE id = ?",
+                (hash_password(new_password), row["id"]),
+            )
+            conn.execute(
+                "DELETE FROM portal_sessions WHERE username = ? AND token <> ?", (uname, keep_token or "")
+            )
+        return {"ok": True}
+    finally:
+        conn.close()
+
+
 def authenticate_user(username: str, password: str) -> dict[str, Any]:
     """Authenticates a local user with lockout protection and issues a session token."""
     ensure_auth_tables()
-    uname = (username or "").strip().lower()
-    if not uname or not password:
+    uname = _normalize_username(username if isinstance(username, str) else "")
+    if not uname or not password or not isinstance(password, str):
         return {"ok": False, "error": "Username and password are required."}
+    if len(uname) > USERNAME_MAX_LENGTH or len(password) > MAX_PASSWORD_LENGTH:
+        return {"ok": False, "error": "Invalid username or password."}
 
     conn = db_core.get_connection()
     try:
         row = conn.execute(
-            "SELECT id, username, full_name, role, password_hash, failed_attempts, locked_until, is_active FROM portal_users WHERE username = ?",
+            "SELECT id, username, full_name, role, password_hash, failed_attempts, locked_until, is_active, must_change_password FROM portal_users WHERE username = ?",
             (uname,),
         ).fetchone()
         if not row:
@@ -155,11 +285,12 @@ def authenticate_user(username: str, password: str) -> dict[str, Any]:
                 return {"ok": False, "error": "Too many failed attempts. Account locked for 5 minutes.", "locked": True}
             return {"ok": False, "error": "Invalid username or password."}
 
+        must_change = bool(row["must_change_password"]) or password in KNOWN_DEFAULT_PASSWORDS
         token = secrets.token_urlsafe(32)
         with conn:
             conn.execute(
-                "UPDATE portal_users SET failed_attempts = 0, locked_until = 0 WHERE id = ?",
-                (row["id"],),
+                "UPDATE portal_users SET failed_attempts = 0, locked_until = 0, must_change_password = ? WHERE id = ?",
+                (1 if must_change else 0, row["id"]),
             )
             conn.execute(
                 "INSERT INTO portal_sessions (token, username, role, created_at, expires_at) VALUES (?, ?, ?, ?, ?)",
@@ -168,6 +299,7 @@ def authenticate_user(username: str, password: str) -> dict[str, Any]:
         return {
             "ok": True,
             "token": token,
+            "must_change_password": must_change,
             "user": {
                 "username": row["username"],
                 "full_name": row["full_name"],
@@ -187,13 +319,23 @@ def resolve_session(token: str) -> Optional[dict[str, str]]:
     conn = db_core.get_connection()
     try:
         now = time.time()
+        # Join the user row so a disabled account or role change takes effect immediately.
         row = conn.execute(
-            "SELECT username, role, expires_at FROM portal_sessions WHERE token = ?",
+            """
+            SELECT s.username, u.role, s.expires_at, u.must_change_password
+            FROM portal_sessions s
+            JOIN portal_users u ON u.username = s.username AND u.is_active = 1
+            WHERE s.token = ?
+            """,
             (token,),
         ).fetchone()
         if not row or float(row["expires_at"]) < now:
             return None
-        return {"username": row["username"], "role": row["role"]}
+        return {
+            "username": row["username"],
+            "role": row["role"],
+            "must_change_password": bool(row["must_change_password"]),
+        }
     finally:
         conn.close()
 

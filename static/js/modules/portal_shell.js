@@ -17,7 +17,17 @@ if (!window.__sghFetchWrapped) {
       }
       const res = await origFetch(input, { ...init, headers, credentials: 'same-origin' });
       if (res.status === 401 && !url.startsWith('/api/auth/')) {
-        showLoginOverlay('Session expired. Please sign in again.');
+        // Only an actual token that stopped working is an "expired session";
+        // never replace the first-run setup or password-change panels.
+        if (tok) {
+          setSessionToken('');
+          showLoginOverlay('Session expired. Please sign in again.');
+        } else if (activeAuthPanel === null) {
+          showLoginOverlay('');
+        }
+      } else if (res.status === 403 && !url.startsWith('/api/auth/')) {
+        const body = await res.clone().json().catch(() => ({}));
+        if (body && body.must_change_password) showAuthPanel('change');
       }
       return res;
     }
@@ -237,22 +247,79 @@ window.openInAppHelpModal = () => {
   }
 };
 
-export function showLoginOverlay(msg = '') {
+let activeAuthPanel = null;
+
+const AUTH_PANELS = {
+  login: { form: 'loginForm', error: 'loginErrorMsg', focus: 'loginUsername' },
+  setup: { form: 'setupForm', error: 'setupErrorMsg', focus: 'setupFullName' },
+  change: { form: 'changePasswordForm', error: 'changePwErrorMsg', focus: 'changePwCurrent' },
+};
+
+function setAuthError(panel, msg) {
+  const errEl = document.getElementById(AUTH_PANELS[panel].error);
+  if (!errEl) return;
+  errEl.textContent = msg || '';
+  errEl.style.display = msg ? 'block' : 'none';
+}
+
+export function showAuthPanel(panel, msg = '') {
   const overlay = document.getElementById('loginOverlay');
-  if (!overlay) return;
+  if (!overlay || !AUTH_PANELS[panel]) return;
+  activeAuthPanel = panel;
   overlay.style.display = 'flex';
-  const errEl = document.getElementById('loginErrorMsg');
-  if (errEl) {
-    errEl.textContent = msg;
-    errEl.style.display = msg ? 'block' : 'none';
+  for (const [name, cfg] of Object.entries(AUTH_PANELS)) {
+    const form = document.getElementById(cfg.form);
+    if (form) form.style.display = name === panel ? 'block' : 'none';
   }
-  const uInput = document.getElementById('loginUsername');
-  if (uInput) setTimeout(() => uInput.focus(), 50);
+  setAuthError(panel, msg);
+  const focusEl = document.getElementById(AUTH_PANELS[panel].focus);
+  if (focusEl) setTimeout(() => focusEl.focus(), 50);
+}
+
+export function showLoginOverlay(msg = '') {
+  showAuthPanel('login', msg);
+}
+
+async function completeSignIn(data) {
+  setSessionToken(data.token);
+  setState({ currentUser: data.user });
+  updateUserBadge(data.user);
+  if (data.must_change_password) {
+    showAuthPanel('change');
+    return;
+  }
+  hideLoginOverlay();
+  if (typeof window.bootAuthenticatedPortal === 'function') {
+    await window.bootAuthenticatedPortal();
+  }
+}
+
+async function postJson(url, payload) {
+  const res = await fetch(url, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  });
+  const data = await res.json().catch(() => ({}));
+  return { res, data };
+}
+
+function readValue(id) {
+  const el = document.getElementById(id);
+  return el ? el.value : '';
+}
+
+function clearValues(...ids) {
+  for (const id of ids) {
+    const el = document.getElementById(id);
+    if (el) el.value = '';
+  }
 }
 
 export function hideLoginOverlay() {
   const overlay = document.getElementById('loginOverlay');
   if (overlay) overlay.style.display = 'none';
+  activeAuthPanel = null;
 }
 
 async function initAuthGate() {
@@ -265,12 +332,7 @@ async function initAuthGate() {
       const errEl = document.getElementById('loginErrorMsg');
       if (errEl) errEl.style.display = 'none';
 
-      const res = await fetch('/api/auth/login', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ username, password }),
-      });
-      const data = await res.json().catch(() => ({}));
+      const { res, data } = await postJson('/api/auth/login', { username, password });
       if (!res.ok || !data.ok) {
         if (errEl) {
           errEl.textContent = data.error || 'Sign in failed.';
@@ -278,9 +340,52 @@ async function initAuthGate() {
         }
         return;
       }
-      setSessionToken(data.token);
-      setState({ currentUser: data.user });
-      updateUserBadge(data.user);
+      clearValues('loginPassword');
+      await completeSignIn(data);
+    });
+  }
+
+  const setupForm = document.getElementById('setupForm');
+  if (setupForm) {
+    setupForm.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const password = readValue('setupPassword');
+      if (password !== readValue('setupPassword2')) {
+        setAuthError('setup', 'Passwords do not match.');
+        return;
+      }
+      const { res, data } = await postJson('/api/auth/setup', {
+        full_name: readValue('setupFullName').trim(),
+        username: readValue('setupUsername').trim(),
+        password,
+      });
+      if (!res.ok || !data.ok) {
+        setAuthError('setup', data.error || 'Could not create the administrator account.');
+        return;
+      }
+      clearValues('setupPassword', 'setupPassword2');
+      await completeSignIn(data);
+    });
+  }
+
+  const changeForm = document.getElementById('changePasswordForm');
+  if (changeForm) {
+    changeForm.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const newPw = readValue('changePwNew');
+      if (newPw !== readValue('changePwNew2')) {
+        setAuthError('change', 'New passwords do not match.');
+        return;
+      }
+      const { res, data } = await postJson('/api/auth/change-password', {
+        current_password: readValue('changePwCurrent'),
+        new_password: newPw,
+      });
+      if (!res.ok || !data.ok) {
+        setAuthError('change', data.error || 'Could not change the password.');
+        return;
+      }
+      clearValues('changePwCurrent', 'changePwNew', 'changePwNew2');
       hideLoginOverlay();
       if (typeof window.bootAuthenticatedPortal === 'function') {
         await window.bootAuthenticatedPortal();
@@ -300,6 +405,16 @@ async function initAuthGate() {
     showLoginOverlay('');
   };
 
+  try {
+    const setupRes = await fetch('/api/auth/setup-status');
+    const setup = await setupRes.json().catch(() => ({}));
+    if (setup.setup_required) {
+      setSessionToken('');
+      showAuthPanel('setup');
+      return;
+    }
+  } catch (_) {}
+
   const tok = getSessionToken();
   if (!tok) {
     showLoginOverlay('');
@@ -311,6 +426,10 @@ async function initAuthGate() {
       const data = await res.json();
       setState({ currentUser: data.user });
       updateUserBadge(data.user);
+      if (data.user && data.user.must_change_password) {
+        showAuthPanel('change');
+        return;
+      }
       hideLoginOverlay();
       if (typeof window.bootAuthenticatedPortal === 'function') {
         await window.bootAuthenticatedPortal();

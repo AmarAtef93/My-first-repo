@@ -1,5 +1,18 @@
 # Changelog
 
+## [Unreleased] — branch `hardening/phase1`
+
+### Security — default credentials and distributed data (Phase 1, item 4)
+- Removed the hard-coded default passwords for `admin`, `coordinator`, `clinician` and `viewer`. A fresh install now has no accounts and shows a one-time "Create administrator" screen (`/api/auth/setup-status`, `/api/auth/setup`); setup is refused once an Admin exists.
+- Accounts still using one of the previously published default passwords are forced to choose a new one at next sign-in; every other API call returns 403 until they do (`/api/auth/change-password`). Changing a password revokes the user's other sessions.
+- Password policy: 10–128 characters, letters and numbers, not a published default, not containing the username. Usernames are length- and character-limited.
+- Sessions are now checked against the user record, so disabling an account or changing its role takes effect immediately.
+- Login rejects malformed (non-object) JSON bodies with 400 instead of a server error.
+- First launch only ever seeds `demo_alexandria_care.db`; it no longer falls back to copying a bundled live `alexandria_care.db` (in a source checkout with an empty data dir it previously copied the real patient database).
+- `scripts/build_demo_db.py` now also clears user accounts, embeddings and import-report settings, reads the source through SQLite's backup API, refuses to overwrite the live DB, and aborts if any patient, request, account or audit row survives.
+- Fixed the login overlay showing "Session expired" on a fresh start when no session existed.
+- Tests: 7 new regression tests (16–22); the suite uses test-only passwords from environment variables.
+
 ## [2.0.0] — 2026-11-16
 
 ### Native Desktop Shell (Step 2)

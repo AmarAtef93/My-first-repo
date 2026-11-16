@@ -1,8 +1,8 @@
 /**
  * Portal Shell Module — initializes shared API client, state store, fetch token injection, and login gate.
  */
-import { apiFetch, escapeHtml, getSessionToken, setSessionToken } from '../core/api_client.js';
-import { getState, setState, subscribe } from '../core/state_store.js';
+import { apiFetch, escapeHtml, getSessionToken, setSessionToken } from '../core/api_client.js?v=3.2';
+import { getState, setState, subscribe } from '../core/state_store.js?v=3.2';
 
 if (!window.__sghFetchWrapped) {
   window.__sghFetchWrapped = true;

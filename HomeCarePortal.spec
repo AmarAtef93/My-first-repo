@@ -19,6 +19,8 @@ if os.path.exists('SGH - Cairo _ Polices list.pdf'):
 
 binaries = []
 hiddenimports = [
+    'argon2',
+    '_argon2_cffi_bindings',
     'uvicorn.logging',
     'uvicorn.loops',
     'uvicorn.loops.auto',

@@ -13,6 +13,14 @@
 - Fixed the login overlay showing "Session expired" on a fresh start when no session existed.
 - Tests: 7 new regression tests (16–22); the suite uses test-only passwords from environment variables.
 
+### Security — password hashing and session tokens (Phase 1, item 1)
+- Passwords are now hashed with argon2id (`argon2-cffi`, 64 MiB / t=3 / p=4). Existing PBKDF2 hashes still verify and are upgraded to argon2id automatically at the user's next successful sign-in.
+- Sign-in for an unknown username performs a dummy hash check, so response time no longer reveals which usernames exist.
+- The session token is accepted only in the `X-SGH-Session-Token` header; the `?token=` query-string fallback was removed (URLs end up in logs and history).
+- New shared `downloadApiFile()` in `static/js/core/api_client.js` for authenticated file downloads. The Data Quality "Excel" and "CSV" export buttons used a plain link that could not send the session header and always failed with 401; they now work.
+- Static UI assets are served with `Cache-Control: no-cache` (ETag revalidation), and module imports are versioned, so an updated build never runs stale cached JavaScript.
+- Tests: 6 new regression tests (23–28); 28 total.
+
 ## [2.0.0] — 2026-11-16
 
 ### Native Desktop Shell (Step 2)

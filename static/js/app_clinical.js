@@ -866,9 +866,14 @@ async function triggerDataQualityAutoClean() {
   }
 }
 
-function exportDataQualityReport(format = 'xlsx') {
-  window.location.href = `/api/data-quality/export?format=${format}`;
-  showNotification(`📊 Downloading Data Quality Audit Report (.${format})...`, 'info', 2500);
+async function exportDataQualityReport(format = 'xlsx') {
+  const fmt = format === 'csv' ? 'csv' : 'xlsx';
+  try {
+    await window.SGHApi.downloadApiFile(`/api/data-quality/export?format=${fmt}`, `data_quality_audit.${fmt}`);
+    showNotification(`Data quality report downloaded (.${fmt})`, 'success', 2500);
+  } catch (err) {
+    showNotification('Export failed: ' + err.message, 'error', 4000);
+  }
 }
 
 async function openDataQualityExcelDirect() {

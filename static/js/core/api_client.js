@@ -39,8 +39,42 @@ export async function apiFetch(url, options = {}) {
   return fetch(url, { ...options, headers, credentials: 'same-origin' });
 }
 
+function filenameFromDisposition(header, fallback) {
+  const match = /filename\*?=(?:UTF-8'')?"?([^";]+)"?/i.exec(header || '');
+  if (!match) return fallback;
+  try {
+    return decodeURIComponent(match[1]);
+  } catch (_) {
+    return match[1];
+  }
+}
+
+/**
+ * Downloads an authenticated API file. Plain links cannot send the session
+ * header (and tokens must never go in URLs), so every export goes through here.
+ * Returns true on success; throws with the server message on failure.
+ */
+export async function downloadApiFile(url, fallbackName = 'download') {
+  const res = await apiFetch(url);
+  if (!res.ok) {
+    const body = await res.json().catch(() => ({}));
+    throw new Error(body.message || body.error || `Download failed (${res.status})`);
+  }
+  const blob = await res.blob();
+  const objectUrl = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = objectUrl;
+  a.download = filenameFromDisposition(res.headers.get('Content-Disposition'), fallbackName);
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(objectUrl), 1000);
+  return true;
+}
+
 window.SGHApi = {
   apiFetch,
+  downloadApiFile,
   escapeHtml,
   setSessionToken,
   getSessionToken,

@@ -12,6 +12,9 @@ import sqlite3
 import time
 from typing import Any, Optional
 
+from argon2 import PasswordHasher
+from argon2.exceptions import InvalidHashError, VerificationError, VerifyMismatchError
+
 import db_core
 
 logger = logging.getLogger("sgh.security")
@@ -86,34 +89,56 @@ def _validate_username(uname: str) -> Optional[str]:
 PROCESS_SESSION_TOKEN = secrets.token_urlsafe(32)
 
 
-def hash_password(password: str, salt: Optional[str] = None) -> str:
-    """Hashes a password using PBKDF2-HMAC-SHA256 with a random 16-byte hex salt."""
-    if not salt:
-        salt = secrets.token_hex(16)
-    dk = hashlib.pbkdf2_hmac(
-        "sha256",
-        password.encode("utf-8"),
-        salt.encode("utf-8"),
-        PBKDF2_ITERATIONS,
-    )
+# argon2id with the library's RFC 9106 "low memory" defaults (64 MiB, t=3, p=4).
+_HASHER = PasswordHasher()
+
+
+def hash_password(password: str) -> str:
+    """Hashes a password with argon2id (salt and parameters are embedded in the result)."""
+    return _HASHER.hash(password)
+
+
+def _hash_legacy_pbkdf2(password: str, salt: Optional[str] = None) -> str:
+    """Produces a v2.0.0-format PBKDF2 hash. Used only by tests of the upgrade path."""
+    salt = salt or secrets.token_hex(16)
+    dk = hashlib.pbkdf2_hmac("sha256", password.encode("utf-8"), salt.encode("utf-8"), PBKDF2_ITERATIONS)
     return f"pbkdf2_sha256${PBKDF2_ITERATIONS}${salt}${dk.hex()}"
 
 
-def verify_password(password: str, stored_hash: str) -> bool:
-    """Verifies a plaintext password against a stored PBKDF2-HMAC-SHA256 hash."""
+def _verify_legacy_pbkdf2(password: str, stored_hash: str) -> bool:
     try:
         scheme, iters_str, salt, expected_hex = stored_hash.split("$", 3)
         if scheme != "pbkdf2_sha256":
             return False
-        dk = hashlib.pbkdf2_hmac(
-            "sha256",
-            password.encode("utf-8"),
-            salt.encode("utf-8"),
-            int(iters_str),
-        )
+        dk = hashlib.pbkdf2_hmac("sha256", password.encode("utf-8"), salt.encode("utf-8"), int(iters_str))
         return hmac.compare_digest(dk.hex(), expected_hex)
     except (ValueError, TypeError):
         return False
+
+
+def verify_password(password: str, stored_hash: str) -> bool:
+    """Verifies a password against an argon2id hash or a legacy PBKDF2 hash."""
+    if not isinstance(password, str) or not isinstance(stored_hash, str):
+        return False
+    if stored_hash.startswith("$argon2"):
+        try:
+            return _HASHER.verify(stored_hash, password)
+        except (VerifyMismatchError, VerificationError, InvalidHashError):
+            return False
+    return _verify_legacy_pbkdf2(password, stored_hash)
+
+
+_DUMMY_HASH = _HASHER.hash(secrets.token_urlsafe(16))
+
+
+def password_needs_rehash(stored_hash: str) -> bool:
+    """True for legacy PBKDF2 hashes and for argon2 hashes with outdated parameters."""
+    if not stored_hash.startswith("$argon2"):
+        return True
+    try:
+        return _HASHER.check_needs_rehash(stored_hash)
+    except InvalidHashError:
+        return True
 
 
 def ensure_auth_tables(conn: Optional[sqlite3.Connection] = None) -> None:
@@ -264,6 +289,8 @@ def authenticate_user(username: str, password: str) -> dict[str, Any]:
             (uname,),
         ).fetchone()
         if not row:
+            # Spend the same time as a real check so response timing does not reveal valid usernames.
+            verify_password(password, _DUMMY_HASH)
             return {"ok": False, "error": "Invalid username or password."}
         if not row["is_active"]:
             return {"ok": False, "error": "Account is disabled."}
@@ -292,6 +319,12 @@ def authenticate_user(username: str, password: str) -> dict[str, Any]:
                 "UPDATE portal_users SET failed_attempts = 0, locked_until = 0, must_change_password = ? WHERE id = ?",
                 (1 if must_change else 0, row["id"]),
             )
+            # Transparent upgrade of v2.0.0 PBKDF2 hashes to argon2id on successful sign-in.
+            if password_needs_rehash(row["password_hash"]):
+                conn.execute(
+                    "UPDATE portal_users SET password_hash = ? WHERE id = ?",
+                    (hash_password(password), row["id"]),
+                )
             conn.execute(
                 "INSERT INTO portal_sessions (token, username, role, created_at, expires_at) VALUES (?, ?, ?, ?, ?)",
                 (token, row["username"], row["role"], now, now + 86400),

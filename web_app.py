@@ -598,7 +598,8 @@ async def auth_change_password_endpoint(request: Request) -> JSONResponse:
 
 
 async def auth_session_endpoint(request: Request) -> JSONResponse:
-    token = request.headers.get("X-SGH-Session-Token", "") or request.query_params.get("token", "")
+    # Tokens are accepted only in the header, never in the URL (URLs end up in logs/history).
+    token = request.headers.get("X-SGH-Session-Token", "")
     session = security_auth.resolve_session(token)
     if not session:
         return JSONResponse({"authenticated": False}, status_code=401)
@@ -2462,6 +2463,9 @@ class SecurityAndSessionMiddleware(BaseHTTPMiddleware):
     @staticmethod
     def _apply_security_headers(response: Response) -> Response:
         response.headers.setdefault("X-Content-Type-Options", "nosniff")
+        # Always revalidate UI assets (ETag/Last-Modified keep this cheap) so an
+        # updated build never runs against stale cached JavaScript.
+        response.headers.setdefault("Cache-Control", "no-cache")
         response.headers.setdefault("X-Frame-Options", "DENY")
         response.headers.setdefault("Referrer-Policy", "no-referrer")
         response.headers.setdefault(
@@ -2477,10 +2481,8 @@ class SecurityAndSessionMiddleware(BaseHTTPMiddleware):
         actor_role = "none"
 
         if path.startswith("/api/") and path not in self.EXEMPT_API_PATHS:
-            token = (
-                request.headers.get("X-SGH-Session-Token", "")
-                or request.query_params.get("token", "")
-            )
+            # Header only: a token in the query string would leak via logs and history.
+            token = request.headers.get("X-SGH-Session-Token", "")
             session = security_auth.resolve_session(token)
             if not session:
                 return self._apply_security_headers(JSONResponse(

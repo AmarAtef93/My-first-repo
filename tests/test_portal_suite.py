@@ -479,6 +479,79 @@ class SecurityHardeningTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             build_demo_db.build_demo_database(db_core.DB_PATH, source_path=db_core.DB_PATH)
 
+    def test_23_passwords_stored_as_argon2id(self) -> None:
+        conn = db_core.get_connection()
+        try:
+            hashes = [r[0] for r in conn.execute(
+                "SELECT password_hash FROM portal_users WHERE username IN ('admin','viewer')")]
+        finally:
+            conn.close()
+        self.assertTrue(hashes)
+        for h in hashes:
+            self.assertTrue(h.startswith("$argon2id$"), h[:20])
+        self.assertFalse(security_auth.verify_password("wrong", hashes[0]))
+        self.assertFalse(security_auth.verify_password("x", "garbage-hash"))
+
+    def test_24_legacy_pbkdf2_hash_upgraded_on_login(self) -> None:
+        legacy = security_auth._hash_legacy_pbkdf2("Legacy#Pass3344")
+        conn = db_core.get_connection()
+        try:
+            with conn:
+                conn.execute("DELETE FROM portal_users WHERE username = 'legacyhash'")
+                conn.execute(
+                    "INSERT INTO portal_users (username, full_name, role, password_hash, created_at) VALUES (?, ?, 'Clinician', ?, 0)",
+                    ("legacyhash", "Legacy Hash", legacy),
+                )
+        finally:
+            conn.close()
+        self.assertFalse(self._login("legacyhash", "wrong#Pass3344").json().get("ok"))
+        res = self._login("legacyhash", "Legacy#Pass3344").json()
+        self.assertTrue(res["ok"])
+        self.assertFalse(res["must_change_password"])
+        conn = db_core.get_connection()
+        try:
+            new_hash = conn.execute(
+                "SELECT password_hash FROM portal_users WHERE username = 'legacyhash'").fetchone()[0]
+        finally:
+            conn.close()
+        self.assertTrue(new_hash.startswith("$argon2id$"))
+        self.assertTrue(self._login("legacyhash", "Legacy#Pass3344").json()["ok"])
+
+    def test_25_session_token_in_url_is_rejected(self) -> None:
+        tok = self._login("admin", os.environ["SGH_ADMIN_PW"]).json()["token"]
+        self.assertEqual(self.client.get(f"/api/visits/data?token={tok}").status_code, 401)
+        self.assertEqual(self.client.get(f"/api/auth/session?token={tok}").status_code, 401)
+        self.assertEqual(
+            self.client.get("/api/visits/data", headers={"X-SGH-Session-Token": tok}).status_code, 200
+        )
+
+    def test_26_unknown_user_and_wrong_password_look_identical(self) -> None:
+        a = self._login("no-such-user-xyz", "Whatever#1234")
+        b = self._login("admin", "Whatever#1234")
+        self.assertEqual(a.status_code, b.status_code)
+        self.assertEqual(a.json()["error"], b.json()["error"])
+        # Reset admin's counter so later tests are not affected by this failed attempt.
+        self.assertTrue(self._login("admin", os.environ["SGH_ADMIN_PW"]).json()["ok"])
+
+    def test_27_ui_downloads_never_use_plain_api_links(self) -> None:
+        import glob
+        import re
+
+        pattern = re.compile(r"""(location\.href|window\.open)\s*[=(]\s*[`'"]/api/""")
+        offenders = []
+        for path in glob.glob(os.path.join(ROOT, "static", "js", "**", "*.js"), recursive=True):
+            with open(path, encoding="utf-8") as fh:
+                for n, line in enumerate(fh, 1):
+                    if pattern.search(line):
+                        offenders.append(f"{os.path.relpath(path, ROOT)}:{n}")
+        self.assertEqual(offenders, [], "API URLs opened without the session header")
+
+    def test_28_static_assets_always_revalidated(self) -> None:
+        r = self.client.get("/static/js/core/api_client.js")
+        self.assertEqual(r.status_code, 200)
+        self.assertEqual(r.headers.get("Cache-Control"), "no-cache")
+        self.assertIn("downloadApiFile", r.text)
+
     def test_22_first_launch_never_seeds_the_live_database(self) -> None:
         import subprocess
 

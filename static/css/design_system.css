@@ -1,0 +1,525 @@
+/* ==========================================================================
+   SGH Home Care Portal — Unified Desktop Design System
+   Light-first with optional [data-theme="dark"], WCAG AA contrast, 14px base
+   ========================================================================== */
+
+@import url('/static/css/app_main.css?v=2.6');
+@import url('/static/css/professional.css?v=2.4');
+
+:root {
+  --bg: #f4f6f9;
+  --surface: #ffffff;
+  --surface-2: #f8fafc;
+  --surface-hover: #f1f5f9;
+  --border: #dce3ec;
+  --border-strong: #cbd5e1;
+
+  --text: #0f172a;
+  --text-secondary: #334155;
+  --text-muted: #475569;
+
+  --primary: #0369a1;
+  --primary-hover: #075985;
+  --primary-soft: #e0f2fe;
+
+  --success: #15803d;
+  --success-soft: #dcfce7;
+  --warning: #b45309;
+  --warning-soft: #fef3c7;
+  --danger: #b91c1c;
+  --danger-soft: #fee2e2;
+
+  --sidebar-bg: #0f172a;
+  --sidebar-text: #e2e8f0;
+  --sidebar-muted: #94a3b8;
+  --sidebar-hover: rgba(255, 255, 255, 0.08);
+  --sidebar-active: #0284c7;
+
+  --radius-sm: 6px;
+  --radius-md: 10px;
+  --radius-lg: 14px;
+
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+
+  --shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.06);
+  --shadow-md: 0 8px 24px rgba(15, 23, 42, 0.08);
+
+  --font-sans: "Segoe UI", system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+  --text-base: 14px;
+}
+
+[data-theme="dark"] {
+  --bg: #0b1120;
+  --surface: #111827;
+  --surface-2: #1e293b;
+  --surface-hover: #263349;
+  --border: #293548;
+  --border-strong: #3b4a62;
+
+  --text: #f1f5f9;
+  --text-secondary: #cbd5e1;
+  --text-muted: #94a3b8;
+
+  --primary: #38bdf8;
+  --primary-hover: #7dd3fc;
+  --primary-soft: rgba(56, 189, 248, 0.14);
+
+  --success: #4ade80;
+  --success-soft: rgba(74, 222, 128, 0.14);
+  --warning: #fbbf24;
+  --warning-soft: rgba(251, 191, 36, 0.14);
+  --danger: #f87171;
+  --danger-soft: rgba(248, 113, 113, 0.14);
+}
+
+html, body {
+  margin: 0;
+  padding: 0;
+  height: 100%;
+  font-family: var(--font-sans);
+  font-size: var(--text-base);
+  line-height: 1.5;
+  color: var(--text);
+  background: var(--bg);
+  -webkit-font-smoothing: antialiased;
+}
+
+/* Prevent accidental browser-like text selection on UI chrome */
+.app-sidebar,
+.app-topbar,
+.nav-item,
+button,
+th,
+.badge,
+.nav-badge-pill {
+  user-select: none;
+}
+
+input, textarea, select, [contenteditable], td, .selectable {
+  user-select: text;
+}
+
+/* App Shell: Fixed Left Sidebar + Main Area */
+.app-shell {
+  display: flex;
+  height: 100vh;
+  width: 100vw;
+  overflow: hidden;
+}
+
+.app-sidebar {
+  width: 248px;
+  flex-shrink: 0;
+  background: var(--sidebar-bg);
+  color: var(--sidebar-text);
+  display: flex;
+  flex-direction: column;
+  border-inline-end: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.sidebar-brand {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-4) var(--space-4);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.sidebar-brand img {
+  width: 34px;
+  height: 34px;
+  object-fit: contain;
+  background: #ffffff;
+  border-radius: var(--radius-sm);
+  padding: 3px;
+}
+
+.sidebar-brand-title {
+  font-size: 15px;
+  font-weight: 700;
+  color: #ffffff;
+  line-height: 1.2;
+}
+
+.sidebar-brand-sub {
+  font-size: 12px;
+  color: var(--sidebar-muted);
+}
+
+.sidebar-nav {
+  flex: 1 1 auto;
+  overflow-y: auto;
+  padding: var(--space-3) var(--space-2);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.sidebar-footer {
+  padding: var(--space-2);
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.app-sidebar .nav-item {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  border: none !important;
+  border-radius: var(--radius-sm);
+  background: transparent !important;
+  color: var(--sidebar-text) !important;
+  font-size: 14px;
+  font-weight: 500;
+  cursor: pointer;
+  text-align: start;
+  box-shadow: none !important;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+
+.app-sidebar .nav-item:hover {
+  background: var(--sidebar-hover) !important;
+  color: #ffffff !important;
+}
+
+.app-sidebar .nav-item.active {
+  background: var(--sidebar-active) !important;
+  color: #ffffff !important;
+  font-weight: 600;
+}
+
+.nav-item svg {
+  width: 18px;
+  height: 18px;
+  flex-shrink: 0;
+  stroke: currentColor;
+  stroke-width: 1.75;
+  fill: none;
+}
+
+.nav-item-label {
+  flex: 1 1 auto;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.nav-item .nav-badge-pill {
+  font-size: 11px;
+  font-weight: 700;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.16);
+  color: #ffffff;
+}
+
+.nav-item .nav-badge-pill.warn {
+  background: #d97706;
+}
+
+.app-main {
+  flex: 1 1 0%;
+  min-width: 0;
+  max-width: calc(100vw - 248px);
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  background: var(--bg);
+}
+
+.app-topbar {
+  height: 54px;
+  flex-shrink: 0;
+  background: var(--surface);
+  border-bottom: 1px solid var(--border);
+  padding: 0 var(--space-5);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-4);
+}
+
+.topbar-title {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.topbar-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.cmd-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+  color: var(--text-muted);
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.cmd-trigger:hover {
+  border-color: var(--border-strong);
+  color: var(--text);
+}
+
+.cmd-trigger kbd {
+  font-family: inherit;
+  font-size: 11px;
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  color: var(--text-muted);
+}
+
+.workspace {
+  display: block !important;
+  flex: 1 1 auto;
+  width: 100%;
+  min-height: 0;
+  overflow-y: auto !important;
+  overflow-x: hidden !important;
+  padding: 16px 20px !important;
+  box-sizing: border-box;
+}
+
+.main-pane {
+  width: 100%;
+  max-width: 100% !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  min-width: 0;
+  box-sizing: border-box;
+}
+
+.req-layout,
+.arrangement-layout,
+.notdone-layout,
+.physio-container {
+  padding: 0 0 24px 0 !important;
+  max-width: 100% !important;
+  width: 100%;
+  margin: 0 !important;
+  box-sizing: border-box;
+}
+
+.req-grid {
+  grid-template-columns: minmax(340px, 420px) minmax(0, 1fr) !important;
+}
+
+.req-grid > * {
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+}
+
+@media (max-width: 1280px) {
+  .req-grid {
+    grid-template-columns: minmax(0, 1fr) !important;
+  }
+}
+
+.arrangement-header-card,
+.arrangement-table-card,
+.req-form-card,
+.req-table-card,
+.notdone-header-card,
+.notdone-table-card {
+  width: 100%;
+  max-width: 100%;
+  box-sizing: border-box;
+}
+
+.table-responsive {
+  width: 100%;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+}
+
+.pagination-bar {
+  padding: 12px 18px !important;
+}
+
+.service-tag,
+.badge-pill,
+.badge-legacy,
+.badge-new,
+.entity-chip {
+  display: inline-flex !important;
+  align-items: center;
+  gap: 5px;
+  white-space: nowrap;
+  vertical-align: middle;
+}
+
+.req-table th,
+.req-table td,
+.arrangement-table th,
+.arrangement-table td,
+.drawer-table th,
+.drawer-table td {
+  vertical-align: middle;
+  text-align: start;
+}
+
+.arrangement-table td:nth-child(5),
+.arrangement-table td:nth-child(7),
+.arrangement-table td:nth-child(8),
+.arrangement-table td:nth-child(9),
+.arrangement-table td:nth-child(10),
+.req-table td:nth-child(5),
+.req-table td:nth-child(7),
+.req-table td:nth-child(8),
+.req-table td:nth-child(9) {
+  white-space: nowrap;
+}
+
+.arrangement-filters-bar .filter-search {
+  flex: 1 1 220px;
+  min-width: 180px;
+  width: auto !important;
+}
+
+/* Cards, Buttons, Tables */
+.ds-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  padding: var(--space-5);
+  box-shadow: var(--shadow-sm);
+}
+
+.ds-grid-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: var(--space-4);
+}
+
+.ds-tool-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  padding: var(--space-4);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  justify-content: space-between;
+}
+
+.ds-tool-card h3 {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--text);
+}
+
+.ds-tool-card p {
+  margin: 0;
+  font-size: 13px;
+  color: var(--text-muted);
+}
+
+.ds-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 8px 14px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.ds-btn:hover {
+  background: var(--surface-hover);
+}
+
+.ds-btn-primary {
+  background: var(--primary);
+  border-color: var(--primary);
+  color: #ffffff;
+}
+
+.ds-btn-primary:hover {
+  background: var(--primary-hover);
+}
+
+/* Sticky Table Headers & Clean Scroll */
+table thead th {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  background: var(--surface-2);
+}
+
+.physio-table th,
+.physio-table td {
+  padding: 8px 10px !important;
+  vertical-align: middle !important;
+}
+
+.physio-table thead th {
+  white-space: nowrap !important;
+}
+
+#patientLogTable th,
+#patientLogTable td {
+  padding: 7px 8px !important;
+}
+
+#patientLogTable .entity-chip {
+  max-width: 180px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Loading Skeleton */
+.ds-skeleton {
+  background: linear-gradient(90deg, var(--surface-2) 25%, var(--surface-hover) 50%, var(--surface-2) 75%);
+  background-size: 200% 100%;
+  animation: ds-shimmer 1.2s infinite;
+  border-radius: var(--radius-sm);
+}
+
+@keyframes ds-shimmer {
+  0% { background-position: 200% 0; }
+  100% { background-position: -200% 0; }
+}
+
+/* RTL Support */
+[dir="rtl"] .app-shell {
+  direction: rtl;
+}
+
+@media (max-width: 960px) {
+  .app-sidebar {
+    width: 208px;
+  }
+  .app-main {
+    max-width: calc(100vw - 208px);
+  }
+}

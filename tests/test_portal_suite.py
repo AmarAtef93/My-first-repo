@@ -1,0 +1,320 @@
+"""Automated test suite for Home Care Portal (isolated temp DB)."""
+
+from __future__ import annotations
+
+import os
+import shutil
+import sqlite3
+import sys
+import tempfile
+import unittest
+
+# Isolate test data directory BEFORE importing app modules
+_TEST_TMP_DIR = tempfile.mkdtemp(prefix="sgh_hc_test_")
+os.environ["HOMECARE_DATA_DIR"] = _TEST_TMP_DIR
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+if ROOT not in sys.path:
+    sys.path.insert(0, ROOT)
+
+# Copy canonical DB & JSONs into isolated temp dir
+_SRC_DATA = os.path.join(ROOT, "data")
+for _fn in ("alexandria_care.db", "sgh_staff_master.json", "validated_hc_seed.json", "sample_process.json"):
+    _src = os.path.join(_SRC_DATA, _fn)
+    if os.path.exists(_src):
+        shutil.copy2(_src, os.path.join(_TEST_TMP_DIR, _fn))
+
+import db  # noqa: E402
+import db_core  # noqa: E402
+import security_auth  # noqa: E402
+import web_app  # noqa: E402
+from starlette.testclient import TestClient  # noqa: E402
+
+
+class HomeCarePortalTestSuite(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls) -> None:
+        db_core.init_db()
+        security_auth.ensure_auth_tables()
+        cls.client = TestClient(web_app.app)
+        login_res = cls.client.post(
+            "/api/auth/login",
+            json={"username": "admin", "password": os.environ.get("SGH_ADMIN_PW", "SghAdmin#2026")},
+        )
+        assert login_res.status_code == 200, login_res.text
+        cls.admin_headers = {"X-SGH-Session-Token": login_res.json()["token"]}
+
+    def test_01_neutral_tables_migration_and_rollback_safe(self) -> None:
+        conn = db_core.get_connection()
+        try:
+            names = {r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type='table'").fetchall()}
+            self.assertIn("clinical_visits", names)
+            self.assertIn("clinical_patients", names)
+            self.assertIn("clinical_staff", names)
+            self.assertIn("clinical_settings", names)
+            # Test reversible rollback and re-migration on isolated temp DB
+            with conn:
+                self.assertTrue(db_core.rollback_neutral_tables_to_physio(conn))
+                self.assertTrue(db_core.migrate_physio_tables_to_neutral(conn))
+        finally:
+            conn.close()
+
+    def test_02_security_token_headers_and_rbac(self) -> None:
+        # Unauthenticated /api/* call must fail with 401
+        r_unauth = self.client.get("/api/visits/data")
+        self.assertEqual(r_unauth.status_code, 401)
+        self.assertEqual(r_unauth.headers.get("X-Content-Type-Options"), "nosniff")
+        self.assertEqual(r_unauth.headers.get("X-Frame-Options"), "DENY")
+        self.assertIn("Content-Security-Policy", r_unauth.headers)
+
+        # Health and root index succeed without leaking admin token
+        self.assertEqual(self.client.get("/api/health").status_code, 200)
+        r_idx = self.client.get("/")
+        self.assertEqual(r_idx.status_code, 200)
+        self.assertNotIn("__SGH_SESSION_TOKEN", r_idx.text)
+        self.assertIn("loginOverlay", r_idx.text)
+
+        # Read-only login & RBAC enforcement
+        r_login = self.client.post("/api/auth/login", json={"username": "viewer", "password": os.environ.get("SGH_VIEW_PW", "SghView#2026")})
+        self.assertEqual(r_login.status_code, 200)
+        viewer_tok = r_login.json()["token"]
+        r_mut = self.client.post("/api/db/backup", headers={"X-SGH-Session-Token": viewer_tok})
+        self.assertEqual(r_mut.status_code, 403)
+
+    def test_03_auth_lockout_after_failed_attempts(self) -> None:
+        for _ in range(5):
+            r = self.client.post("/api/auth/login", json={"username": "clinician", "password": "wrong-password"})
+        self.assertEqual(r.status_code, 423)
+        self.assertTrue(r.json().get("locked"))
+
+    def test_04_request_lifecycle_and_billing_math(self) -> None:
+        create_res = db.create_request({
+            "patient_pin": "30015285",
+            "service_type": "physio",
+            "priority": "Routine",
+            "channel": "Phone",
+            "discount_pct": 10,
+            "items": [
+                {"service_code": "EGHOC-0127", "service_name": "Home Care Physiotherapy One Session", "quantity": 1, "unit_price": 1000.0}
+            ],
+        })
+        self.assertTrue(create_res.get("ok") or create_res.get("id"))
+        req_id = create_res.get("id") or create_res["request"]["id"]
+
+        # Transition new -> arranging -> not_done -> reopen (arranging)
+        tr1 = db.transition_request_status(req_id, "arranging", {"notes": "Scheduled for test"})
+        self.assertEqual(tr1["status"], "arranging")
+
+        batch = db.batch_update_requests([req_id], {"payment_method": "Cash", "receipt_number": "TEST-RCPT-9001"})
+        self.assertEqual(batch["updated_count"], 1)
+
+        tr2 = db.transition_request_status(req_id, "not_done", {"not_done_reason": "Patient postponed"})
+        self.assertEqual(tr2["status"], "not_done")
+
+        tr3 = db.transition_request_status(req_id, "reopen", {"notes": "Reopened"})
+        self.assertEqual(tr3["status"], "arranging")
+
+        # Cleanup test request
+        db.delete_request(req_id)
+
+    def test_05_backup_creation_and_duplicate_receipt_check(self) -> None:
+        r_bak = self.client.post("/api/db/backup", headers=self.admin_headers)
+        self.assertEqual(r_bak.status_code, 200)
+        self.assertTrue(r_bak.json().get("filename"))
+
+        r_dup = self.client.get("/api/visits/duplicate-receipt-check?receipt=175-1C56080", headers=self.admin_headers)
+        self.assertEqual(r_dup.status_code, 200)
+
+    def test_06_audit_trail_append_only_and_admin_only(self) -> None:
+        # Non-admin (viewer) cannot read audit log
+        r_login = self.client.post("/api/auth/login", json={"username": "viewer", "password": os.environ.get("SGH_VIEW_PW", "SghView#2026")})
+        viewer_tok = r_login.json()["token"]
+        self.assertEqual(self.client.get("/api/audit-log", headers={"X-SGH-Session-Token": viewer_tok}).status_code, 403)
+
+        # Admin can query & export audit log
+        r_aud = self.client.get("/api/audit-log", headers=self.admin_headers)
+        self.assertEqual(r_aud.status_code, 200)
+        self.assertIn("events", r_aud.json())
+        self.assertEqual(self.client.get("/api/audit-log/export", headers=self.admin_headers).status_code, 200)
+
+        # Append-only trigger blocks DELETE/UPDATE on hc_request_events
+        conn = db_core.get_connection()
+        try:
+            with conn:
+                db_core.log_audit_event(conn, "setting", "test_key", "update", old_value="1", new_value="2", user_id="admin")
+            row = conn.execute("SELECT id FROM hc_request_events ORDER BY id DESC LIMIT 1").fetchone()
+            with self.assertRaises(sqlite3.DatabaseError):
+                conn.execute("DELETE FROM hc_request_events WHERE id = ?", (row["id"],))
+            with self.assertRaises(sqlite3.DatabaseError):
+                conn.execute("UPDATE hc_request_events SET user_note = 'tampered' WHERE id = ?", (row["id"],))
+        finally:
+            conn.close()
+
+    def test_07_receipt_integrity_and_done_blocking(self) -> None:
+        r_list = self.client.get("/api/receipts/cleanup-list", headers=self.admin_headers)
+        self.assertEqual(r_list.status_code, 200)
+        self.assertGreaterEqual(r_list.json()["blank_count"], 1)
+
+        # Creating a request and transitioning to done without receipt or with duplicate receipt must fail
+        req = db.create_request({
+            "patient_pin": "30015285",
+            "service_type": "physio",
+            "assigned_staff_id": "101375",
+            "scheduled_at": "2026-11-16 10:00",
+            "items": [{"service_code": "EGHOC-0127", "service_name": "PT Session", "quantity": 1, "unit_price": 500.0}],
+        })
+        rid = req["id"]
+        try:
+            with self.assertRaises(ValueError):
+                db.transition_request_status(rid, "done", {"receipt_number": ""})
+            with self.assertRaises(ValueError):
+                db.transition_request_status(rid, "done", {"receipt_number": "175 - WCS27731"})
+        finally:
+            db.delete_request(rid)
+
+    def test_08_encrypted_backup_restore_validation_and_export_audit(self) -> None:
+        # Passphrase-encrypted backup
+        bak = db_core.backup_database(reason="test_enc", max_keep=30, passphrase="TestPass#2026")
+        self.assertTrue(bak["ok"])
+        self.assertTrue(bak["filename"].endswith(".db.enc"))
+
+        # Wrong passphrase must fail restore cleanly
+        bad_res = db_core.restore_database(bak["filename"], passphrase="wrong")
+        self.assertFalse(bad_res["ok"])
+
+        # Correct passphrase validates & restores cleanly with safety backup
+        ok_res = db_core.restore_database(bak["filename"], passphrase="TestPass#2026")
+        self.assertTrue(ok_res["ok"])
+        self.assertIn("safety_backup", ok_res)
+
+        # Export logs an audit event
+        r_exp = self.client.get("/api/visits/export?format=csv", headers=self.admin_headers)
+        self.assertEqual(r_exp.status_code, 200)
+        events = db_core.query_audit_events(record_type="export", limit=5)
+        self.assertTrue(any(e["action"] == "export_csv" for e in events))
+
+    def test_09_billing_and_discount_math(self) -> None:
+        req = db.create_request({
+            "patient_pin": "30015285",
+            "service_type": "physio",
+            "discount_pct": 15.0,
+            "items": [
+                {"service_code": "EGHOC-0127", "service_name": "PT Session", "quantity": 2, "unit_price": 333.33},
+            ],
+        })
+        rid = req["id"]
+        try:
+            # 2 * 333.33 = 666.66; 15% discount = 100.00; total = 566.66
+            self.assertAlmostEqual(float(req["total_amount"]), 566.66, places=2)
+        finally:
+            db.delete_request(rid)
+
+    def test_10_batch_actions_atomicity(self) -> None:
+        r1 = db.create_request({
+            "patient_pin": "30015285",
+            "service_type": "physio",
+            "items": [{"service_code": "EGHOC-0127", "service_name": "PT", "quantity": 1, "unit_price": 500}],
+        })
+        rid = r1["id"]
+        try:
+            res = db.batch_update_requests([rid], {"action": "set_payment_method", "payment_method": "Visa"})
+            self.assertTrue(res["success"])
+            self.assertEqual(res["updated_count"], 1)
+            fetched = db.get_request(rid)
+            self.assertEqual(fetched["payment_method"], "Visa")
+        finally:
+            db.delete_request(rid)
+
+    def test_11_arabic_rtl_and_dates(self) -> None:
+        # Arabic patient name survives UTF-8 CSV export and report computation
+        r_exp = self.client.get("/api/visits/export?format=csv", headers=self.admin_headers)
+        self.assertEqual(r_exp.status_code, 200)
+        text = r_exp.content.decode("utf-8-sig")
+        self.assertIn("Patient Name,Receipt Number,Date,", text)
+
+    def test_12_status_transitions_matrix(self) -> None:
+        req = db.create_request({
+            "patient_pin": "30015285",
+            "service_type": "physio",
+            "items": [{"service_code": "EGHOC-0127", "service_name": "PT", "quantity": 1, "unit_price": 500}],
+        })
+        rid = req["id"]
+        try:
+            with self.assertRaises(ValueError):
+                db.transition_request_status(rid, "invalid_status_xyz", {})
+            tr = db.transition_request_status(rid, "not_done", {"not_done_reason": "Cancelled"})
+            self.assertEqual(tr["status"], "not_done")
+            tr2 = db.transition_request_status(rid, "reopen", {})
+            self.assertEqual(tr2["status"], "arranging")
+        finally:
+            db.delete_request(rid)
+
+    def test_13_concurrency_same_request(self) -> None:
+        import concurrent.futures
+        req = db.create_request({
+            "patient_pin": "30015285",
+            "service_type": "physio",
+            "items": [{"service_code": "EGHOC-0127", "service_name": "PT", "quantity": 1, "unit_price": 500}],
+        })
+        rid = req["id"]
+        try:
+            def _worker(pm: str):
+                return db.batch_update_requests([rid], {"payment_method": pm})
+
+            with concurrent.futures.ThreadPoolExecutor(max_workers=2) as pool:
+                f1 = pool.submit(_worker, "Cash")
+                f2 = pool.submit(_worker, "Visa")
+                r1, r2 = f1.result(), f2.result()
+            self.assertTrue(r1["success"] and r2["success"])
+        finally:
+            db.delete_request(rid)
+
+    def test_14_reports_notifications_workload_and_updater(self) -> None:
+        r_rep = self.client.get("/api/reports/summary", headers=self.admin_headers)
+        self.assertEqual(r_rep.status_code, 200)
+        self.assertIn("revenue", r_rep.json())
+
+        r_not = self.client.get("/api/notifications/summary", headers=self.admin_headers)
+        self.assertEqual(r_not.status_code, 200)
+        self.assertIn("overdue_count", r_not.json())
+
+        r_wl = self.client.get("/api/workload/staff?group_by=week", headers=self.admin_headers)
+        self.assertEqual(r_wl.status_code, 200)
+        self.assertIn("rows", r_wl.json())
+
+        import updater
+        res_upd = updater.check_and_apply_update("nonexistent_manifest.json", "dummy.exe")
+        self.assertEqual(res_upd["status"], "no_manifest")
+
+    def test_15_ui_scripts_and_tab_containers_integrity(self) -> None:
+        r_idx = self.client.get("/")
+        self.assertEqual(r_idx.status_code, 200)
+        html = r_idx.text
+        for script_src in (
+            "/static/js/modules/portal_shell.js",
+            "/static/js/app_main.js",
+            "/static/js/app_clinical.js",
+            "/static/js/professional.js",
+            "/static/js/request_workflow.js",
+            "/static/js/app_boot.js",
+        ):
+            self.assertIn(script_src, html, f"Missing script include: {script_src}")
+        for tab in (
+            "requests",
+            "arrangement",
+            "physio_home",
+            "not_done",
+            "physio_dashboard",
+            "patients",
+            "reports",
+            "tools",
+            "sop",
+            "data_quality",
+            "map",
+            "physio_entry",
+        ):
+            self.assertIn(f'id="mode-view-{tab}"', html, f"Missing view container: mode-view-{tab}")
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)

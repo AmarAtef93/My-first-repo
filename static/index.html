@@ -1,0 +1,1909 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Home Care Portal — Saudi German Hospital</title>
+  <link rel="icon" type="image/png" href="/static/sgh_heart.png?v=2.4" />
+  <link
+    rel="stylesheet"
+    href="/static/vendor/leaflet/leaflet.css"
+  />
+  <script
+    src="/static/vendor/leaflet/leaflet.js"
+  ></script>
+  <link rel="stylesheet" href="/static/css/design_system.css?v=3.0" />
+</head>
+<body>
+  <datalist id="sghServiceCodesList">
+    <option value="EGHOC-0127" label="Home Care Physiotherapy One Session"></option>
+    <option value="EGHOC-0128" label="Home Care Physiotherapy Three Session"></option>
+    <option value="EGHOC-0129" label="Home Care Physiotherapy Six Session"></option>
+    <option value="EGHOC-0130" label="HOME CARE PHYSIOTHERAPY TWELVE SESSIONS"></option>
+    <option value="EGHOC-0102" label="HOME CARE SHORT NURSE CARE (2HRS)"></option>
+    <option value="EGHOC-0063" label="HOME CARE NURSE CARE FOR EVERY EXTRA HOUR"></option>
+    <option value="EGHOC-0097" label="HOME CARE BLOOD PRESSURE MEASURING"></option>
+    <option value="EGHOC-0103" label="HOME CARE IV SOLUTION/BOTTLE"></option>
+    <option value="EGHOC-0101" label="HOME CARE CANNULA INSERTION"></option>
+    <option value="EGHOC-0059" label="NURSE AID 8 HOURS FOR FOUR WEEKS"></option>
+    <option value="EGHOC-0061" label="Home Care Nursing Shift 12 Hours"></option>
+    <option value="EGHOC-0055" label="Home Care Nurse 12Hrs. For 1 Week"></option>
+    <option value="EGHOC-0046" label="Home Care Lab Sampling For Near Areas Up To 5 KM"></option>
+    <option value="EGHOC-0098" label="HOME CARE BLOOD SUGAR RANDOM"></option>
+    <option value="EGHOC-0024" label="HOME CARE SPECIALIST VISIT"></option>
+  </datalist>
+  <div class="app-shell">
+    <aside class="app-sidebar" aria-label="Primary Navigation">
+      <div class="sidebar-brand">
+        <img src="/static/sgh_heart.png?v=2.4" alt="SGH Logo" />
+        <div>
+          <div class="sidebar-brand-title">Home Care Portal</div>
+          <div class="sidebar-brand-sub">SGH Alexandria</div>
+        </div>
+      </div>
+      <nav class="sidebar-nav">
+        <button type="button" class="nav-item mode-nav-btn" id="modeBtn-physio_dashboard" onclick="switchMode('physio_dashboard')">
+          <svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="9" rx="1"/><rect x="14" y="3" width="7" height="5" rx="1"/><rect x="14" y="12" width="7" height="9" rx="1"/><rect x="3" y="16" width="7" height="5" rx="1"/></svg>
+          <span class="nav-item-label">Dashboard</span>
+        </button>
+        <button type="button" class="nav-item mode-nav-btn active" id="modeBtn-requests" onclick="switchMode('requests')">
+          <svg viewBox="0 0 24 24"><path d="M4 4h16v12H5.17L4 17.17V4z"/><path d="M8 9h8M8 13h5"/></svg>
+          <span class="nav-item-label">Requests</span>
+          <span class="nav-badge-pill" id="modeBadge-requests">0</span>
+        </button>
+        <button type="button" class="nav-item mode-nav-btn" id="modeBtn-arrangement" onclick="switchMode('arrangement')">
+          <svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></svg>
+          <span class="nav-item-label">Schedule</span>
+          <span class="nav-badge-pill warn" id="modeBadge-arrangement">0</span>
+        </button>
+        <button type="button" class="nav-item mode-nav-btn" id="modeBtn-physio_home" onclick="switchMode('physio_home')">
+          <svg viewBox="0 0 24 24"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
+          <span class="nav-item-label">Completed Visits</span>
+        </button>
+        <button type="button" class="nav-item mode-nav-btn" id="modeBtn-patients" onclick="switchMode('patients')">
+          <svg viewBox="0 0 24 24"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+          <span class="nav-item-label">Patients</span>
+          <span class="nav-badge-pill" id="modeBadge-patients">0</span>
+        </button>
+        <button type="button" class="nav-item mode-nav-btn" id="modeBtn-reports" onclick="switchMode('reports')">
+          <svg viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M8 13h8M8 17h6"/></svg>
+          <span class="nav-item-label">Reports</span>
+        </button>
+      </nav>
+      <div class="sidebar-footer">
+        <div id="sidebarUserBadge" style="display:none; align-items:center; justify-content:space-between; gap:8px; padding:8px 10px; border-radius:6px; background:rgba(255,255,255,0.06); margin-bottom:4px;">
+          <div style="min-width:0;">
+            <div id="sidebarUserName" style="font-size:13px; font-weight:600; color:#fff; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;"></div>
+            <div id="sidebarUserRole" style="font-size:11px; color:var(--sidebar-muted);"></div>
+          </div>
+          <button type="button" onclick="signOutPortal()" style="border:1px solid rgba(255,255,255,0.2); background:transparent; color:#e2e8f0; border-radius:4px; padding:4px 8px; font-size:12px; cursor:pointer;">Sign Out</button>
+        </div>
+        <button type="button" class="nav-item mode-nav-btn" id="modeBtn-tools" onclick="switchMode('tools')">
+          <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+          <span class="nav-item-label">Settings &amp; Tools</span>
+        </button>
+      </div>
+    </aside>
+
+    <div class="app-main">
+      <header class="app-topbar">
+        <h1 class="topbar-title" id="procTitle">Home Care Portal — Requests Received</h1>
+        <div class="topbar-actions">
+          <button type="button" class="cmd-trigger" onclick="window.openCommandPalette()" title="Quick Jump (Ctrl+K)">
+            <span>Search</span>
+            <kbd>Ctrl+K</kbd>
+          </button>
+          <button type="button" class="ds-btn" onclick="openInAppHelpModal()" title="In-App Help & Shortcuts">Help</button>
+          <button type="button" class="ds-btn" id="themeToggleBtn" onclick="toggleAppTheme()" title="Toggle Light / Dark Theme">Theme</button>
+          <button type="button" id="langToggleHeaderBtn" class="ds-btn" onclick="toggleAppLanguage()" title="Switch English / Arabic (RTL)">العربية</button>
+          <input name="fileUploadInput" type="file" id="fileUploadInput" accept=".xlsx,.csv,.tsv,.json,.txt,.md,.docx,.svg,.pdf,.png,.jpg,.jpeg,.webp,.bmp" style="display:none;" onchange="handleFileUpload(event)" />
+        </div>
+      </header>
+      <div class="workspace">
+        <main class="main-pane">
+    <!-- ================= VIEW 1: REQUESTS RECEIVED (NEW PRIMARY LANDING) ================= -->
+    <div class="mode-view active" id="mode-view-requests" style="display:block;"></div>
+
+    <!-- ================= VIEW 2: ONGOING ARRANGEMENT ================= -->
+    <div class="mode-view" id="mode-view-arrangement" style="display:none;"></div>
+
+    <!-- ================= VIEW 3: NOT DONE SHEET ================= -->
+    <div class="mode-view" id="mode-view-not_done" style="display:none;"></div>
+
+    <!-- ================= VIEW A: HOME CARE SESSION ENTRY (5 CORE SERVICES) ================= -->
+      <div id="mode-view-physio_entry" class="mode-view physio-container" style="display:none;">
+        <!-- Top Service Switcher Bar -->
+        <div class="service-nav-bar" id="entryServiceNavBar">
+          <button type="button" class="service-tab-btn active" data-service="physio" onclick="selectActiveService('physio')">🏃 Physical Therapy</button>
+          <button type="button" class="service-tab-btn" data-service="nursing" onclick="selectActiveService('nursing')">💉 Home Nursing</button>
+          <button type="button" class="service-tab-btn" data-service="doctor" onclick="selectActiveService('doctor')">👨‍⚕️ Physician Visits</button>
+          <button type="button" class="service-tab-btn" data-service="lab" onclick="selectActiveService('lab')">🧪 Lab &amp; Diagnostics</button>
+          <button type="button" class="service-tab-btn" data-service="radiology" onclick="selectActiveService('radiology')">🩻 Radiology &amp; Imaging</button>
+          <button type="button" class="service-tab-btn" data-service="emergency" onclick="selectActiveService('emergency')">🚨 Emergency Transfer</button>
+        </div>
+
+        <!-- Top Entry Banner -->
+        <div class="physio-banner">
+          <div class="physio-banner-left">
+            <div class="physio-banner-icon" id="entryServiceIcon">🏃</div>
+            <div>
+              <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+                <h3 id="entryServiceTitle">Physical Therapy &amp; Rehab — Entry &amp; Record Management</h3>
+                <span id="syncStatus" class="physio-sync-pill">
+                  <span class="physio-sync-dot"></span>
+                  <span>SQLite Database Connected</span>
+                </span>
+              </div>
+              <p id="entryServiceSubtitle">Dynamic Rehabilitation Analytics, Session Logging, Custom Patient Targets &amp; 2–3 Day Protocol Compliance</p>
+            </div>
+          </div>
+          <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+            <button type="button" class="secondary" onclick="openExcelAuditModal()" style="border-color:#0c87b8; color:#0c78a6; font-weight:700;" title="Check Excel files for data errors before adding to SQLite">🛡️ Data Audit &amp; Import (.xlsx)</button>
+            <button type="button" class="secondary" onclick="openAddPatientModal()">👤 + Add Patient</button>
+            <button type="button" class="secondary" onclick="openEditSelectedPatientModal()" title="Edit selected patient's PIN, name, phone, district, or target sessions">✏️ Edit Patient</button>
+            <button type="button" class="secondary" onclick="openAddDoctorModal()" id="btnAddDoctorBtn">🧑‍⚕️ + Add Clinician / Staff</button>
+            <button type="button" class="secondary" onclick="refreshData()" title="Sync with SQLite Database">🔄 Sync Data</button>
+            <button type="button" onclick="switchMode('physio_dashboard')">📊 View Analytics Dashboard →</button>
+          </div>
+        </div>
+
+        <!-- ACTION CARD WITH TABS: LOG NEW SESSION / EDIT SUBMITTED SESSION -->
+        <div id="actionCardSection" class="physio-card">
+          <div class="physio-tabs-bar">
+            <button type="button" id="tabNewVisitBtn" onclick="switchFormTab('new')" class="physio-tab-btn tab-active">
+              <span>➕ Log New Session</span>
+            </button>
+            <button type="button" id="tabEditVisitBtn" onclick="switchFormTab('edit')" class="physio-tab-btn">
+              <span>✏️ Edit / 🗑️ Delete Session</span>
+              <span id="editingSessionBadge" class="hidden" style="background:rgba(217,119,6,0.16); color:#b45309; padding:1px 7px; border-radius:999px; font-size:10.5px; font-weight:800;">Active</span>
+            </button>
+          </div>
+
+          <!-- Datalist populated dynamically from Home Care 2026 Price list.pdf (162 EGHOC services) -->
+          <datalist id="sghServiceCodesList"></datalist>
+
+          <!-- TAB 1: LOG NEW SESSION -->
+          <div id="tabNewVisitPanel" class="physio-card-body">
+            <form id="addVisitForm" onsubmit="submitVisit(event)" style="display:flex; flex-direction:column; gap:14px;">
+              <div class="physio-form-grid-4">
+                <div class="physio-field">
+                  <div style="display:flex; justify-content:space-between; align-items:center; gap:6px;">
+                    <label style="margin-bottom:0;">Patient *</label>
+                    <span style="font-size:10px; color:var(--muted); font-weight:700;">Search Name / PIN</span>
+                  </div>
+                  <input type="text" id="visitPatientSearchInput" oninput="filterEntryPatientDropdown('new', this.value)" placeholder="🔍 Quick search patient or PIN..." class="physio-input" style="padding:5px 9px; font-size:11.5px; margin-bottom:4px; background:#f8fbff;" />
+                  <select name="visitPatientSelect" id="visitPatientSelect" required onchange="handlePatientChange()" class="physio-select">
+                    <option value="">-- Select Patient --</option>
+                  </select>
+                  <div id="patientDetailsHint" class="physio-hint-box hidden">
+                    <div class="physio-hint-row"><span>Target Date:</span> <strong id="hintNextVisitDate" style="color:var(--accent);">None</strong></div>
+                    <div class="physio-hint-row"><span>Next Progress:</span> <strong id="hintCurrentSessionNumber" style="color:var(--va);">Session #1</strong></div>
+                    <div class="physio-hint-row" id="hintPatientContactRow" style="display:none; font-size:11px; margin-top:3px; padding-top:3px; border-top:1px dashed rgba(16,160,216,0.3);">
+                      <span>Contact &amp; District:</span> <strong id="hintPatientContactText" style="color:#0c78a6;">—</strong>
+                    </div>
+                  </div>
+                </div>
+
+                <div class="physio-field">
+                  <div style="display:flex; justify-content:space-between; align-items:center; gap:6px;">
+                    <label id="lblDoctorSelect" style="margin-bottom:0;">Attending Clinician / Staff *</label>
+                    <span style="font-size:10px; color:#0c78a6; font-weight:700;" id="lblStaffMasterCountBadge">Master Roster</span>
+                  </div>
+                  <input type="text" id="visitDoctorSearchInput" oninput="filterEntryDoctorDropdown('new', this.value)" placeholder="🔍 Search Staff Name, ID or Position..." class="physio-input" style="padding:5px 9px; font-size:11.5px; margin-bottom:4px; background:#f8fbff;" />
+                  <select name="visitDoctorSelect" id="visitDoctorSelect" required class="physio-select">
+                    <option value="">-- Select Attending Clinician --</option>
+                  </select>
+                  <label style="margin-top:6px; margin-bottom:2px; font-size:11px; color:#546e7a;">Second Performer / Co-Clinician (Optional)</label>
+                  <select name="visitSecondDoctorSelect" id="visitSecondDoctorSelect" class="physio-select" style="font-size:12px;">
+                    <option value="">— None (Single Performer) —</option>
+                  </select>
+                </div>
+
+                <div class="physio-field">
+                  <label>Session Date *</label>
+                  <input name="visitDateInput" type="date" id="visitDateInput" required onchange="updateAdherencePreview()" class="physio-input" />
+                  <div id="adherencePreview" class="hidden" style="margin-top:6px; font-size:11.5px; font-weight:700; padding:5px 9px; border-radius:6px;"></div>
+                </div>
+
+                <div class="physio-field">
+                  <label>Next Session Date *</label>
+                  <input name="nextVisitDateInput" type="date" id="nextVisitDateInput" required class="physio-input" />
+                  <div class="physio-quick-chips" id="entryNextDaysChips">
+                    <button type="button" class="physio-chip-btn" onclick="setNextDays('new', 2)">+2d (Standard)</button>
+                    <button type="button" class="physio-chip-btn" onclick="setNextDays('new', 3)">+3d (Standard)</button>
+                    <button type="button" class="physio-chip-btn" onclick="setNextDays('new', 7)" title="Schedule +1 Week Later">+1wk</button>
+                  </div>
+                </div>
+              </div>
+
+              <!-- ROW 2: 2026 PRICE LIST SERVICE SELECTOR + RECEIPT + CODE + CLINICAL NOTES -->
+              <div style="display:grid; grid-template-columns: minmax(250px, 1.35fr) minmax(145px, 175px) minmax(135px, 160px) 1.5fr; gap:12px; align-items:end; background:rgba(238,245,250,0.55); padding:11px 13px; border-radius:10px; border:1px solid var(--border);">
+                <div class="physio-field">
+                  <div style="display:flex; justify-content:space-between; align-items:center; gap:6px; margin-bottom:4px;">
+                    <label for="visitServiceSelect" style="margin-bottom:0; color:#0c4a6e;">2026 Price List Service (Cash 26)</label>
+                    <span style="font-size:10px; color:#15803d; font-weight:800;">162 EGHOC Items</span>
+                  </div>
+                  <input type="text" id="visitServiceSearchInput" oninput="filterEntryServiceCatalog('new', this.value)" placeholder="🔍 Search service code or English name..." class="physio-input" style="padding:5px 9px; font-size:11.5px; margin-bottom:4px; background:#ffffff;" />
+                  <select id="visitServiceSelect" onchange="onEntryServiceCatalogSelected('new', this.value)" class="physio-select" style="font-weight:700;">
+                    <option value="">-- Select 2026 Home Care Service --</option>
+                  </select>
+                </div>
+
+                <div class="physio-field">
+                  <div style="display:flex; justify-content:space-between; align-items:center;">
+                    <label for="visitReceiptInput" style="margin-bottom:6px;">Receipt Number</label>
+                    <span id="receiptDuplicateBadgeNew" class="physio-pill hidden" style="font-size:10px; padding:2px 6px;"></span>
+                  </div>
+                  <input name="visitReceiptInput" type="text" id="visitReceiptInput" onblur="checkReceiptDuplicate('new', this.value)" placeholder="e.g. 175-WCS27024" class="physio-input" style="font-family:monospace; font-weight:700;" />
+                  <div id="receiptDuplicateWarningNew" class="hidden" style="margin-top:4px; font-size:11px; color:#b91c1c; background:#fef2f2; border:1px solid #fecaca; border-radius:6px; padding:4px 8px;"></div>
+                </div>
+
+                <div class="physio-field">
+                  <label for="visitServiceCodeInput" style="margin-bottom:6px;">Service Code</label>
+                  <input name="visitServiceCodeInput" type="text" id="visitServiceCodeInput" list="sghServiceCodesList" oninput="onServiceCodeTyped('new', this.value)" placeholder="EGHOC-..." class="physio-input" style="font-family:monospace; font-weight:700; color:#0c4a6e;" />
+                </div>
+
+                <div class="physio-field">
+                  <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px; margin-bottom:6px;">
+                    <label style="margin-bottom:0;">Service English Name / Clinical Notes</label>
+                    <div style="display:flex; gap:5px; flex-wrap:wrap;" id="entryNotesQuickChips">
+                      <button type="button" class="physio-chip-btn" onclick="addNote('new', 'Lumbar Spine')">+ Lumbar</button>
+                      <button type="button" class="physio-chip-btn" onclick="addNote('new', 'Knee Rehab')">+ Knee</button>
+                      <button type="button" class="physio-chip-btn" onclick="addNote('new', 'Cervical')">+ Neck</button>
+                      <button type="button" class="physio-chip-btn" onclick="addNote('new', 'TENS & Mobilization')">+ Modalities</button>
+                    </div>
+                  </div>
+                  <input name="visitNotesInput" type="text" id="visitNotesInput" placeholder="Auto-filled from 2026 Price List or enter clinical notes..." class="physio-input" />
+                </div>
+              </div>
+
+                            <!-- MULTI-VISIT PACKAGE AUTOMATED SCHEDULER PANEL -->
+              <div id="multiVisitSchedulePanel" style="display:none; background:#f0f9ff; border:1.5px solid #0284c7; border-radius:10px; padding:14px 18px; margin: 10px 0 12px 0;">
+                <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; border-bottom:1px solid #bae6fd; padding-bottom:10px; margin-bottom:12px;">
+                  <div style="display:flex; align-items:center; gap:8px;">
+                    <span style="font-size:20px;">📦</span>
+                    <div>
+                      <strong style="color:#0369a1; font-size:13.5px;">Multi-Visit Procedure Package Detected</strong>
+                      <div id="multiVisitPackageTitle" style="font-size:12px; font-weight:700; color:#0f172a;">Package Title</div>
+                    </div>
+                  </div>
+                  <div style="display:flex; align-items:center; gap:8px;">
+                    <span id="multiVisitVisitsBadge" style="background:#0284c7; color:#ffffff; font-size:11.5px; font-weight:800; padding:3px 10px; border-radius:12px;">12 Visits Included</span>
+                    <button type="button" class="physio-chip-btn" id="btnSetPatientPackageTarget" style="background:#0369a1; color:#ffffff; font-weight:700; border:none; padding:4px 10px; cursor:pointer;" onclick="autoSetPatientPackageGoal(currentPackageVisitsCount)">
+                      🎯 Set Patient Target to <span id="lblBtnTargetCount">12</span>
+                    </button>
+                  </div>
+                </div>
+
+                <div style="margin-bottom:12px;">
+                  <label style="display:flex; align-items:center; gap:9px; font-weight:800; color:#0369a1; cursor:pointer; font-size:13px;">
+                    <input type="checkbox" id="autoGenerateMultiVisitsCheckbox" checked onchange="toggleMultiVisitSchedule(this.checked)" style="width:18px; height:18px; accent-color:#0284c7; cursor:pointer;" />
+                    <span>Automatically create all <span id="multiVisitCountText" style="text-decoration:underline;">12</span> visits across scheduled dates</span>
+                  </label>
+                  <p style="font-size:11px; color:#475569; margin:3px 0 0 27px;">Generates itemized clinical sessions in the database with sequential dates, next-visit progression, and prepaid package allocation.</p>
+                </div>
+
+                <div id="multiVisitControlsWrap" style="display:grid; grid-template-columns: minmax(140px, 180px) minmax(200px, 240px) minmax(140px, 180px); gap:12px; align-items:flex-end;">
+                  <div class="physio-field" style="margin-bottom:0;">
+                    <label for="multiVisitStartDateInput" style="font-size:11.5px; font-weight:700; color:#0c4a6e; margin-bottom:4px;">Start Date *</label>
+                    <input type="date" id="multiVisitStartDateInput" class="physio-input" onchange="onMultiVisitParamChanged('start')" style="background:#ffffff;" />
+                  </div>
+
+                  <div class="physio-field" style="margin-bottom:0;">
+                    <label for="multiVisitIntervalSelect" style="font-size:11.5px; font-weight:700; color:#0c4a6e; margin-bottom:4px;">Date Interval / Frequency *</label>
+                    <select id="multiVisitIntervalSelect" class="physio-select" onchange="onMultiVisitParamChanged('interval')" style="background:#ffffff;">
+                      <option value="1">Daily / Consecutive (+1 Day: Shifts / Daily)</option>
+                      <option value="2" selected>Every 2 Days (+2 Days: Mon-Wed-Fri / 3x/wk)</option>
+                      <option value="3">Every 3 Days (+3 Days: Twice Weekly)</option>
+                      <option value="7">Weekly (+7 Days: 1x/wk)</option>
+                      <option value="custom">Custom Days Interval...</option>
+                    </select>
+                    <input type="number" id="multiVisitCustomIntervalInput" min="1" max="90" value="2" class="physio-input" style="display:none; margin-top:4px; background:#ffffff;" oninput="onMultiVisitParamChanged('custom_interval')" placeholder="Interval in days" />
+                  </div>
+
+                  <div class="physio-field" style="margin-bottom:0;">
+                    <label for="multiVisitEndDateInput" style="font-size:11.5px; font-weight:700; color:#0c4a6e; margin-bottom:4px;">End Date *</label>
+                    <input type="date" id="multiVisitEndDateInput" class="physio-input" onchange="onMultiVisitParamChanged('end')" style="background:#ffffff;" />
+                  </div>
+                </div>
+
+                <!-- Financial Tariff Allocation Selector -->
+                <div style="display:flex; align-items:center; gap:16px; margin-top:12px; padding-top:10px; border-top:1px dashed #bae6fd; font-size:12px; color:#0369a1; flex-wrap:wrap;">
+                  <span style="font-weight:700;">Financial Tariff Allocation:</span>
+                  <label style="cursor:pointer; display:flex; align-items:center; gap:5px;">
+                    <input type="radio" name="multiVisitTariffRadio" value="unit_rate" checked onchange="updateMultiVisitPreview()" style="accent-color:#0284c7;" />
+                    <span>Distribute evenly as unit rate (<strong id="multiVisitUnitRateText">1,875.42 EGP</strong> / visit)</span>
+                  </label>
+                  <label style="cursor:pointer; display:flex; align-items:center; gap:5px;">
+                    <input type="radio" name="multiVisitTariffRadio" value="first_visit_full" onchange="updateMultiVisitPreview()" style="accent-color:#0284c7;" />
+                    <span>Full tariff on 1st session &amp; 0.00 EGP for follow-up sessions</span>
+                  </label>
+                </div>
+
+                <!-- Live Schedule Dates Preview Pills -->
+                <div style="margin-top:12px;">
+                  <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
+                    <span style="font-size:11.5px; font-weight:800; color:#0369a1;">
+                      📅 Generated Dates Schedule (<span id="multiVisitPreviewSummaryText">12 visits from 09 Nov to 02 Dec 2026</span>):
+                    </span>
+                    <span style="font-size:11px; color:#475569;">Sequential progression across all sessions</span>
+                  </div>
+                  <div id="multiVisitDatesPillsWrap" style="display:flex; flex-wrap:wrap; gap:6px; max-height:120px; overflow-y:auto; padding:8px; background:#ffffff; border:1px solid #bae6fd; border-radius:6px;">
+                    <!-- Date chips rendered by JS -->
+                  </div>
+                </div>
+              </div>
+
+                            <!-- REAL-TIME SMART DUPLICATE VISIT WARNING BANNER -->
+              <div id="duplicateVisitWarningBanner" style="display:none; background:#fef3c7; border:1.5px solid #f59e0b; border-radius:8px; padding:10px 14px; margin: 10px 0 12px 0; color:#92400e; font-size:12.5px;">
+                <div style="display:flex; align-items:flex-start; gap:8px;">
+                  <span style="font-size:16px;">⚠️</span>
+                  <div style="flex:1;">
+                    <strong id="dupWarnTitle">Existing Session Detected:</strong>
+                    <div id="dupWarnDesc" style="margin-top:2px;">A session has already been logged for this patient on this date.</div>
+                  </div>
+                  <button type="button" class="physio-chip-btn" onclick="switchMode('data_quality')" style="background:#b45309; color:#fff; font-size:11px; font-weight:700; border:none; padding:4px 8px; cursor:pointer;">
+                    View in Audit Hub →
+                  </button>
+                </div>
+              </div>
+              <!-- ROW 3: PAYMENT METHOD + CASH 26 AMOUNT + AMOUNT PAID + REMAINING BALANCE + SUBMIT -->
+              <div style="display:grid; grid-template-columns: minmax(175px, 215px) minmax(135px, 165px) minmax(160px, 195px) minmax(145px, 175px) 1fr auto; gap:12px; align-items:end; background:#ffffff; padding:11px 13px; border-radius:10px; border:1px solid var(--border); border-left:4px solid #28a848;">
+                <div class="physio-field">
+                  <label for="visitPaymentMethodSelect" style="margin-bottom:6px;">💳 Payment Method</label>
+                  <select name="visitPaymentMethodSelect" id="visitPaymentMethodSelect" class="physio-select" style="font-weight:700;">
+                    <option value="Cash">💵 Cash (Cash 26 Tariff)</option>
+                    <option value="Visa / POS Card">💳 Visa / POS Card</option>
+                    <option value="Bank Transfer / InstaPay">🏦 Bank Transfer / InstaPay</option>
+                    <option value="Insurance / Corporate">🛡️ Insurance / Corporate</option>
+                    <option value="Package (Prepaid)">📦 Package (Prepaid)</option>
+                  </select>
+                </div>
+
+                <div class="physio-field">
+                  <label for="visitAmountInput" style="margin-bottom:6px;">Cash 26 Amount (EGP)</label>
+                  <input name="visitAmountInput" type="number" step="0.01" min="0" id="visitAmountInput" oninput="recalcVisitRemaining('new', true)" placeholder="0.00" class="physio-input" style="font-weight:800; color:#0c4a6e;" />
+                </div>
+
+                <div class="physio-field">
+                  <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
+                    <label for="visitAmountPaidInput" style="margin-bottom:0;">Amount Paid (EGP)</label>
+                    <button type="button" class="physio-chip-btn" onclick="setFullPayment('new')" style="padding:1px 7px; font-size:10px; font-weight:800;" title="Set Amount Paid equal to Total Cash 26 Amount">Full</button>
+                  </div>
+                  <input name="visitAmountPaidInput" type="number" step="0.01" min="0" id="visitAmountPaidInput" oninput="recalcVisitRemaining('new', false)" placeholder="0.00" class="physio-input" style="font-weight:800; color:#15803d;" />
+                </div>
+
+                <div class="physio-field">
+                  <label for="visitRemainingInput" style="margin-bottom:6px;">Remaining Balance (EGP)</label>
+                  <input name="visitRemainingInput" type="text" id="visitRemainingInput" readonly value="0.00 EGP (Paid)" class="physio-input" style="font-weight:800; background:#f0fdf4; color:#15803d; border-color:rgba(40,168,72,0.4);" />
+                </div>
+
+                <div style="font-size:11px; color:var(--muted); line-height:1.35; padding-bottom:4px;" id="newServiceSelectedSummary">
+                  Select a <strong>2026 Service</strong> above to auto-fill <code>EGHOC</code> Code, English Name &amp; <strong>Cash 26</strong> tariff.
+                </div>
+
+                <div>
+                  <button type="submit" id="saveBtn" class="success" style="padding:10px 22px; font-size:13.5px; font-weight:800; border-radius:9px; white-space:nowrap;">
+                    ➕ <span id="btnSaveSessionLabel">Save Home Care Session</span>
+                  </button>
+                </div>
+              </div>
+            </form>
+          </div>
+
+          <!-- TAB 2: EDIT SUBMITTED SESSION -->
+          <div id="tabEditVisitPanel" class="physio-card-body hidden" style="background:rgba(238, 245, 250, 0.45);">
+            <div style="padding:12px 14px; background:#ffffff; border:1px solid var(--border); border-left:4px solid var(--nva); border-radius:10px; margin-bottom:16px; display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap;">
+              <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap; flex:1;">
+                <strong style="font-size:12.5px; color:var(--text);">✏️ Select Session:</strong>
+                <input type="text" id="editSessionSearchInput" oninput="filterEditSessionSelect(this.value)" placeholder="🔍 Search session by patient, PIN, receipt #, date, staff or service..." class="physio-input" style="max-width:310px; padding:6px 10px; font-size:12px; background:#f8fbff;" />
+                <select name="editSessionSelect" id="editSessionSelect" onchange="onEditSessionSelected()" class="physio-select" style="max-width:430px; font-weight:700;">
+                  <option value="">-- Choose Session to Edit / Delete --</option>
+                </select>
+                <button type="button" onclick="deleteFromEditForm()" id="quickDeleteBtn" class="danger-btn" style="padding:7px 12px; font-size:12px; font-weight:700; border-radius:7px;">
+                  <span id="quickDeleteBtnText">🗑️ Delete Visit</span>
+                </button>
+              </div>
+              <span style="font-size:11.5px; color:var(--muted);">Or click "Edit" on any session below to load here</span>
+            </div>
+
+            <form id="editVisitForm" onsubmit="submitEditVisit(event)" style="display:flex; flex-direction:column; gap:14px;">
+              <input name="editVisitId" type="hidden" id="editVisitId" />
+
+              <div class="physio-form-grid-4">
+                <div class="physio-field">
+                  <label>Patient *</label>
+                  <input type="text" id="editVisitPatientSearchInput" oninput="filterEntryPatientDropdown('edit', this.value)" placeholder="🔍 Search patient or PIN..." class="physio-input" style="padding:5px 9px; font-size:11.5px; margin-bottom:4px; background:#ffffff;" />
+                  <select name="editVisitPatientSelect" id="editVisitPatientSelect" required class="physio-select"></select>
+                </div>
+
+                <div class="physio-field">
+                  <label>Performer / Clinician *</label>
+                  <input type="text" id="editVisitDoctorSearchInput" oninput="filterEntryDoctorDropdown('edit', this.value)" placeholder="🔍 Search Staff Name, ID or Position..." class="physio-input" style="padding:5px 9px; font-size:11.5px; margin-bottom:4px; background:#ffffff;" />
+                  <select name="editVisitDoctorSelect" id="editVisitDoctorSelect" required class="physio-select"></select>
+                  <label style="margin-top:6px; margin-bottom:2px; font-size:11px; color:#546e7a;">Second Performer / Co-Clinician (Optional)</label>
+                  <select name="editVisitSecondDoctorSelect" id="editVisitSecondDoctorSelect" class="physio-select" style="font-size:12px;">
+                    <option value="">— None (Single Performer) —</option>
+                  </select>
+                </div>
+
+                <div class="physio-field">
+                  <label>Session Date *</label>
+                  <input name="editVisitDateInput" type="date" id="editVisitDateInput" required class="physio-input" />
+                </div>
+
+                <div class="physio-field">
+                  <label>Next Session Date *</label>
+                  <input name="editNextVisitDateInput" type="date" id="editNextVisitDateInput" required class="physio-input" />
+                  <div class="physio-quick-chips">
+                    <button type="button" class="physio-chip-btn" onclick="setNextDays('edit', 2)" title="Schedule +2 Days Later">+2d</button>
+                    <button type="button" class="physio-chip-btn" onclick="setNextDays('edit', 3)" title="Schedule +3 Days Later">+3d</button>
+                    <button type="button" class="physio-chip-btn" onclick="setNextDays('edit', 7)" title="Schedule +1 Week Later">+1wk</button>
+                  </div>
+                </div>
+              </div>
+
+              <!-- EDIT ROW 2: 2026 SERVICE PICKER + RECEIPT + SERVICE CODE + NOTES -->
+              <div style="display:grid; grid-template-columns: minmax(250px, 1.35fr) minmax(145px, 175px) minmax(135px, 160px) 1.5fr; gap:12px; align-items:end; background:#ffffff; padding:11px 13px; border-radius:10px; border:1px solid var(--border);">
+                <div class="physio-field">
+                  <label for="editVisitServiceSelect" style="margin-bottom:4px; color:#0c4a6e;">2026 Price List Service (Cash 26)</label>
+                  <input type="text" id="editVisitServiceSearchInput" oninput="filterEntryServiceCatalog('edit', this.value)" placeholder="🔍 Search service code or English name..." class="physio-input" style="padding:5px 9px; font-size:11.5px; margin-bottom:4px;" />
+                  <select id="editVisitServiceSelect" onchange="onEntryServiceCatalogSelected('edit', this.value)" class="physio-select" style="font-weight:700;">
+                    <option value="">-- Select 2026 Home Care Service --</option>
+                  </select>
+                </div>
+
+                <div class="physio-field">
+                  <div style="display:flex; justify-content:space-between; align-items:center;">
+                    <label for="editVisitReceiptInput">Receipt Number</label>
+                    <span id="receiptDuplicateBadgeEdit" class="physio-pill hidden" style="font-size:10px; padding:2px 6px;"></span>
+                  </div>
+                  <input name="editVisitReceiptInput" type="text" id="editVisitReceiptInput" onblur="checkReceiptDuplicate('edit', this.value)" placeholder="e.g. 175-WCS27024" class="physio-input" style="font-family:monospace; font-weight:700;" />
+                  <div id="receiptDuplicateWarningEdit" class="hidden" style="margin-top:4px; font-size:11px; color:#b91c1c; background:#fef2f2; border:1px solid #fecaca; border-radius:6px; padding:4px 8px;"></div>
+                </div>
+
+                <div class="physio-field">
+                  <label for="editVisitServiceCodeInput">Service Code</label>
+                  <input name="editVisitServiceCodeInput" type="text" id="editVisitServiceCodeInput" list="sghServiceCodesList" oninput="onServiceCodeTyped('edit', this.value)" placeholder="EGHOC-..." class="physio-input" style="font-family:monospace; font-weight:700; color:#0c4a6e;" />
+                </div>
+
+                <div class="physio-field">
+                  <label>Service English Name / Clinical Notes</label>
+                  <input name="editVisitNotesInput" type="text" id="editVisitNotesInput" placeholder="Clinical notes, modalities..." class="physio-input" />
+                </div>
+              </div>
+
+              <!-- EDIT ROW 3: PAYMENT METHOD + CASH 26 AMOUNT + AMOUNT PAID + REMAINING + ACTIONS -->
+              <div style="display:grid; grid-template-columns: minmax(175px, 215px) minmax(135px, 165px) minmax(160px, 195px) minmax(145px, 175px) 1fr auto; gap:12px; align-items:end; background:#ffffff; padding:11px 13px; border-radius:10px; border:1px solid var(--border); border-left:4px solid #10a0d8;">
+                <div class="physio-field">
+                  <label for="editVisitPaymentMethodSelect">💳 Payment Method</label>
+                  <select name="editVisitPaymentMethodSelect" id="editVisitPaymentMethodSelect" class="physio-select" style="font-weight:700;">
+                    <option value="Cash">💵 Cash (Cash 26 Tariff)</option>
+                    <option value="Visa / POS Card">💳 Visa / POS Card</option>
+                    <option value="Bank Transfer / InstaPay">🏦 Bank Transfer / InstaPay</option>
+                    <option value="Insurance / Corporate">🛡️ Insurance / Corporate</option>
+                    <option value="Package (Prepaid)">📦 Package (Prepaid)</option>
+                  </select>
+                </div>
+
+                <div class="physio-field">
+                  <label for="editVisitAmountInput">Cash 26 Amount (EGP)</label>
+                  <input name="editVisitAmountInput" type="number" step="0.01" min="0" id="editVisitAmountInput" oninput="recalcVisitRemaining('edit', true)" placeholder="0.00" class="physio-input" style="font-weight:800; color:#0c4a6e;" />
+                </div>
+
+                <div class="physio-field">
+                  <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
+                    <label for="editVisitAmountPaidInput" style="margin-bottom:0;">Amount Paid (EGP)</label>
+                    <button type="button" class="physio-chip-btn" onclick="setFullPayment('edit')" title="Auto-fill Full Cash Payment" style="padding:1px 7px; font-size:10px; font-weight:800;">Full</button>
+                  </div>
+                  <input name="editVisitAmountPaidInput" type="number" step="0.01" min="0" id="editVisitAmountPaidInput" oninput="recalcVisitRemaining('edit', false)" placeholder="0.00" class="physio-input" style="font-weight:800; color:#15803d;" />
+                </div>
+
+                <div class="physio-field">
+                  <label for="editVisitRemainingInput">Remaining Balance (EGP)</label>
+                  <input name="editVisitRemainingInput" type="text" id="editVisitRemainingInput" readonly value="0.00 EGP (Paid)" class="physio-input" style="font-weight:800; background:#f0fdf4; color:#15803d; border-color:rgba(40,168,72,0.4);" />
+                </div>
+
+                <div></div>
+
+                <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
+                  <button type="button" class="secondary" onclick="switchFormTab('new')">Cancel</button>
+                  <button type="button" onclick="deleteFromEditForm()" id="deleteBtn" class="danger-btn" style="padding:9px 14px; font-size:12.5px; font-weight:700; border-radius:8px;">
+                    <span id="deleteBtnText">🗑️ Delete Visit</span>
+                  </button>
+                  <button type="submit" id="updateBtn" style="padding:9px 18px; font-size:13px; font-weight:800; border-radius:8px;">
+                    💾 Save Edit
+                  </button>
+                </div>
+              </div>
+            </form>
+          </div>
+        </div>
+
+        <!-- RECENT SESSIONS REVIEW CARD -->
+        <div class="physio-card">
+          <div class="physio-card-body">
+            <div style="display:flex; justify-content:space-between; align-items:center; padding-bottom:12px; margin-bottom:12px; border-bottom:1px solid var(--border); flex-wrap:wrap; gap:10px;">
+              <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+                <h3 style="font-size:14px; font-weight:800; color:var(--text);" id="lblRecentSessionsTitle">Recent Sessions Logged</h3>
+                <span style="font-size:11px; color:var(--muted);" id="lblRecentSessionsCountSub">(Quick clinical review &amp; search)</span>
+              </div>
+              <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap; flex:1; justify-content:flex-end;">
+                <input type="text" id="entryRecentSearchInput" oninput="renderEntryRecentSessions()" placeholder="🔍 Search sessions in Entry by patient, PIN, receipt #, clinician, EGHOC service or payment..." class="physio-input" style="max-width:440px; padding:6px 11px; font-size:12px;" />
+                <button type="button" class="secondary" onclick="switchMode('physio_dashboard')" style="font-size:12px; padding:6px 12px; white-space:nowrap;">
+                  📊 View All Records &amp; Charts in Dashboard →
+                </button>
+              </div>
+            </div>
+            <div id="entryRecentSessionsList" style="display:flex; flex-direction:column; gap:8px;"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- ================= VIEW B: HOME CARE ANALYTICS DASHBOARD (5 CORE SERVICES) ================= -->
+      <div id="mode-view-physio_dashboard" class="mode-view physio-container" style="display:none;">
+        <!-- Top Service Switcher Bar -->
+        <div class="service-nav-bar" id="dashServiceNavBar">
+          <button type="button" class="service-tab-btn active" data-service="physio" onclick="selectActiveService('physio')">🏃 Physical Therapy</button>
+          <button type="button" class="service-tab-btn" data-service="nursing" onclick="selectActiveService('nursing')">💉 Home Nursing</button>
+          <button type="button" class="service-tab-btn" data-service="doctor" onclick="selectActiveService('doctor')">👨‍⚕️ Physician Visits</button>
+          <button type="button" class="service-tab-btn" data-service="lab" onclick="selectActiveService('lab')">🧪 Lab &amp; Diagnostics</button>
+          <button type="button" class="service-tab-btn" data-service="radiology" onclick="selectActiveService('radiology')">🩻 Radiology &amp; Imaging</button>
+          <button type="button" class="service-tab-btn" data-service="emergency" onclick="selectActiveService('emergency')">🚨 Emergency Transfer</button>
+          <button type="button" class="service-tab-btn" data-service="all" onclick="selectActiveService('all')">🌐 All Services Combined</button>
+        </div>
+
+        <!-- Top Dashboard Banner -->
+        <div class="physio-banner">
+          <div class="physio-banner-left">
+            <div class="physio-banner-icon" id="dashServiceIcon">📊</div>
+            <div>
+              <h3 id="dashServiceTitle">Physical Therapy &amp; Rehab — Clinical Analytics, Targets &amp; Register</h3>
+              <p id="dashServiceSubtitle">Real-time protocol adherence, clinician caseload distribution, and customizable patient session goals</p>
+            </div>
+          </div>
+          <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+            <button type="button" class="secondary" onclick="openExcelAuditModal()" style="border-color:#0c87b8; color:#0c78a6; font-weight:700;" title="View 5-Workbook Error Audit or validate a new Excel file before adding">🛡️ Data Audit &amp; Import (.xlsx)</button>
+            <button type="button" class="secondary" onclick="resetPhysioDemoData()" id="btnResetServiceBtn" title="Restore validated Excel dataset for active service">🔄 Reset Dataset</button>
+            <button type="button" class="success" onclick="switchMode('physio_entry')">➕ Log New Session</button>
+          </div>
+        </div>
+
+        <!-- DATE & DATE-RANGE FILTER BAR -->
+        <div class="physio-card" id="dashDateFilterCard" style="border-left:4px solid #10a0d8;">
+          <div class="physio-card-body" style="padding:14px 18px; display:flex; flex-direction:column; gap:11px;">
+            <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
+              <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+                <span style="font-size:13px; font-weight:800; color:var(--text);">📅 Filter Dashboard by Date or Date Range</span>
+                <span id="dashDateFilterBadge" class="physio-pill green" style="font-size:11px; padding:3px 10px;">All Dates</span>
+              </div>
+              <button type="button" id="btnClearDashDate" class="secondary hidden" onclick="clearDashDateFilter()" style="padding:4px 11px; font-size:11.5px; font-weight:700; color:#dc2626; border-color:rgba(220,38,38,0.35);">
+                ✕ Clear Date Filter
+              </button>
+            </div>
+
+            <div style="display:flex; align-items:flex-end; gap:14px; flex-wrap:wrap;">
+              <!-- Option 1: Specific Single Date -->
+              <div style="display:flex; flex-direction:column; gap:4px; min-width:168px;">
+                <label for="dashSingleDateInput" style="font-size:11px; font-weight:700; color:#0c78a6; text-transform:uppercase; letter-spacing:0.3px;">Specific Date</label>
+                <input type="date" id="dashSingleDateInput" onchange="onDashSingleDateChange(this.value)" class="physio-input" style="padding:6px 10px; font-size:12.5px; font-weight:700;" title="Filter dashboard &amp; register to a single exact date" />
+              </div>
+
+              <div style="padding-bottom:8px; font-size:11.5px; font-weight:800; color:var(--muted);">OR</div>
+
+              <!-- Option 2: Date Range (From -> To) -->
+              <div style="display:flex; align-items:flex-end; gap:8px; flex-wrap:wrap;">
+                <div style="display:flex; flex-direction:column; gap:4px; min-width:158px;">
+                  <label for="dashDateFromInput" style="font-size:11px; font-weight:700; color:#1f8c3a; text-transform:uppercase; letter-spacing:0.3px;">Date Range: From</label>
+                  <input type="date" id="dashDateFromInput" onchange="onDashDateRangeChange()" class="physio-input" style="padding:6px 10px; font-size:12.5px; font-weight:600;" />
+                </div>
+                <span style="padding-bottom:8px; font-weight:800; color:var(--muted);">→</span>
+                <div style="display:flex; flex-direction:column; gap:4px; min-width:158px;">
+                  <label for="dashDateToInput" style="font-size:11px; font-weight:700; color:#1f8c3a; text-transform:uppercase; letter-spacing:0.3px;">To</label>
+                  <input type="date" id="dashDateToInput" onchange="onDashDateRangeChange()" class="physio-input" style="padding:6px 10px; font-size:12.5px; font-weight:600;" />
+                </div>
+              </div>
+
+              <!-- Quick Reporting Period Presets -->
+              <div style="display:flex; flex-direction:column; gap:4px; flex:1; min-width:260px;">
+                <span style="font-size:11px; font-weight:700; color:var(--muted); text-transform:uppercase; letter-spacing:0.3px;">Quick Reporting Periods</span>
+                <div id="dashDatePresetBar" style="display:flex; gap:5px; flex-wrap:wrap;">
+                  <button type="button" class="physio-chip-btn active-preset" data-preset="all" onclick="clearDashDateFilter()" style="font-weight:700;">All Dates</button>
+                  <button type="button" class="physio-chip-btn" data-preset="2026-08-01:2026-08-21" onclick="setDashDatePreset('2026-08-01', '2026-08-21')">Aug 1–21</button>
+                  <button type="button" class="physio-chip-btn" data-preset="2026-08-22:2026-08-31" onclick="setDashDatePreset('2026-08-22', '2026-08-31')">Aug 22–31</button>
+                  <button type="button" class="physio-chip-btn" data-preset="2026-08-01:2026-08-31" onclick="setDashDatePreset('2026-08-01', '2026-08-31')">Full Aug</button>
+                  <button type="button" class="physio-chip-btn" data-preset="2026-09-01:2026-09-30" onclick="setDashDatePreset('2026-09-01', '2026-09-30')">Sep 1–30</button>
+                  <button type="button" class="physio-chip-btn" data-preset="2026-10-01:2026-10-15" onclick="setDashDatePreset('2026-10-01', '2026-10-15')">Oct 1–15</button>
+                  <button type="button" class="physio-chip-btn" data-preset="2026-10-16:2026-10-31" onclick="setDashDatePreset('2026-10-16', '2026-10-31')">Oct 16–31</button>
+                  <button type="button" class="physio-chip-btn" data-preset="2026-10-01:2026-10-31" onclick="setDashDatePreset('2026-10-01', '2026-10-31')">Full Oct</button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- 5 KPI SUMMARY METRICS -->
+        <div class="physio-kpi-grid">
+          <div class="physio-kpi-card">
+            <p>Total Sessions</p>
+            <h3 id="statTotalVisits">63</h3>
+          </div>
+          <div class="physio-kpi-card">
+            <p id="lblKpiPatients">Active Patients</p>
+            <h3 id="statTotalPatients">6</h3>
+          </div>
+          <div class="physio-kpi-card">
+            <p id="lblKpiDoctor">Physiotherapists</p>
+            <h3 id="statTotalDoctors">10</h3>
+          </div>
+          <div class="physio-kpi-card">
+            <p>On-Schedule</p>
+            <h3 id="statOnTimeVisits" style="color:var(--va);">8</h3>
+          </div>
+          <div class="physio-kpi-card">
+            <p>Adherence Rate</p>
+            <h3 id="statComplianceRate" style="color:var(--accent);">53.3%</h3>
+          </div>
+        </div>
+
+        <!-- 3 FINANCIAL REVENUE CYCLE CARDS -->
+        <div class="physio-kpi-grid" style="grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); margin-top: -6px;">
+          <div class="physio-kpi-card" style="border-left: 4px solid #10a0d8; background: linear-gradient(180deg, #ffffff 0%, #f4faff 100%);">
+            <div style="display:flex; justify-content:space-between; align-items:center;">
+              <p style="margin:0; font-size:11.5px; font-weight:700; color:#0c78a6; text-transform:uppercase;">💰 Total Cash 26 Tariff</p>
+              <span class="physio-pill" style="font-size:10.5px; padding:2px 7px;">Official Catalog</span>
+            </div>
+            <h3 id="statTotalTariffAmount" style="margin-top:6px; color:#0f172a; font-size:22px; font-weight:800;">0.00 EGP</h3>
+            <div style="font-size:11px; color:var(--muted); margin-top:2px;">Gross billed revenue across sessions</div>
+          </div>
+          <div class="physio-kpi-card" style="border-left: 4px solid #28a848; background: linear-gradient(180deg, #ffffff 0%, #f3faf5 100%);">
+            <div style="display:flex; justify-content:space-between; align-items:center;">
+              <p style="margin:0; font-size:11.5px; font-weight:700; color:#1f8c3a; text-transform:uppercase;">💵 Collected / Paid Amount</p>
+              <span class="physio-pill green" style="font-size:10.5px; padding:2px 7px;">Receipts Verified</span>
+            </div>
+            <h3 id="statTotalCollectedPaid" style="margin-top:6px; color:#166534; font-size:22px; font-weight:800;">0.00 EGP</h3>
+            <div style="font-size:11px; color:var(--muted); margin-top:2px;" id="statCollectedSubtext">Cash, Visa POS &amp; Bank Transfers</div>
+          </div>
+          <div class="physio-kpi-card" id="cardOutstandingRemaining" style="border-left: 4px solid #10a0d8; background: linear-gradient(180deg, #ffffff 0%, #fafafa 100%);">
+            <div style="display:flex; justify-content:space-between; align-items:center;">
+              <p style="margin:0; font-size:11.5px; font-weight:700; color:#64748b; text-transform:uppercase;">⚖️ Outstanding Balance</p>
+              <span id="badgeRemainingStatus" class="physio-pill green" style="font-size:10.5px; padding:2px 7px;">Fully Settled</span>
+            </div>
+            <h3 id="statTotalOutstandingRemaining" style="margin-top:6px; color:#28a848; font-size:22px; font-weight:800;">0.00 EGP</h3>
+            <div style="font-size:11px; color:var(--muted); margin-top:2px;" id="statOutstandingSubtext">Remaining uncollected balance</div>
+          </div>
+        </div>
+
+        <!-- 3 DYNAMIC VISUAL ANALYTICS CHARTS -->
+        <div class="physio-charts-grid">
+          <!-- Chart 1: Protocol Adherence Donut -->
+          <div class="physio-chart-card">
+            <div class="physio-chart-header">
+              <h3>Protocol Adherence</h3>
+              <span class="physio-pill green">Compliance</span>
+            </div>
+            <div id="adherenceChartContainer" style="flex:1; display:flex; flex-direction:column; justify-content:center; min-height:185px;"></div>
+            <div style="font-size:11px; color:var(--muted); text-align:center; margin-top:8px;">On-schedule vs Delayed follow-up ratio</div>
+          </div>
+
+          <!-- Chart 2: Therapist Caseload -->
+          <div class="physio-chart-card">
+            <div class="physio-chart-header">
+              <h3><span id="lblChartDoctor">Therapist</span> Caseload</h3>
+              <span class="physio-pill">Sessions Logged</span>
+            </div>
+            <div id="therapistChartContainer" style="flex:1; display:flex; flex-direction:column; justify-content:center; min-height:185px;"></div>
+            <div style="font-size:11px; color:var(--muted); text-align:center; margin-top:8px;">Distribution of supervised therapy sessions</div>
+          </div>
+
+          <!-- Chart 3: Session Activity Timeline Trend -->
+          <div class="physio-chart-card">
+            <div class="physio-chart-header">
+              <h3>Session Activity Trend</h3>
+              <span class="physio-pill green">Timeline</span>
+            </div>
+            <div id="trendChartContainer" style="flex:1; display:flex; flex-direction:column; justify-content:center; min-height:185px;"></div>
+            <div style="font-size:11px; color:var(--muted); text-align:center; margin-top:8px;">Daily rehabilitation session volume</div>
+          </div>
+        </div>
+
+        <!-- PATIENT TREATMENT PROGRESS & SESSION COUNTER CARDS -->
+        <div class="physio-card">
+          <div class="physio-card-body">
+            <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px; margin-bottom:14px;">
+              <div>
+                <h3 style="font-size:13.5px; font-weight:800; text-transform:uppercase; color:var(--text); letter-spacing:0.3px;">
+                  <span id="lblProgressHeader">Patient</span> Care Packages &amp; Remaining Sessions
+                </h3>
+                <span style="font-size:11.5px; color:var(--muted);">Contracted multi-session packages only — showing completed sessions vs. remaining sessions not done yet</span>
+              </div>
+              <div style="display:flex; align-items:center; gap:8px; background:var(--panel-alt); padding:6px 12px; border-radius:10px; border:1px solid var(--border);">
+                <span style="font-size:12px; font-weight:800; color:var(--text);">🎯 Default Target:</span>
+                <input name="globalTargetSessionsInput" type="number" id="globalTargetSessionsInput" min="1" max="100" value="10" onchange="updateGlobalSessionTarget(this.value)" style="width:62px; padding:4px 8px; font-size:13px; font-weight:800; color:var(--accent); background:#ffffff; border:1px solid var(--border); border-radius:6px; text-align:center;" title="Change default target sessions for all patients" />
+                <span style="font-size:12px; color:var(--muted); font-weight:600;">sessions</span>
+              </div>
+            </div>
+            <div id="patientProgressBars" class="physio-progress-grid"></div>
+          </div>
+        </div>
+
+        <!-- PHYSIOTHERAPY SESSIONS REGISTER TABLE & EXPORTS -->
+        <div class="physio-card">
+          <div class="physio-card-body" style="display:flex; flex-direction:column; gap:14px;">
+            <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; padding-bottom:12px; border-bottom:1px solid var(--border);">
+              <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
+                <h3 style="font-size:15px; font-weight:800; color:var(--text);"><span id="lblTableTitle">Home Care</span> Sessions Register</h3>
+                <span id="badgeCount" class="physio-pill green">63 Visits</span>
+                <span id="tableDateRangeBadge" class="physio-pill hidden" style="background:rgba(16,160,216,0.12); color:#0c78a6; cursor:pointer;" onclick="clearDashDateFilter()" title="Click to clear date filter"></span>
+              </div>
+              <div style="display:flex; align-items:center; gap:7px; flex-wrap:wrap;">
+                <button type="button" class="success" style="font-weight:800; padding:7px 13px;" onclick="exportExcelReport()" title="Download Official SGH Excel Report (HC 1-10 to 15-10 format)">📊 Export Excel (.xlsx)</button>
+                <button type="button" class="secondary" style="font-weight:800; color:#0c4a6e; border-color:#10a0d8; background:#eef7fc;" onclick="saveAndOpenClinicalExcel()" title="Save directly to Downloads and open in Microsoft Excel">📂 Open in Excel</button>
+                <button type="button" class="secondary" onclick="exportCSV()" title="Export UTF-8 CSV with official 11 HC columns">📄 CSV</button>
+                <button type="button" class="secondary" onclick="exportTSV()" title="Export Tab-Separated Values (.tsv)">📋 TSV</button>
+                <button type="button" class="secondary" style="font-weight:700;" onclick="openExecutivePrintReport('clinical')" title="Preview official SGH statement &amp; print A4 PDF">🖨️ Report &amp; PDF</button>
+              </div>
+            </div>
+
+            <!-- FILTER CONTROLS -->
+            <div style="display:grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap:10px; align-items:center;">
+              <input name="searchInput" type="text" id="searchInput" oninput="onSearchInputDebounced()" placeholder="🔍 Search patient, PIN, receipt #, EGHOC code, clinician, payment, phone, district..." class="physio-input" />
+              <select name="patientFilter" id="patientFilter" onchange="renderTable()" class="physio-select">
+                <option value="">All Patients</option>
+              </select>
+              <select name="doctorFilter" id="doctorFilter" onchange="renderTable()" class="physio-select">
+                <option value="">All Physiotherapists / Staff</option>
+              </select>
+              <select name="paymentStatusFilter" id="paymentStatusFilter" onchange="renderTable()" class="physio-select">
+                <option value="">All Payment Statuses</option>
+                <option value="settled">✅ Paid in Full (Settled)</option>
+                <option value="remaining">⚠️ Remaining Balance Due</option>
+                <option value="cash">💵 Cash Payments</option>
+                <option value="visa">💳 Visa / POS Card</option>
+                <option value="bank">📱 InstaPay / Bank Transfer</option>
+                <option value="insurance">🛡️ Insurance / Corporate</option>
+                <option value="prepaid">📦 Prepaid Package</option>
+              </select>
+              <div style="display:flex; align-items:center; gap:8px;">
+                <label for="tablePageSizeSelect" style="font-size:11.5px; font-weight:700; color:var(--muted); white-space:nowrap;">Rows:</label>
+                <select id="tablePageSizeSelect" onchange="onPageSizeChange(this.value)" class="physio-select" style="min-width:96px;">
+                  <option value="25" selected>25 rows</option>
+                  <option value="50">50 rows</option>
+                  <option value="100">100 rows</option>
+                  <option value="all">All rows</option>
+                </select>
+              </div>
+            </div>
+
+            <!-- SESSIONS TABLE -->
+            <div class="chart-table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th onclick="sortTableByColumn('patient_name')" style="cursor:pointer; user-select:none;" title="Click to sort by Patient Name">Patient &amp; Service <span id="sort_patient_name">↕</span></th>
+                    <th onclick="sortTableByColumn('patient_pin')" style="cursor:pointer; user-select:none;" title="Click to sort by PIN">PIN <span id="sort_patient_pin">↕</span></th>
+                    <th onclick="sortTableByColumn('amount')" style="cursor:pointer; user-select:none;" title="Click to sort by Tariff &amp; Payment">Receipt &amp; Payment <span id="sort_amount">↕</span></th>
+                    <th onclick="sortTableByColumn('session_number')" style="cursor:pointer; user-select:none;" title="Click to sort by Session #">Session # <span id="sort_session_number">↕</span></th>
+                    <th onclick="sortTableByColumn('visit_date')" style="cursor:pointer; user-select:none;" title="Click to sort by Session Date">Session Date <span id="sort_visit_date">▼</span></th>
+                    <th onclick="sortTableByColumn('doctor_name')" style="cursor:pointer; user-select:none;" title="Click to sort by Clinician"><span id="lblThDoctor">Physiotherapist</span> &amp; Position <span id="sort_doctor_name">↕</span></th>
+                    <th>Staff ID</th>
+                    <th>Next Session Date</th>
+                    <th onclick="sortTableByColumn('adherence')" style="cursor:pointer; user-select:none;" title="Click to sort by Adherence">Adherence <span id="sort_adherence">↕</span></th>
+                    <th style="text-align:right;">Actions</th>
+                  </tr>
+                </thead>
+                <tbody id="tableBody"></tbody>
+              </table>
+            </div>
+
+            <!-- TABLE PAGINATION CONTROLS -->
+            <div id="tablePaginationControls" style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; padding:6px 2px;">
+              <span id="tablePageInfo" style="font-size:12px; font-weight:700; color:var(--muted);">Showing 1–25 of 63 Visits</span>
+              <div style="display:flex; align-items:center; gap:6px;">
+                <button type="button" id="btnPagePrev" class="secondary" onclick="changeTablePage(-1)" style="padding:5px 12px; font-size:11.5px; font-weight:700;">◀ Previous</button>
+                <span id="tableCurrentPageBadge" class="physio-pill" style="font-weight:700; font-size:11.5px; padding:4px 10px;">Page 1</span>
+                <button type="button" id="btnPageNext" class="secondary" onclick="changeTablePage(1)" style="padding:5px 12px; font-size:11.5px; font-weight:700;">Next ▶</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+            <!-- ================= VIEW: DATA QUALITY & MISSING/DUPLICATE DATA HUB ================= -->
+      <div id="mode-view-data_quality" class="mode-view physio-container" style="display:none;">
+        <!-- Header & Top Action Toolbar -->
+        <div class="physio-header-card" style="background:linear-gradient(135deg, #ffffff 0%, #fff7ed 100%); border-left:5px solid #f97316;">
+          <div class="physio-header-info">
+            <div style="display:inline-flex; align-items:center; gap:6px; background:#ffedd5; color:#c2410c; padding:3px 10px; border-radius:12px; font-size:11px; font-weight:800; margin-bottom:6px;">
+              <span>🛡️ JCI Clinical Governance &amp; Revenue Integrity</span>
+            </div>
+            <h2 style="font-size:20px; font-weight:800; color:#9a3412; margin:0;">⚠️ Missing &amp; Duplicate Data Audit Hub</h2>
+            <p style="font-size:12.5px; color:#7c2d12; margin:4px 0 0 0;">
+              Intelligent detection of duplicate patient sessions, unassigned clinicians, missing receipts, incomplete phone/districts, and unbilled tariffs.
+            </p>
+          </div>
+          <div class="physio-header-actions" style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+            <button type="button" class="secondary" onclick="loadAndRenderDataQualityHub(true)" title="Run full real-time database audit" style="font-weight:700; color:#9a3412; border-color:#fdba74; background:#ffffff;">
+              🔄 Re-Scan SQLite
+            </button>
+            <button type="button" class="secondary" onclick="triggerDataQualityAutoClean()" title="Auto-fill patient districts &amp; recent clinicians" style="font-weight:700; color:#0369a1; border-color:#7dd3fc; background:#ffffff;">
+              ⚡ Smart Auto-Fix Safe Items
+            </button>
+            <button type="button" class="secondary" onclick="exportDataQualityReport('xlsx')" title="Download official Excel audit report" style="font-weight:700; color:#15803d; border-color:#86efac; background:#ffffff;">
+              📊 Export Audit (.xlsx)
+            </button>
+            <button type="button" class="primary" onclick="openDataQualityExcelDirect()" title="Export directly to Downloads and launch Microsoft Excel" style="background:#ea580c; border-color:#ea580c; font-weight:800;">
+              📈 Open in Excel
+            </button>
+          </div>
+        </div>
+
+        <!-- KPI Metric Cards (6 Strip) -->
+        <div class="physio-kpi-grid" style="grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap:12px; margin-bottom:14px;">
+          <div class="physio-kpi-card" style="border-top:4px solid #ef4444;">
+            <div class="physio-kpi-label">TOTAL DATA ISSUES</div>
+            <div class="physio-kpi-val" id="dqKpiTotalIssues" style="color:#dc2626;">0</div>
+            <div class="physio-kpi-sub" id="dqKpiTotalIssuesSub">Requires review</div>
+          </div>
+          <div class="physio-kpi-card" style="border-top:4px solid #f97316;">
+            <div class="physio-kpi-label">DUPLICATE VISITS</div>
+            <div class="physio-kpi-val" id="dqKpiDuplicates" style="color:#ea580c;">0</div>
+            <div class="physio-kpi-sub" id="dqKpiDuplicatesSub">0 redundant rows</div>
+          </div>
+          <div class="physio-kpi-card" style="border-top:4px solid #eab308;">
+            <div class="physio-kpi-label">MISSING CLINICIANS</div>
+            <div class="physio-kpi-val" id="dqKpiMissingDocs" style="color:#ca8a04;">0</div>
+            <div class="physio-kpi-sub">Unassigned doctor / staff</div>
+          </div>
+          <div class="physio-kpi-card" style="border-top:4px solid #0284c7;">
+            <div class="physio-kpi-label">MISSING RECEIPTS</div>
+            <div class="physio-kpi-val" id="dqKpiMissingRcpts" style="color:#0284c7;">0</div>
+            <div class="physio-kpi-sub">No WCS receipt logged</div>
+          </div>
+          <div class="physio-kpi-card" style="border-top:4px solid #8b5cf6;">
+            <div class="physio-kpi-label">MISSING CONTACT / DISTRICT</div>
+            <div class="physio-kpi-val" id="dqKpiMissingPats" style="color:#7c3aed;">0</div>
+            <div class="physio-kpi-sub">Patient profile incomplete</div>
+          </div>
+          <div class="physio-kpi-card" style="border-top:4px solid #10b981;">
+            <div class="physio-kpi-label">DATA HEALTH SCORE</div>
+            <div class="physio-kpi-val" id="dqKpiHealthScore" style="color:#059669;">100%</div>
+            <div class="physio-kpi-sub">Target: &ge; 90% Clean</div>
+          </div>
+        </div>
+
+        <!-- Main Card with Filter Tabs & Issues Table -->
+        <div class="physio-card">
+          <!-- Category Filter Tabs -->
+          <div class="physio-tabs-bar" style="margin-bottom:0;">
+            <button type="button" class="physio-tab-btn tab-active" id="dqTab-all" onclick="switchDqFilterTab('all')">
+              <span>📋 All Issues (<span id="dqTabCount-all">0</span>)</span>
+            </button>
+            <button type="button" class="physio-tab-btn" id="dqTab-duplicates" onclick="switchDqFilterTab('duplicates')">
+              <span>👥 Duplicate Visits (<span id="dqTabCount-duplicates">0</span>)</span>
+            </button>
+            <button type="button" class="physio-tab-btn" id="dqTab-doctors" onclick="switchDqFilterTab('doctors')">
+              <span>🩺 Missing Clinicians (<span id="dqTabCount-doctors">0</span>)</span>
+            </button>
+            <button type="button" class="physio-tab-btn" id="dqTab-receipts" onclick="switchDqFilterTab('receipts')">
+              <span>🧾 Missing Receipts (<span id="dqTabCount-receipts">0</span>)</span>
+            </button>
+            <button type="button" class="physio-tab-btn" id="dqTab-patients" onclick="switchDqFilterTab('patients')">
+              <span>📍 Missing District / Phone (<span id="dqTabCount-patients">0</span>)</span>
+            </button>
+            <button type="button" class="physio-tab-btn" id="dqTab-tariffs" onclick="switchDqFilterTab('tariffs')">
+              <span>💰 Zero / Unbilled Tariffs (<span id="dqTabCount-tariffs">0</span>)</span>
+            </button>
+          </div>
+
+          <!-- Filter / Search Toolbar -->
+          <div class="physio-filter-bar" style="padding:12px 18px; border-bottom:1px solid var(--border); background:#fcfcfc;">
+            <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap; flex:1;">
+              <input type="text" id="dqSearchInput" class="physio-input" placeholder="🔍 Filter by Patient PIN, Name, Doctor, Receipt, or Service..." oninput="filterDqTable()" style="max-width:380px; background:#ffffff;" />
+              <select id="dqSeverityFilter" class="physio-select" onchange="filterDqTable()" style="max-width:180px; background:#ffffff;">
+                <option value="all">All Severities</option>
+                <option value="critical">🔴 Critical Issues Only</option>
+                <option value="warning">🟠 Warnings Only</option>
+                <option value="info">🔵 Information &amp; Gaps Only</option>
+              </select>
+              <select id="dqRoleFilter" class="physio-select" onchange="filterDqTable()" style="max-width:195px; background:#ffffff;" title="Differentiate between Doctor, Nurse, Lab, and Physio procedures">
+                <option value="all">All Procedure Roles</option>
+                <option value="doctor">👨‍⚕️ Doctor Procedures</option>
+                <option value="nurse">👩‍⚕️ Nurse Procedures</option>
+                <option value="lab">🧪 Lab / Sampling</option>
+                <option value="physio">🏋️ Physio Procedures</option>
+              </select>
+            </div>
+            <div style="display:flex; align-items:center; gap:8px;">
+              <button type="button" class="secondary" onclick="exportDataQualityReport('csv')" style="font-size:11.5px; padding:6px 12px;">⬇ CSV</button>
+              <button type="button" class="secondary" onclick="exportDataQualityReport('xlsx')" style="font-size:11.5px; padding:6px 12px;">📊 Excel (.xlsx)</button>
+            </div>
+          </div>
+
+          <!-- Bulk Selection Action Bar -->
+          <div id="dqBulkActionBar" style="display:none; padding:10px 18px; background:#eff6ff; border-bottom:1px solid #bfdbfe; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap;">
+            <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
+              <span id="dqSelectedCountText" style="font-weight:800; color:#1e40af; font-size:12.5px;">☑️ 0 selected</span>
+              <button type="button" class="secondary" onclick="selectAllFilteredDq()" style="font-size:11px; padding:4px 10px; background:#fff; border-color:#93c5fd; color:#1d4ed8; font-weight:700;">
+                Select All Filtered (<span id="dqFilteredTotalSpan">0</span>)
+              </button>
+              <button type="button" class="secondary" onclick="clearDqSelection()" style="font-size:11px; padding:4px 10px; background:#fff;">
+                ✕ Clear
+              </button>
+            </div>
+            <div id="dqBulkButtonsContainer" style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;"></div>
+          </div>
+
+          <!-- Issues Table -->
+          <div class="physio-table-wrap" style="max-height:640px; overflow-y:auto;">
+            <table class="physio-table" id="dqIssuesTable">
+              <thead>
+                <tr>
+                  <th style="width:36px; text-align:center;">
+                    <input type="checkbox" id="dqSelectAllCheckbox" onchange="toggleDqSelectAll(this.checked)" title="Select all visible rows on this page" style="cursor:pointer; width:15px; height:15px;" />
+                  </th>
+                  <th style="width:45px;">#</th>
+                  <th style="width:105px;">Severity</th>
+                  <th style="width:140px;">Category</th>
+                  <th style="width:125px;">Entity &amp; Date</th>
+                  <th>Patient PIN &amp; Name</th>
+                  <th>Field with Issue</th>
+                  <th>Current Value / Status</th>
+                  <th>Suggested Action &amp; Details</th>
+                  <th style="width:165px; text-align:center;">Resolution Actions</th>
+                </tr>
+              </thead>
+              <tbody id="dqTableBody">
+                <!-- Rows injected dynamically by JS -->
+              </tbody>
+            </table>
+          </div>
+
+          <!-- Table Footer Pagination -->
+          <div style="display:flex; justify-content:space-between; align-items:center; padding:10px 18px; border-top:1px solid var(--border); font-size:12px; color:var(--muted);">
+            <span id="dqTableCountLabel">Showing 0 of 0 issues</span>
+            <div style="display:flex; align-items:center; gap:6px;">
+              <button type="button" class="secondary" id="dqPagePrev" onclick="changeDqPage(-1)" style="font-size:11.5px; padding:4px 10px;">◀ Prev</button>
+              <span id="dqCurrentPageBadge" class="physio-pill" style="font-weight:700;">Page 1</span>
+              <button type="button" class="secondary" id="dqPageNext" onclick="changeDqPage(1)" style="font-size:11.5px; padding:4px 10px;">Next ▶</button>
+            </div>
+          </div>
+        </div>
+      </div>
+      
+
+      <!-- ================= VIEW C: SERVICE SHEETS (COMPLETED CLINICAL VISITS REGISTER) ================= -->
+      <div id="mode-view-physio_home" class="mode-view" style="display:none;"></div>
+
+      <!-- ================= VIEW: CLINICAL SOP & PATHWAYS ================= -->
+      <div class="mode-view" id="mode-view-sop" style="display:none;">
+        <div class="physio-home-card" style="margin-bottom:14px; padding:20px 24px; background:linear-gradient(135deg, #ffffff 0%, #f0f7fc 100%); border:1px solid #d0dfec; border-radius:14px; box-shadow:0 3px 14px rgba(16,160,216,0.06);">
+          <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:14px; margin-bottom:16px;">
+            <div style="display:flex; align-items:center; gap:14px;">
+              <div style="width:52px; height:52px; background:#ffffff; border:2px solid #10a0d8; border-radius:12px; display:flex; align-items:center; justify-content:center; box-shadow:0 3px 10px rgba(16,160,216,0.15); font-size:26px;">
+                📋
+              </div>
+              <div>
+                <div style="display:inline-flex; align-items:center; gap:6px; background:rgba(16,160,216,0.12); color:#0c78a6; padding:2px 10px; border-radius:20px; font-size:11px; font-weight:800; text-transform:uppercase; letter-spacing:0.4px; margin-bottom:3px;">
+                  <span>🛡️ JCI ACCREDITED PROTOCOLS</span>
+                </div>
+                <h2 style="font-size:20px; font-weight:800; color:#1f2937; margin:0 0 2px 0;">Home Care Clinical SOP &amp; Patient Pathways</h2>
+                <p style="font-size:12.5px; color:#5c6b77; margin:0;">
+                  Saudi German Hospital Alexandria • Standardized Clinical Workflows, Patient Safety Goals (IPSG) &amp; Interdisciplinary Care
+                </p>
+              </div>
+            </div>
+            <div style="display:flex; gap:8px; flex-wrap:wrap;">
+              <button type="button" class="secondary" onclick="openExecutivePrintReport('sop')" title="Open official A4 printable SOP and JCI governance report" style="font-weight:700; color:#0c78a6; border-color:#7dd3fc; background:#ffffff;">
+                🖨️ Print / Export SOP (PDF)
+              </button>
+              <button type="button" class="primary" onclick="launchSopSessionEntry()" title="Start electronic session entry using this pathway" style="background:#10a0d8; border-color:#10a0d8; font-weight:700;">
+                ➕ Log Session From SOP →
+              </button>
+            </div>
+          </div>
+
+          <!-- Pathway Selection Bar (6 Interactive Pills) -->
+          <div style="display:flex; gap:8px; flex-wrap:wrap; margin-bottom:16px; padding:6px; background:#ffffff; border:1px solid #d0dfec; border-radius:10px;">
+            <button type="button" class="physio-tab-btn tab-active" id="sopTabBtn-routine_visit" onclick="renderSopView('routine_visit')">
+              <span>🩺 Routine Nursing &amp; Wound</span>
+            </button>
+            <button type="button" class="physio-tab-btn" id="sopTabBtn-physiotherapy" onclick="renderSopView('physiotherapy')">
+              <span>🏃 Physiotherapy &amp; Rehab</span>
+            </button>
+            <button type="button" class="physio-tab-btn" id="sopTabBtn-doctor_visit" onclick="renderSopView('doctor_visit')">
+              <span>👨‍⚕️ Physician Home Visit</span>
+            </button>
+            <button type="button" class="physio-tab-btn" id="sopTabBtn-lab_sampling" onclick="renderSopView('lab_sampling')">
+              <span>🩸 Diagnostic Lab Sampling</span>
+            </button>
+            <button type="button" class="physio-tab-btn" id="sopTabBtn-emergency_transfer" onclick="renderSopView('emergency_transfer')">
+              <span>🚨 Emergency &amp; Mobile ICU</span>
+            </button>
+            <button type="button" class="physio-tab-btn" id="sopTabBtn-all_combined" onclick="renderSopView('all_combined')">
+              <span>📑 Master Blueprint (41 Steps)</span>
+            </button>
+          </div>
+
+          <!-- Active Pathway Clinical Overview Card -->
+          <div style="background:#ffffff; border:1px solid #e2edf6; border-radius:10px; padding:16px; margin-bottom:16px; box-shadow:0 2px 6px rgba(0,0,0,0.02);">
+            <div style="display:flex; justify-content:space-between; align-items:flex-start; flex-wrap:wrap; gap:12px; margin-bottom:12px;">
+              <div>
+                <div style="display:flex; align-items:center; gap:8px;">
+                  <span id="sopPathwayBadge" style="background:#e0f2fe; color:#0369a1; border:1px solid #bae6fd; font-weight:800; font-size:12px; padding:3px 10px; border-radius:6px;">🩺 Routine Nursing &amp; Wound</span>
+                  <span id="sopPathwayJciStandard" style="background:#f0fdf4; color:#15803d; border:1px solid #bbf7d0; font-weight:700; font-size:11px; padding:3px 8px; border-radius:6px;">🔒 JCI IPSG.1 &amp; IPSG.3 Compliant</span>
+                </div>
+                <h3 id="sopPathwayTitle" style="font-size:16px; font-weight:800; color:#1e293b; margin:6px 0 4px 0;">Routine Nursing Care &amp; Sterile Wound Visit</h3>
+                <p id="sopPathwayDesc" style="font-size:12.5px; color:#64748b; margin:0; line-height:1.4;">
+                  Standard nursing journey: Intake → House Supervisor → ER/ICU Store &amp; Gate Pass → Bedside Wound/IV Care → Consumable Billing &amp; Bonus
+                </p>
+              </div>
+            </div>
+
+            <!-- Pathway Metrics Strip (4 KPIs) -->
+            <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(170px, 1fr)); gap:10px; border-top:1px solid #eef2f6; padding-top:12px;">
+              <div style="background:#f8fafc; border:1px solid #e2e8f0; border-radius:8px; padding:10px 12px;">
+                <div style="font-size:10.5px; font-weight:800; color:#64748b; text-transform:uppercase;">Total Pathway Steps</div>
+                <div id="sopMetricTotalSteps" style="font-size:18px; font-weight:800; color:#0c78a6; margin-top:2px;">11 Steps</div>
+                <div style="font-size:10.5px; color:#94a3b8;">End-to-End Clinical Journey</div>
+              </div>
+              <div style="background:#f8fafc; border:1px solid #e2e8f0; border-radius:8px; padding:10px 12px;">
+                <div style="font-size:10.5px; font-weight:800; color:#64748b; text-transform:uppercase;">Bedside Care Time</div>
+                <div id="sopMetricCareTime" style="font-size:18px; font-weight:800; color:#15803d; margin-top:2px;">25.0 min</div>
+                <div style="font-size:10.5px; color:#94a3b8;">Direct Patient Contact</div>
+              </div>
+              <div style="background:#f8fafc; border:1px solid #e2e8f0; border-radius:8px; padding:10px 12px;">
+                <div style="font-size:10.5px; font-weight:800; color:#64748b; text-transform:uppercase;">Transit &amp; Staging</div>
+                <div id="sopMetricTransitTime" style="font-size:18px; font-weight:800; color:#d97706; margin-top:2px;">40.0 min</div>
+                <div style="font-size:10.5px; color:#94a3b8;">Depot Prep &amp; Driving</div>
+              </div>
+              <div style="background:#f8fafc; border:1px solid #e2e8f0; border-radius:8px; padding:10px 12px;">
+                <div style="font-size:10.5px; font-weight:800; color:#64748b; text-transform:uppercase;">Primary Clinical Role</div>
+                <div id="sopMetricPrimaryRole" style="font-size:16px; font-weight:800; color:#4338ca; margin-top:2px;">Field Nurse</div>
+                <div style="font-size:10.5px; color:#94a3b8;">Attending Provider</div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Interactive Clinical Step Table -->
+          <div style="background:#ffffff; border:1px solid #d0dfec; border-radius:12px; overflow:hidden; box-shadow:0 2px 8px rgba(0,0,0,0.03);">
+            <div style="display:flex; justify-content:space-between; align-items:center; padding:12px 18px; background:#f8fafc; border-bottom:1px solid #e2e8f0; flex-wrap:wrap; gap:10px;">
+              <div style="display:flex; align-items:center; gap:8px;">
+                <span style="font-weight:800; font-size:13.5px; color:#0f172a;">Step-by-Step Clinical Workflow</span>
+                <span id="sopTableCountBadge" style="background:#e2e8f0; color:#334155; font-size:11px; font-weight:800; padding:2px 7px; border-radius:10px;">11 Steps</span>
+              </div>
+              <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+                <input type="text" id="sopStepSearchInput" oninput="filterSopStepsTable()" placeholder="🔍 Filter steps by name, role or code..." class="physio-input" style="width:260px; padding:5px 10px; font-size:11.5px; background:#ffffff;" />
+                <select id="sopSettingFilter" onchange="filterSopStepsTable()" class="physio-select" style="width:160px; padding:5px 8px; font-size:11.5px; font-weight:700;">
+                  <option value="all">All Care Settings</option>
+                  <option value="in_hospital">🏥 In-Hospital Hub</option>
+                  <option value="outside_hospital">🏡 Outside / Patient Home</option>
+                </select>
+              </div>
+            </div>
+
+            <div style="overflow-x:auto;">
+              <table style="width:100%; border-collapse:collapse; font-size:12px; text-align:left;">
+                <thead>
+                  <tr style="background:#f1f5f9; color:#475569; font-size:11px; text-transform:uppercase; letter-spacing:0.4px; border-bottom:1px solid #cbd5e1;">
+                    <th style="padding:10px 14px; width:50px;">#</th>
+                    <th style="padding:10px 12px; width:85px;">Code</th>
+                    <th style="padding:10px 14px;">Clinical Protocol &amp; Action Task</th>
+                    <th style="padding:10px 12px; width:170px;">Assigned Role</th>
+                    <th style="padding:10px 12px; width:160px;">Care Setting</th>
+                    <th style="padding:10px 12px; width:95px; text-align:right;">Duration</th>
+                    <th style="padding:10px 14px; width:140px; text-align:center;">JCI Safety Flag</th>
+                  </tr>
+                </thead>
+                <tbody id="sopStepsTableBody"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </div>
+
+
+      <!-- ================= VIEW: PATIENT DATA LOG & MERGE HUB ================= -->
+      <div id="mode-view-patients" class="mode-view physio-container" style="display:none;">
+        <div class="physio-card">
+          <div class="physio-card-body" style="display:flex; flex-direction:column; gap:14px;">
+            <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px;">
+              <div>
+                <h2 style="font-size:17px; font-weight:800; color:var(--text); margin:0;">👥 Patient Data Log &amp; Merge Hub</h2>
+                <p style="font-size:12px; color:var(--muted); margin:3px 0 0 0;">Complete patient registry across clinical visits and WhatsApp/intake requests. Edit demographics, assign official PINs, or merge duplicate patient records.</p>
+              </div>
+              <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+                <button type="button" class="secondary" onclick="openAddPatientModal()">👤 + Add Patient</button>
+                <button type="button" class="primary" id="btnMergeSelectedPatients" onclick="openMergePatientsModal()" disabled style="font-weight:700; opacity:0.55;" title="Select 2 or more patients using the checkboxes to merge them">🔀 Merge Selected (<span id="mergeSelectedCount">0</span>)</button>
+                <button type="button" class="secondary" onclick="loadAndRenderPatientLog()">🔄 Refresh</button>
+              </div>
+            </div>
+
+            <div style="display:flex; gap:10px; flex-wrap:wrap; align-items:center;">
+              <span class="physio-pill" style="background:#eef7fc; color:#0c4a6e;">Total Patients: <strong id="patLogTotalCount">0</strong></span>
+              <span class="physio-pill green">Clinical PINs: <strong id="patLogClinicalCount">0</strong></span>
+              <span class="physio-pill" style="background:#fef3c7; color:#92400e;">WhatsApp / Temp PINs: <strong id="patLogTempCount">0</strong></span>
+              <span class="physio-pill" style="background:#fee2e2; color:#991b1b; cursor:pointer;" onclick="document.getElementById('patientLogFilterSelect').value='duplicates'; renderPatientLogTable();" title="Click to filter potential duplicates">Potential Duplicates: <strong id="patLogDupCount">0</strong></span>
+            </div>
+
+            <div style="display:flex; gap:10px; flex-wrap:wrap; align-items:center;">
+              <input type="text" id="patientLogSearchInput" oninput="renderPatientLogTable()" placeholder="🔍 Search patient name (EN/AR), PIN, phone, or district..." class="physio-input" style="flex:1; min-width:240px;" />
+              <select id="patientLogFilterSelect" onchange="renderPatientLogTable()" class="physio-select" style="min-width:210px;">
+                <option value="all">All Patients</option>
+                <option value="visits">With Completed Visits</option>
+                <option value="requests">With Intake Requests</option>
+                <option value="temp">WhatsApp / Temp PINs</option>
+                <option value="duplicates">⚠️ Potential Duplicates</option>
+              </select>
+            </div>
+
+            <div class="table-responsive" style="max-height:62vh; overflow:auto; border:1px solid var(--border); border-radius:10px;">
+              <table id="patientLogTable" class="physio-table" style="width:100%;">
+                <thead>
+                  <tr>
+                    <th style="width:32px; text-align:center;">
+                      <input type="checkbox" id="patLogSelectAll" onchange="toggleSelectAllPatientLog(this.checked)" title="Select all visible rows" />
+                    </th>
+                    <th style="width:95px;">PIN</th>
+                    <th style="width:185px;">Patient Name (EN)</th>
+                    <th style="width:165px; text-align:left;">Arabic Name (AR)</th>
+                    <th style="width:95px;">Phone</th>
+                    <th style="width:105px;">District</th>
+                    <th style="width:125px;">Visits &amp; Billing</th>
+                    <th style="width:85px;">Requests</th>
+                    <th style="width:135px; text-align:right;">Actions</th>
+                  </tr>
+                </thead>
+                <tbody id="patientLogTableBody"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- ================= VIEW: ALEXANDRIA ROUTE & MAP ================= -->
+      <div class="mode-view" id="mode-view-map" style="display:none;">
+        <div class="physio-home-card" style="margin-bottom:14px; padding:20px 24px; background:linear-gradient(135deg, #ffffff 0%, #f0f7fc 100%); border:1px solid #d0dfec; border-radius:14px; box-shadow:0 3px 14px rgba(16,160,216,0.06);">
+          <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:14px; margin-bottom:16px;">
+            <div style="display:flex; align-items:center; gap:14px;">
+              <div style="width:52px; height:52px; background:#ffffff; border:2px solid #10a0d8; border-radius:12px; display:flex; align-items:center; justify-content:center; box-shadow:0 3px 10px rgba(16,160,216,0.15); font-size:26px;">
+                🗺️
+              </div>
+              <div>
+                <div style="display:inline-flex; align-items:center; gap:6px; background:rgba(16,160,216,0.12); color:#0c78a6; padding:2px 10px; border-radius:20px; font-size:11px; font-weight:800; text-transform:uppercase; letter-spacing:0.4px; margin-bottom:3px;">
+                  <span>📍 ALEXANDRIA ROUTING &amp; GPS DISPATCH</span>
+                </div>
+                <h2 style="font-size:20px; font-weight:800; color:#1f2937; margin:0 0 2px 0;">Alexandria Interactive Route Map &amp; Location Selection</h2>
+                <p style="font-size:12.5px; color:#5c6b77; margin:0;">
+                  Saudi German Hospital Alexandria • Turn-by-Turn Road Corridors (Mehwar El Taameer, Mahmoudia, Corniche) • 28 Alexandria Districts &amp; Multi-Stop Sequencing
+                </p>
+              </div>
+            </div>
+            <div style="display:flex; gap:8px; flex-wrap:wrap;">
+              <button type="button" class="secondary" onclick="fitAlexandriaRouteBounds()" title="Zoom map to fit all active pins" style="font-weight:700; color:#0c78a6; border-color:#7dd3fc; background:#ffffff;">
+                🎯 Fit Map Route
+              </button>
+              <button type="button" class="secondary" onclick="optimizeMultiStopPinOrder()" title="Sort multiple visit pins by shortest travel sequence" style="font-weight:700; color:#0284c7; border-color:#bae6fd; background:#ffffff;">
+                ⚡ Sort Shortest Route
+              </button>
+              <button type="button" class="primary" onclick="switchMode('physio_entry')" style="font-weight:700;">
+                ➕ Log Clinical Session →
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <div style="display:grid; grid-template-columns: 1.45fr 1fr; gap: 16px;">
+          <!-- Left Column: Location Selection & Map -->
+          <div class="card" style="margin-bottom:0; background:#ffffff; border:1px solid #d0dfec; border-radius:12px; padding:18px; box-shadow:0 2px 8px rgba(0,0,0,0.03);">
+            <div class="card-header" style="flex-wrap:wrap; gap:10px; margin-bottom:14px; border-bottom:1px solid #e2edf6; padding-bottom:12px;">
+              <span class="card-title" style="font-size:15px; font-weight:800; color:#1f2937;">Interactive Alexandria Map &amp; Location Selectors</span>
+              <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
+                <label style="display:inline-flex; align-items:center; gap:6px; font-size:12px; color:#334155; cursor:pointer; background:#f8fafc; padding:6px 12px; border-radius:8px; border:1px solid #cbd5e1; font-weight:600;">
+                  <input type="checkbox" id="roundTripToggle" onchange="toggleRoundTrip(this.checked)" style="width:auto; cursor:pointer;" />
+                  🔄 Round-Trip (Return to SGH Base)
+                </label>
+                <select id="metricSelect" style="width: 220px; font-size:12px; padding:6px 10px; border:1px solid #7dd3fc; border-radius:8px; background:#ffffff; color:#0369a1; font-weight:700;" onchange="updateMetric()">
+                  <option value="osrm">🚗 OSRM Highway (Mehwar / Road)</option>
+                  <option value="manhattan">📐 Manhattan (Street Grid)</option>
+                  <option value="haversine">🌐 Haversine (Direct Geodesic)</option>
+                  <option value="euclidean">📏 Euclidean (Direct Line)</option>
+                </select>
+              </div>
+            </div>
+
+            <!-- Dropdown Location Pin Selectors (Hospital Hub + 28 Alexandria Districts) -->
+            <div class="dropdown-pin-grid" style="margin-bottom:14px;">
+              <div class="dropdown-pin-box" style="background:#f0f9ff; border:1px solid #bae6fd; border-radius:10px; padding:10px 14px;">
+                <label style="color:#0369a1; font-weight:700; font-size:11.5px; display:block; margin-bottom:6px;">🏥 Hospital / Dispatch Hub Base</label>
+                <div style="display:flex; gap:6px;">
+                  <select id="hubPinDropdown" onchange="dropHubPinFromDropdown(this.value)" style="width:100%; border:1px solid #7dd3fc; border-radius:8px; padding:7px 10px; font-size:12.5px; background:#ffffff;">
+                    <option value="">Select Hospital Base in Alexandria...</option>
+                    <option value="Saudi_German_Hospital_Alex_West_Hub|31.0985|29.7690">🏥 Saudi German Hospital – Alex West (31.0985°N, 29.7690°E)</option>
+                    <option value="Azarita_Medical_Hub|31.2045|29.9065">🏥 Azarita Medical Campus Hub (31.2045°N, 29.9065°E)</option>
+                    <option value="Shatby_Hospital_Hub|31.2092|29.9118">🏥 Shatby Hospital Hub (31.2092°N, 29.9118°E)</option>
+                    <option value="Raml_Station_Medical_Hub|31.2001|29.9007">🏥 Raml Station Medical Center (31.2001°N, 29.9007°E)</option>
+                    <option value="Moharam_Bek_Hospital_Hub|31.1925|29.9210">🏥 Moharam Bek Hospital Hub (31.1925°N, 29.9210°E)</option>
+                    <option value="Louran_Hospital_Hub|31.2481|29.9735">🏥 Louran Hospital Hub (31.2481°N, 29.9735°E)</option>
+                    <option value="Miami_Medical_Hub|31.2645|29.9945">🏥 Miami East Medical Hub (31.2645°N, 29.9945°E)</option>
+                    <option value="Agami_West_Medical_Hub|31.1160|29.7720">🏥 Agami West Medical Hub (31.1160°N, 29.7720°E)</option>
+                  </select>
+                </div>
+              </div>
+
+              <div class="dropdown-pin-box" style="background:#f0fdf4; border:1px solid #bbf7d0; border-radius:10px; padding:10px 14px;">
+                <label style="color:#15803d; font-weight:700; font-size:11.5px; display:block; margin-bottom:6px;">📍 Patient Visit Location (Alexandria District Dropdown)</label>
+                <div style="display:flex; gap:6px;">
+                  <select id="alexDistrictPreset" onchange="dropVisitPinFromDropdown('replace')" style="flex:1; border:1px solid #86efac; border-radius:8px; padding:7px 10px; font-size:12.5px; background:#ffffff;">
+                    <option value="">📍 Choose Alexandria District to Drop Pin...</option>
+                    <optgroup label="East Alexandria &amp; Corniche">
+                      <option value="Sidi_Gaber_Patient_Home|31.2227|29.9432">Sidi Gaber (31.2227°N, 29.9432°E)</option>
+                      <option value="Kafr_Abdo_Patient_Home|31.2255|29.9540">Kafr Abdo (31.2255°N, 29.9540°E)</option>
+                      <option value="Rushdy_Patient_Home|31.2295|29.9535">Rushdy (31.2295°N, 29.9535°E)</option>
+                      <option value="Stanley_Patient_Home|31.2342|29.9585">Stanley (31.2342°N, 29.9585°E)</option>
+                      <option value="Saba_Pasha_Patient_Home|31.2382|29.9612">Saba Pasha (31.2382°N, 29.9612°E)</option>
+                      <option value="Gleem_Patient_Home|31.2415|29.9648">Gleem (31.2415°N, 29.9648°E)</option>
+                      <option value="San_Stefano_Patient_Home|31.2458|29.9669">San Stefano (31.2458°N, 29.9669°E)</option>
+                      <option value="Louran_Patient_Home|31.2481|29.9735">Louran (31.2481°N, 29.9735°E)</option>
+                      <option value="Victoria_Patient_Home|31.2465|29.9830">Victoria (31.2465°N, 29.9830°E)</option>
+                      <option value="Sidi_Bishr_Patient_Home|31.2580|29.9860">Sidi Bishr (31.2580°N, 29.9860°E)</option>
+                      <option value="Miami_Patient_Home|31.2645|29.9945">Miami (31.2645°N, 29.9945°E)</option>
+                      <option value="Mandara_Patient_Home|31.2735|30.0075">Mandara (31.2735°N, 30.0075°E)</option>
+                      <option value="Montaza_Patient_Home|31.2810|30.0155">Montaza (31.2810°N, 30.0155°E)</option>
+                      <option value="Abu_Qir_Patient_Home|31.3210|30.0615">Abu Qir (31.3210°N, 30.0615°E)</option>
+                    </optgroup>
+                    <optgroup label="Central Alexandria &amp; Smouha">
+                      <option value="Smouha_Patient_Home|31.2142|29.9455">Smouha Residential (31.2142°N, 29.9455°E)</option>
+                      <option value="Cleopatra_Patient_Home|31.2212|29.9380">Cleopatra (31.2212°N, 29.9380°E)</option>
+                      <option value="Sporting_Patient_Home|31.2185|29.9325">Sporting (31.2185°N, 29.9325°E)</option>
+                      <option value="Ibrahimia_Patient_Home|31.2155|29.9265">Ibrahimia (31.2155°N, 29.9265°E)</option>
+                      <option value="Camp_Caesar_Patient_Home|31.2122|29.9195">Camp Caesar (31.2122°N, 29.9195°E)</option>
+                      <option value="Shatby_Patient_Home|31.2092|29.9118">Shatby (31.2092°N, 29.9118°E)</option>
+                      <option value="Moharam_Bek_Patient_Home|31.1925|29.9210">Moharam Bek (31.1925°N, 29.9210°E)</option>
+                    </optgroup>
+                    <optgroup label="Downtown &amp; West Alexandria">
+                      <option value="Azarita_Patient_Home|31.2045|29.9065">Azarita (31.2045°N, 29.9065°E)</option>
+                      <option value="Raml_Station_Patient_Home|31.2001|29.9007">Raml Station (31.2001°N, 29.9007°E)</option>
+                      <option value="Mansheya_Patient_Home|31.1975|29.8925">Mansheya (31.1975°N, 29.8925°E)</option>
+                      <option value="Bahary_Anfoushi_Patient_Home|31.2095|29.8810">Bahary / Anfoushi (31.2095°N, 29.8810°E)</option>
+                      <option value="Karmouz_Patient_Home|31.1860|29.8990">Karmouz (31.1860°N, 29.8990°E)</option>
+                      <option value="Wardian_Mex_Patient_Home|31.1695|29.8580">Wardian / Mex (31.1695°N, 29.8580°E)</option>
+                      <option value="Agami_Bitash_Patient_Home|31.1160|29.7720">Agami / Bitash (31.1160°N, 29.7720°E)</option>
+                      <option value="Borg_El_Arab_Patient_Home|30.9165|29.5665">Borg El Arab (30.9165°N, 29.5665°E)</option>
+                    </optgroup>
+                  </select>
+                  <button type="button" class="secondary" style="white-space:nowrap; padding:6px 12px; font-weight:700; border-color:#86efac; color:#15803d; background:#ffffff;" onclick="addExtraStopFromDropdown()" title="Append selected district as an additional multi-visit stop">+ Stop</button>
+                </div>
+              </div>
+            </div>
+
+            <!-- Interactive Map Click-to-Drop Pin Mode & Basemap Switcher -->
+            <div class="pin-drop-toolbar" style="margin-bottom:10px; border-radius:10px; border:1px solid #d0dfec; background:#f8fafc; padding:8px 12px;">
+              <div class="pin-mode-group">
+                <span style="font-size:11.5px; color:#475569; font-weight:700;">Map Click Drops:</span>
+                <button type="button" id="pinModeBtn-set_visit" class="pin-mode-btn active-visit" onclick="setPinDropMode('set_visit')">📍 Patient Visit Pin</button>
+                <button type="button" id="pinModeBtn-add_stop" class="pin-mode-btn" onclick="setPinDropMode('add_stop')">➕ Extra Stop Pin</button>
+                <button type="button" id="pinModeBtn-set_hub" class="pin-mode-btn" onclick="setPinDropMode('set_hub')">🏥 Hospital Hub Pin</button>
+              </div>
+              
+            </div>
+
+            <!-- Real Interactive Alexandria Map + Built-in Offline Vector Alexandria Fallback -->
+            <div id="alexandriaMapWrap" style="height:480px; border:1px solid #cbd5e1; border-radius:10px; position:relative; overflow:hidden;">
+              <div id="alexandriaLeafletMap" class="pin-drop-cursor"></div>
+              <svg id="alexandriaVectorSvg" class="pin-drop-cursor" viewBox="0 0 680 440" onclick="handleVectorMapClick(event)"></svg>
+              <div id="mapFloatingHint" class="map-floating-hint">
+                📍 Click anywhere on the Alexandria map to drop the Patient Visit Pin — or drag any pin to recalculate distance
+              </div>
+            </div>
+
+            <div style="margin-top:10px; font-size:12px; color:#64748b; display:flex; justify-content:space-between; flex-wrap:wrap; gap:8px;">
+              <span><b style="color:#0284c7;">🏥 Hospital Hub Pin</b> = In-Hospital Base (0.00 km internal steps) &nbsp;•&nbsp; <b style="color:#16a34a;">📍 Visit Pin(s)</b> = Outside Patient Home / Field Stops</span>
+              <span id="lastDroppedPinStatus" style="color:#059669; font-weight:700;"></span>
+            </div>
+          </div>
+
+          <!-- Right Column: Distance KPIs, Draggable Pins Table & Route Segments -->
+          <div class="card" style="margin-bottom:0; background:#ffffff; border:1px solid #d0dfec; border-radius:12px; padding:18px; box-shadow:0 2px 8px rgba(0,0,0,0.03); display:flex; flex-direction:column; gap:14px;">
+            <div id="distanceSummaryMiniKpis" style="display:grid; grid-template-columns:repeat(2, 1fr); gap:10px;"></div>
+
+            <div style="background:#f8fafc; border:1px solid #d0dfec; border-radius:10px; padding:10px 12px; display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
+              <input type="text" id="customPinLabelInput" placeholder="Custom label for next dropped pin (e.g. Patient Ahmed - Gleem)" style="flex:1; min-width:170px; border:1px solid #cbd5e1; border-radius:8px; padding:6px 10px; font-size:12px;" />
+              <button type="button" id="optimizeStopsOrderBtn" class="secondary" style="display:none; font-size:11.5px; padding:6px 12px; font-weight:700; border-color:#0284c7; color:#0369a1; background:#ffffff;" onclick="optimizeMultiStopPinOrder()" title="Sort multiple visit pins by shortest Alexandria travel sequence">⚡ Sort Shortest Route</button>
+            </div>
+
+            <div>
+              <div class="card-header" style="margin-bottom:8px;">
+                <span class="card-title" style="font-size:13.5px; font-weight:800; color:#1f2937;">Active Route Pins (Draggable on Map)</span>
+              </div>
+              <div style="max-height:220px; overflow-y:auto; border:1px solid #e2edf6; border-radius:8px;">
+                <table style="width:100%; border-collapse:collapse; font-size:12px;">
+                  <thead>
+                    <tr style="background:#f1f5f9; text-align:left;">
+                      <th style="padding:8px; width:70px;">Pin</th>
+                      <th style="padding:8px;">Alexandria Location</th>
+                      <th style="padding:8px; width:80px;">Lat (°N)</th>
+                      <th style="padding:8px; width:80px;">Lon (°E)</th>
+                      <th style="padding:8px; width:60px;">Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody id="locationsBody"></tbody>
+                </table>
+              </div>
+            </div>
+
+            <div>
+              <div class="card-title" style="margin-bottom:8px; font-size:13.5px; font-weight:800; color:#1f2937;">Alexandria Transit Leg Distances</div>
+              <div style="max-height:220px; overflow-y:auto; border:1px solid #e2edf6; border-radius:8px;">
+                <table style="width:100%; border-collapse:collapse; font-size:12px;">
+                  <thead>
+                    <tr style="background:#f1f5f9; text-align:left;">
+                      <th style="padding:8px; width:45px;">Leg</th>
+                      <th style="padding:8px;">From → To Pin</th>
+                      <th style="padding:8px; width:120px;">Distance &amp; Est. Drive</th>
+                    </tr>
+                  </thead>
+                  <tbody id="segmentsBody"></tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- ================= VIEW: TWO-AGENT COLLABORATIVE AI STUDIO ================= -->
+      
+    <!-- ================= VIEW: REPORTS HUB ================= -->
+    <div class="mode-view" id="mode-view-reports" style="display:none;">
+      <div class="ds-card" style="margin-bottom:16px;">
+        <h2 style="margin:0 0 6px; font-size:18px;">Reports &amp; Exports</h2>
+        <p style="margin:0 0 16px; color:var(--text-muted);">Generate official Excel workbooks, CSV extracts, A4 print reports, and patient financial statements.</p>
+        <div class="ds-grid-cards">
+          <div class="ds-tool-card">
+            <div><h3>Official Excel Workbook (.xlsx)</h3><p>Full multi-sheet clinical &amp; financial register.</p></div>
+            <button type="button" class="ds-btn ds-btn-primary" onclick="smartHeaderExport('xlsx')">Export .xlsx</button>
+          </div>
+          <div class="ds-tool-card">
+            <div><h3>UTF-8 CSV Extract</h3><p>Flat table export for external analysis.</p></div>
+            <button type="button" class="ds-btn" onclick="smartHeaderExport('csv')">Export CSV</button>
+          </div>
+          <div class="ds-tool-card">
+            <div><h3>Executive Print &amp; PDF (A4)</h3><p>Formatted hospital summary report for printing or PDF.</p></div>
+            <button type="button" class="ds-btn" onclick="openExecutivePrintReport()">Open Print View</button>
+          </div>
+          <div class="ds-tool-card">
+            <div><h3>Not Done / Cancelled Log</h3><p>Review unfulfilled, refused, or cancelled requests.</p></div>
+            <button type="button" class="ds-btn" onclick="switchMode('not_done')">Open Not Done Sheet</button>
+          </div>
+          <div class="ds-tool-card">
+            <div><h3>Daily Schedule, Revenue &amp; Unpaid</h3><p>View printable arrangement schedule, revenue breakdown, and unpaid balances.</p></div>
+            <button type="button" class="ds-btn ds-btn-primary" onclick="loadOperationalReportsPanel()">Load Live Summary</button>
+          </div>
+          <div class="ds-tool-card">
+            <div><h3>Staff Workload (Day / Week)</h3><p>Visits per clinician grouped by day or week.</p></div>
+            <div style="display:flex; gap:8px;">
+              <button type="button" class="ds-btn" onclick="loadStaffWorkloadPanel('day')">By Day</button>
+              <button type="button" class="ds-btn" onclick="loadStaffWorkloadPanel('week')">By Week</button>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div id="operationalReportsOutput" class="ds-card" style="display:none; margin-top:16px;"></div>
+    </div>
+
+    <!-- ================= VIEW: SETTINGS & TOOLS ================= -->
+    <div class="mode-view" id="mode-view-tools" style="display:none;">
+      <div class="ds-card" style="margin-bottom:16px;">
+        <h2 style="margin:0 0 6px; font-size:18px;">Settings &amp; Clinical Tools</h2>
+        <p style="margin:0 0 16px; color:var(--text-muted);">Secondary operational tools, clinical protocols, staff directory, and database maintenance.</p>
+        <div class="ds-grid-cards">
+          <div class="ds-tool-card">
+            <div><h3>Clinical SOP (6 Protocols)</h3><p>Standardized JCI-aligned home care clinical pathways.</p></div>
+            <button type="button" class="ds-btn ds-btn-primary" onclick="switchMode('sop')">Open Clinical SOP</button>
+          </div>
+          <div class="ds-tool-card">
+            <div><h3>Data Audit &amp; Clean</h3><p>Detect missing receipts, unassigned visits, and duplicates.</p></div>
+            <button type="button" class="ds-btn" onclick="switchMode('data_quality')">Open Data Audit</button>
+          </div>
+          <div class="ds-tool-card">
+            <div><h3>Excel Import &amp; Validation</h3><p>Validate and import external Excel visit workbooks.</p></div>
+            <button type="button" class="ds-btn" onclick="openExcelAuditModal()">Import / Audit .xlsx</button>
+          </div>
+          <div class="ds-tool-card">
+            <div><h3>Alexandria Route Map</h3><p>Simplified GPS &amp; district distance estimator.</p></div>
+            <button type="button" class="ds-btn" onclick="switchMode('map')">Open Route Map</button>
+          </div>
+          <div class="ds-tool-card">
+            <div><h3>Staff Directory</h3><p>Add or manage home care clinicians and nurses.</p></div>
+            <button type="button" class="ds-btn" onclick="openAddDoctorModal()">Add Clinician / Staff</button>
+          </div>
+          <div class="ds-tool-card">
+            <div><h3>Database Backup &amp; Restore</h3><p>Create a timestamped SQLite snapshot or restore one.</p></div>
+            <div style="display:flex; gap:8px;">
+              <button type="button" class="ds-btn ds-btn-primary" onclick="triggerDatabaseBackup()">Backup DB</button>
+              <button type="button" class="ds-btn" onclick="openRestoreBackupPrompt()">Restore</button>
+            </div>
+          </div>
+          <div class="ds-tool-card" id="adminAuditLogCard" style="display:none;">
+            <div><h3>System Audit Log (Admin Only)</h3><p>Append-only trail of all creates, updates, deletions, and receipts.</p></div>
+            <button type="button" class="ds-btn ds-btn-primary" onclick="openAuditLogModal()">View Audit Log</button>
+          </div>
+          <div class="ds-tool-card">
+            <div><h3>Receipt Cleanup Queue</h3><p>Manually resolve legacy blank or duplicate receipt numbers.</p></div>
+            <button type="button" class="ds-btn" onclick="openReceiptCleanupModal()">Open Cleanup</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    </main>
+      </div>
+    </div>
+  </div>
+
+  <div class="version-modal" id="patientTargetModal" style="display:none;">
+    <div class="version-box" style="max-width: 440px;">
+      <div class="version-box-header">
+        <div style="display:flex; align-items:center; gap:8px;">
+          <span style="font-size:20px;">🎯</span>
+          <div>
+            <h3 style="font-size:15px; font-weight:800; color:var(--text);">Customize Patient Session Target</h3>
+            <p style="font-size:11px; color:var(--muted);">Set individualized home care session goal</p>
+          </div>
+        </div>
+        <button type="button" class="icon-btn" onclick="closePatientTargetModal()" title="Close Target Settings" aria-label="Close">✕</button>
+      </div>
+      <div style="padding:16px; display:flex; flex-direction:column; gap:12px;">
+        <div style="background:var(--panel-alt); border:1px solid var(--border); border-radius:8px; padding:10px 12px;">
+          <div id="targetModalPatientName" style="font-weight:800; font-size:13.5px; color:var(--text);">Patient Name</div>
+          <div id="targetModalPatientPin" style="font-size:11.5px; color:var(--muted); font-family:monospace;">PIN: 30015285</div>
+        </div>
+        <div>
+          <label id="targetModalLabel" class="physio-label" for="targetModalInput">Target Number of Planned Sessions</label>
+          <input type="number" id="targetModalInput" min="1" max="100" value="10" class="physio-input" onkeydown="if(event.key==='Enter'){event.preventDefault();savePatientTargetModal(false);}" />
+        </div>
+        <div style="display:flex; justify-content:space-between; gap:8px; margin-top:4px;">
+          <button type="button" class="secondary" onclick="savePatientTargetModal(true)">↺ Reset to Default</button>
+          <div style="display:flex; gap:8px;">
+            <button type="button" class="secondary" onclick="closePatientTargetModal()" title="Close Target Settings" aria-label="Close">Cancel</button>
+            <button type="button" class="success" onclick="savePatientTargetModal(false)">✅ Save Target</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Delete Session Confirmation Modal -->
+  <div class="version-modal" id="deleteVisitModal" style="display:none;">
+    <div class="version-box" style="max-width: 430px;">
+      <div class="version-box-header">
+        <div style="display:flex; align-items:center; gap:8px;">
+          <span style="font-size:20px;">🗑️</span>
+          <div>
+            <h3 id="deleteVisitModalTitle" style="font-size:15px; font-weight:800; color:var(--danger);">Delete Session</h3>
+            <p style="font-size:11px; color:var(--muted);">Confirm permanent removal from SQLite database</p>
+          </div>
+        </div>
+        <button type="button" class="icon-btn" onclick="closeDeleteVisitModal()" title="Close Confirmation" aria-label="Close">✕</button>
+      </div>
+      <div style="padding:16px; display:flex; flex-direction:column; gap:14px;">
+        <div id="deleteVisitModalDesc" style="font-size:13px; color:var(--text); line-height:1.5;">
+          Are you sure you want to delete this session?
+        </div>
+        <div style="display:flex; justify-content:flex-end; gap:8px;">
+          <button type="button" class="secondary" onclick="closeDeleteVisitModal()" title="Close Confirmation" aria-label="Close">Cancel</button>
+          <button type="button" class="danger-btn" onclick="confirmDeleteVisitModal()" style="padding:8px 16px; font-weight:700;">🗑️ Confirm Delete</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+    <!-- Quick Resolve Issue Modal -->
+  <div class="version-modal" id="quickResolveModal" style="display:none; z-index:9700;">
+    <div class="version-box" style="max-width:500px;">
+      <div class="version-box-header">
+        <div style="display:flex; align-items:center; gap:8px;">
+          <span style="font-size:20px;">⚡</span>
+          <div>
+            <h3 id="quickResolveTitle" style="font-size:15px; font-weight:800; color:var(--text);">Quick Fix Issue</h3>
+            <p id="quickResolveSub" style="font-size:11.5px; color:var(--muted);">Update SQLite database record directly</p>
+          </div>
+        </div>
+        <button type="button" class="icon-btn" onclick="closeQuickResolveModal()" title="Close Quick Resolve" aria-label="Close">✕</button>
+      </div>
+      <form onsubmit="submitQuickResolveModal(event)" style="padding:16px; display:flex; flex-direction:column; gap:12px;">
+        <input type="hidden" id="quickResolveEntity" />
+        <input type="hidden" id="quickResolveEntityId" />
+        <input type="hidden" id="quickResolveField" />
+        <input type="hidden" id="quickResolveBulkIds" />
+        <div id="quickResolveInfoBox" style="background:#f8fafc; border:1px solid #e2e8f0; border-radius:8px; padding:10px 12px; font-size:12.5px;">
+          <!-- Item context -->
+        </div>
+        <div>
+          <label id="quickResolveInputLabel" class="physio-label" for="quickResolveInput">Value</label>
+          <div id="quickResolveInputContainer">
+            <!-- Text input or select inserted by JS -->
+          </div>
+        </div>
+        <div style="display:flex; justify-content:flex-end; gap:8px; margin-top:6px;">
+          <button type="button" class="secondary" onclick="closeQuickResolveModal()" title="Close Quick Resolve" aria-label="Close">Cancel</button>
+          <button type="submit" class="success" style="font-weight:700;">💾 Save to Database</button>
+        </div>
+      </form>
+    </div>
+  </div>
+  
+  <!-- Add New Patient / Clinician Modal -->
+  <div class="version-modal" id="addPatientDoctorModal" style="display:none;">
+    <div class="version-box" style="max-width: 460px;">
+      <div class="version-box-header">
+        <div style="display:flex; align-items:center; gap:8px;">
+          <span style="font-size:20px;">🏥</span>
+          <div>
+            <h3 id="addEntityModalTitle" style="font-size:15px; font-weight:800; color:var(--text);">➕ Register New Patient</h3>
+            <p id="addEntityModalSubtitle" style="font-size:11px; color:var(--muted);">Saudi German Hospital – Alexandria Home Care Registry</p>
+          </div>
+        </div>
+        <button type="button" class="icon-btn" onclick="closeAddPatientDoctorModal()" title="Close Form" aria-label="Close">✕</button>
+      </div>
+      <form onsubmit="submitAddPatientDoctorModal(event)" style="padding:16px; display:flex; flex-direction:column; gap:12px;">
+        <div>
+          <label id="addEntityIdLabel" class="physio-label" for="addEntityIdInput">Patient PIN</label>
+          <input type="text" id="addEntityIdInput" required class="physio-input" placeholder="e.g. 30081234" />
+        </div>
+        <div>
+          <label id="addEntityNameLabel" class="physio-label" for="addEntityNameInput">Patient Full Name</label>
+          <input type="text" id="addEntityNameInput" required class="physio-input" placeholder="e.g. Omar Hassan Mahmoud" />
+        </div>
+        <div id="addPatientNameArWrap">
+          <label class="physio-label" for="addEntityNameArInput">Arabic Name (الاسم بالعربي)</label>
+          <input type="text" id="addEntityNameArInput" dir="rtl" class="physio-input" placeholder="مثال: عمر حسن محمود" />
+        </div>
+        <div id="addPatientPhoneWrap">
+          <label class="physio-label" for="addEntityPhoneInput">Contact Phone Number</label>
+          <input type="tel" id="addEntityPhoneInput" class="physio-input" placeholder="e.g. 01012345678" />
+        </div>
+        <div id="addPatientDistrictWrap">
+          <label class="physio-label" for="addEntityDistrictSelect">Alexandria District / Neighborhood</label>
+          <select id="addEntityDistrictSelect" class="physio-select">
+            <option value="">-- Select Alexandria District --</option>
+            <option value="Smouha">Smouha (سموحة)</option>
+            <option value="Miami">Miami (ميامي)</option>
+            <option value="Roushdy">Roushdy (رشدي)</option>
+            <option value="Gleem">Gleem (جليم)</option>
+            <option value="Sidi Gaber">Sidi Gaber (سيدي جابر)</option>
+            <option value="San Stefano">San Stefano (سان ستيفانو)</option>
+            <option value="Stanley">Stanley (ستانلي)</option>
+            <option value="Sporting">Sporting (سبورتنج)</option>
+            <option value="Kafr Abdo">Kafr Abdo (كفر عبده)</option>
+            <option value="Moharam Bek">Moharam Bek (محرم بك)</option>
+            <option value="Sidi Bishr">Sidi Bishr (سيدي بشر)</option>
+            <option value="Montaza">Montaza (المنتزه)</option>
+            <option value="Mandara">Mandara (المندرة)</option>
+            <option value="Asafra">Asafra (العصافرة)</option>
+            <option value="Agami">Agami (العجمي)</option>
+            <option value="Borg El Arab">Borg El Arab (برج العرب)</option>
+            <option value="Alex West">Alex West (أليكس ويست)</option>
+            <option value="Other Alexandria">Other Alexandria (مناطق أخرى)</option>
+          </select>
+        </div>
+        <div id="addEntityTargetWrap">
+          <label id="addEntityTargetLabel" class="physio-label" for="addEntityTargetInput">Target Planned Sessions / Visits</label>
+          <input type="number" id="addEntityTargetInput" min="0" max="100" value="10" class="physio-input" />
+        </div>
+        <div style="display:flex; justify-content:flex-end; gap:8px; margin-top:4px;">
+          <button type="button" class="secondary" onclick="closeAddPatientDoctorModal()" title="Close Form" aria-label="Close">Cancel</button>
+          <button type="submit" class="success">💾 Save to Registry</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Merge Duplicate Patients Modal -->
+  <div class="version-modal" id="mergePatientsModal" style="display:none;">
+    <div class="version-box" style="max-width: 620px;">
+      <div class="version-box-header">
+        <div style="display:flex; align-items:center; gap:8px;">
+          <span style="font-size:20px;">🔀</span>
+          <div>
+            <h3 style="font-size:15px; font-weight:800; color:var(--text);">Merge Patient Records</h3>
+            <p style="font-size:11px; color:var(--muted);">Combine duplicate patient profiles into one master PIN without losing visits or requests</p>
+          </div>
+        </div>
+        <button type="button" class="icon-btn" onclick="closeMergePatientsModal()" title="Close" aria-label="Close">✕</button>
+      </div>
+      <div style="padding:16px; display:flex; flex-direction:column; gap:12px;">
+        <div style="background:#f0f9ff; border:1px solid #bae6fd; border-radius:8px; padding:10px 12px; font-size:12px; color:#0c4a6e;">
+          Select the <strong>Master (Target) Patient</strong> to keep. All visits, intake requests, and targets from the other selected record(s) will be transferred to the Target PIN, blank phone/district/Arabic fields will be filled in, and the duplicate source record(s) will be removed.
+        </div>
+        <div id="mergeAddMoreRow" style="display:none; gap:8px; align-items:center;">
+          <label class="physio-label" style="margin:0; white-space:nowrap;">Add Patient to Merge:</label>
+          <select id="mergeExtraPatientSelect" class="physio-select" style="flex:1;"></select>
+          <button type="button" class="secondary" onclick="addExtraPatientToMerge()">+ Add</button>
+        </div>
+        <div id="mergePatientsList" style="display:flex; flex-direction:column; gap:8px; max-height:300px; overflow-y:auto;"></div>
+        <div style="display:flex; justify-content:flex-end; gap:8px; margin-top:4px;">
+          <button type="button" class="secondary" onclick="closeMergePatientsModal()">Cancel</button>
+          <button type="button" class="primary" onclick="confirmMergePatients()" style="font-weight:700;">🔀 Confirm Merge</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Pre-Ingestion Excel Data Validation & Error Audit Modal -->
+  <div class="version-modal" id="excelAuditModal" style="display:none;">
+    <div class="version-box" style="max-width: 960px; width: 95%; max-height: 90vh; display:flex; flex-direction:column;">
+      <div class="version-box-header">
+        <div style="display:flex; align-items:center; gap:10px;">
+          <span style="font-size:22px;">🛡️</span>
+          <div>
+            <h3 style="font-size:15.5px; font-weight:800; color:var(--text);">Home Care Database — Pre-Ingestion Error Check &amp; Excel Validator</h3>
+            <p style="font-size:11.5px; color:var(--muted);">Validates .xlsx workbooks for inverted dates, Staff ID collisions, missing IDs, blank shifts &amp; duplicates before adding to SQLite</p>
+          </div>
+        </div>
+        <button type="button" class="icon-btn" onclick="closeExcelAuditModal()" title="Close Audit Dialog" aria-label="Close">✕</button>
+      </div>
+
+      <div style="padding:14px 16px; overflow-y:auto; display:flex; flex-direction:column; gap:14px;">
+        <!-- Upload & Check New Excel Workbook Before Adding -->
+        <div style="background:var(--panel-alt); border:1px solid var(--border); border-left:4px solid #28a848; border-radius:10px; padding:12px 14px; display:flex; flex-direction:column; gap:10px;">
+          <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
+            <div>
+              <div style="font-size:12.5px; font-weight:800; color:var(--text);">📥 Check New Excel File (.xlsx) for Errors Before Adding</div>
+              <div style="font-size:11px; color:var(--muted);">Runs dry-run validation first so you can inspect every issue before committing clean rows to <code>alexandria_care.db</code></div>
+            </div>
+            <button type="button" class="secondary" onclick="loadStoredExcelAuditReport()" style="font-size:11px; padding:5px 10px;">📋 View 5-Workbook Baseline Audit</button>
+          </div>
+          <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
+            <input type="file" id="excelAuditFileInput" accept=".xlsx" class="physio-input" style="max-width:340px; padding:6px; background:#ffffff;" onchange="document.getElementById('btnCommitValidatedExcel')?.classList.add('hidden');" />
+            <button type="button" onclick="runExcelValidationUpload(false)" style="padding:8px 14px; font-size:12px; font-weight:800;">
+              🔍 Step 1: Check for Errors
+            </button>
+            <button type="button" id="btnCommitValidatedExcel" class="success hidden" onclick="runExcelValidationUpload(true)" style="padding:8px 16px; font-size:12px; font-weight:800;">
+              ✅ Step 2: Add Verified Visits to Database
+            </button>
+          </div>
+          <div id="excelUploadCheckStatus" class="hidden" style="font-size:12px; padding:8px 11px; border-radius:7px; background:#ffffff; border:1px solid var(--border); color:var(--text);"></div>
+        </div>
+
+        <!-- Audit KPI Summary Strip -->
+        <div id="excelAuditSummaryMetrics" style="display:grid; grid-template-columns:repeat(auto-fit, minmax(135px, 1fr)); gap:8px;"></div>
+
+        <!-- Severity Filter & Issues Table -->
+        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
+          <div style="display:flex; align-items:center; gap:8px;">
+            <strong style="font-size:12.5px; color:var(--text);">Pre-Ingestion Data Quality Findings &amp; Automated Fixes</strong>
+            <span id="excelAuditIssuesCount" class="physio-pill green">51 Findings</span>
+          </div>
+          <div id="auditSeverityFilterBar" style="display:flex; gap:5px; flex-wrap:wrap;">
+            <button type="button" class="physio-chip-btn" data-sev="all" onclick="setAuditSeverityFilter('all')" style="background:#10a0d8; color:#ffffff;">All</button>
+            <button type="button" class="physio-chip-btn" data-sev="error" onclick="setAuditSeverityFilter('error')">Errors Fixed</button>
+            <button type="button" class="physio-chip-btn" data-sev="warning" onclick="setAuditSeverityFilter('warning')">Warnings</button>
+            <button type="button" class="physio-chip-btn" data-sev="info" onclick="setAuditSeverityFilter('info')">Consolidations</button>
+          </div>
+        </div>
+
+        <div class="chart-table-wrap" style="max-height:330px; overflow-y:auto;">
+          <table>
+            <thead>
+              <tr>
+                <th style="width:95px;">Severity</th>
+                <th style="width:175px;">Issue Category</th>
+                <th style="width:185px;">Workbook &amp; Sheet Row</th>
+                <th>Detected Error / Anomaly</th>
+                <th style="width:210px;">Resolution Before DB Insert</th>
+              </tr>
+            </thead>
+            <tbody id="excelAuditIssuesBody"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="version-box-footer" style="display:flex; justify-content:flex-end;">
+        <button type="button" class="secondary" onclick="closeExcelAuditModal()" title="Close Audit Dialog" aria-label="Close">Close</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Quick Action: Settle Balance Modal -->
+  <div class="version-modal" id="settleBalanceModal" style="display:none;">
+    <div class="version-box" style="max-width: 520px; width: 95%;">
+      <div class="version-box-header">
+        <div style="display:flex; align-items:center; gap:8px;">
+          <span style="font-size:22px;">⚡</span>
+          <div>
+            <h3 style="font-size:15px; font-weight:800; color:var(--text);">Settle Remaining Balance</h3>
+            <p style="font-size:11px; color:var(--muted);">Collect payment &amp; issue official receipt update</p>
+          </div>
+        </div>
+        <button type="button" class="icon-btn" onclick="closeSettleBalanceModal()" title="Close Settlement Dialog" aria-label="Close">✕</button>
+      </div>
+      <form onsubmit="submitSettleBalance(event)" style="padding:16px; display:flex; flex-direction:column; gap:12px;">
+        <input type="hidden" id="settleVisitIdHidden" />
+        
+        <div style="background:var(--panel-alt); border:1px solid var(--border); border-radius:8px; padding:10px 14px; display:flex; flex-direction:column; gap:4px;">
+          <div style="display:flex; justify-content:space-between; align-items:center;">
+            <span id="settlePatientName" style="font-weight:800; font-size:14px; color:var(--text);">Patient Name</span>
+            <span id="settlePatientPin" style="font-family:monospace; font-size:12px; font-weight:700; color:var(--muted);">PIN: 30015285</span>
+          </div>
+          <div style="font-size:11.5px; color:var(--accent-hover); font-weight:600;" id="settleServiceLine">Physical Therapy Session</div>
+          <div style="display:flex; justify-content:space-between; align-items:center; margin-top:6px; padding-top:6px; border-top:1px dashed var(--border); font-size:12px;">
+            <span>Cash 26 Tariff: <b id="settleTotalTariff">0.00 EGP</b></span>
+            <span>Previously Paid: <b id="settleAlreadyPaid" style="color:#166534;">0.00 EGP</b></span>
+            <span>Due Now: <b id="settleRemainingDue" style="color:#dc2626; font-size:13px;">0.00 EGP</b></span>
+          </div>
+        </div>
+
+        <div>
+          <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:4px;">
+            <label class="physio-label" for="settleAmountPaidInput" style="margin-bottom:0;">New Total Amount Paid (EGP) *</label>
+            <button type="button" class="physio-chip-btn" onclick="setSettleFullPayment()" style="color:#166534; font-weight:700;">✓ Settle Full Balance</button>
+          </div>
+          <input type="number" id="settleAmountPaidInput" step="0.5" required class="physio-input" style="font-weight:800; font-size:14px; color:#15803d;" oninput="onSettleAmountInput()" />
+          <div id="settleNewRemainingHint" style="font-size:11px; font-weight:700; color:#15803d; margin-top:4px;">Remaining after payment: 0.00 EGP (Fully Settled)</div>
+        </div>
+
+        <div style="display:grid; grid-template-columns: 1fr 1fr; gap:10px;">
+          <div>
+            <label class="physio-label" for="settlePaymentMethodSelect">Payment Method</label>
+            <select id="settlePaymentMethodSelect" class="physio-select">
+              <option value="Cash">💵 Cash</option>
+              <option value="Visa / POS Card">💳 Visa / POS Card</option>
+              <option value="InstaPay / Bank Transfer">📱 InstaPay / Bank Transfer</option>
+              <option value="Insurance / Corporate">🛡️ Insurance / Corporate</option>
+              <option value="Prepaid Package">📦 Prepaid Package</option>
+            </select>
+          </div>
+          <div>
+            <label class="physio-label" for="settleReceiptInput">Receipt Number</label>
+            <input type="text" id="settleReceiptInput" placeholder="e.g. 175-WCS27024" class="physio-input" style="font-family:monospace; font-weight:700;" />
+          </div>
+        </div>
+
+        <div>
+          <label class="physio-label" for="settleNotesInput">Audit Notes / Settlement Remark</label>
+          <input type="text" id="settleNotesInput" placeholder="e.g. Settled remaining balance via Visa POS at home" class="physio-input" />
+        </div>
+
+        <div style="display:flex; justify-content:flex-end; gap:8px; margin-top:6px;">
+          <button type="button" class="secondary" onclick="closeSettleBalanceModal()" title="Close Settlement Dialog" aria-label="Close">Cancel</button>
+          <button type="submit" class="success" style="font-weight:800;">⚡ Confirm Settlement</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Official Patient Statement / Invoice Modal (A4 Printable) -->
+  <div class="version-modal" id="patientStatementModal" style="display:none; overflow:hidden;">
+    <div class="version-box" style="max-width: 880px; width: 96%; max-height: 92vh; height: 92vh; overflow:hidden; display:flex; flex-direction:column;">
+      <div class="version-box-header" style="flex-shrink:0;">
+        <div style="display:flex; align-items:center; gap:10px;">
+          <span style="font-size:22px;">📄</span>
+          <div>
+            <h3 style="font-size:15.5px; font-weight:800; color:var(--text);">Individual Patient Financial Statement &amp; Invoice</h3>
+            <p style="font-size:11px; color:var(--muted);">Saudi German Hospital – Alexandria Home Care Department</p>
+          </div>
+        </div>
+        <div style="display:flex; align-items:center; gap:8px;">
+          <button type="button" class="success" onclick="printPatientStatement()" style="font-weight:700; font-size:12px; padding:6px 12px;" title="Print or Save as PDF (A4)">🖨️ Print / Save PDF (A4)</button>
+          <button type="button" class="secondary" onclick="exportPatientStatementHtml()" style="font-weight:700; font-size:12px; padding:6px 12px; color:#0c4a6e; border-color:#0c87b8; background:#f0f9ff;" title="Save standalone printable invoice HTML to Downloads">⬇ Export Invoice (.html)</button>
+          <button type="button" class="icon-btn" onclick="closePatientStatementModal()" title="Close Statement Dialog" aria-label="Close">✕</button>
+        </div>
+      </div>
+
+      <div id="patientStatementPrintArea" style="flex:1 1 auto; min-height:0; padding:20px; overflow-y:auto; overscroll-behavior:contain; display:block; background:#ffffff;">
+        <!-- Injected via JavaScript -->
+      </div>
+    </div>
+  </div>
+
+  <!-- In-App Searchable Help Modal -->
+  <div class="version-modal" id="inAppHelpModal" style="display:none;">
+    <div class="version-dialog" style="max-width:720px; width:95%; max-height:84vh; display:flex; flex-direction:column;">
+      <div class="version-dialog-header" style="display:flex; justify-content:space-between; align-items:center; padding:14px 18px; border-bottom:1px solid var(--border);">
+        <h3 style="margin:0; font-size:16px;">Home Care Portal — Quick Help &amp; Shortcuts</h3>
+        <button type="button" class="icon-btn" onclick="document.getElementById('inAppHelpModal').style.display='none'" aria-label="Close">✕</button>
+      </div>
+      <div style="padding:12px 18px; border-bottom:1px solid var(--border);">
+        <input id="helpSearchInput" type="text" placeholder="Search help topics (receipts, backup, shortcuts, statements)..." oninput="filterInAppHelp(this.value)" style="width:100%; padding:8px 10px; border:1px solid var(--border); border-radius:6px;" />
+      </div>
+      <div id="helpTopicsList" style="flex:1 1 auto; overflow:auto; padding:14px 18px; display:flex; flex-direction:column; gap:10px; font-size:14px;"></div>
+    </div>
+  </div>
+
+  <!-- Receipt Cleanup Modal -->
+  <div class="version-modal" id="receiptCleanupModal" style="display:none;">
+    <div class="version-dialog" style="max-width:960px; width:95%; max-height:86vh; display:flex; flex-direction:column;">
+      <div class="version-dialog-header" style="display:flex; justify-content:space-between; align-items:center; padding:14px 18px; border-bottom:1px solid var(--border);">
+        <h3 style="margin:0; font-size:16px;">Receipt Integrity Cleanup (Manual Entry Only)</h3>
+        <button type="button" class="icon-btn" onclick="document.getElementById('receiptCleanupModal').style.display='none'" aria-label="Close">✕</button>
+      </div>
+      <div id="receiptCleanupSummary" style="padding:10px 18px; border-bottom:1px solid var(--border); font-size:13px; color:var(--text-muted);"></div>
+      <div style="flex:1 1 auto; overflow:auto; padding:12px 18px;">
+        <table style="width:100%; border-collapse:collapse; font-size:13px;">
+          <thead>
+            <tr>
+              <th style="text-align:start; padding:8px; border-bottom:1px solid var(--border);">Visit</th>
+              <th style="text-align:start; padding:8px; border-bottom:1px solid var(--border);">Patient</th>
+              <th style="text-align:start; padding:8px; border-bottom:1px solid var(--border);">Date / Service</th>
+              <th style="text-align:start; padding:8px; border-bottom:1px solid var(--border);">Issue</th>
+              <th style="text-align:start; padding:8px; border-bottom:1px solid var(--border);">Enter Unique Receipt #</th>
+            </tr>
+          </thead>
+          <tbody id="receiptCleanupTableBody"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <!-- Admin-Only Append-Only Audit Log Modal -->
+  <div class="version-modal" id="auditLogModal" style="display:none;">
+    <div class="version-dialog" style="max-width:1100px; width:95%; max-height:88vh; display:flex; flex-direction:column;">
+      <div class="version-dialog-header" style="display:flex; justify-content:space-between; align-items:center; padding:14px 18px; border-bottom:1px solid var(--border);">
+        <h3 style="margin:0; font-size:16px;">System Audit Log (Append-Only)</h3>
+        <div style="display:flex; gap:8px; align-items:center;">
+          <button type="button" class="ds-btn" onclick="exportAuditLogCsv()">Export CSV</button>
+          <button type="button" class="icon-btn" onclick="document.getElementById('auditLogModal').style.display='none'" aria-label="Close">✕</button>
+        </div>
+      </div>
+      <div style="padding:12px 18px; border-bottom:1px solid var(--border); display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
+        <input id="auditFilterUser" type="text" placeholder="User..." style="padding:6px 10px; border:1px solid var(--border); border-radius:6px; width:130px;" />
+        <input id="auditFilterFrom" type="date" style="padding:6px 10px; border:1px solid var(--border); border-radius:6px;" />
+        <input id="auditFilterTo" type="date" style="padding:6px 10px; border:1px solid var(--border); border-radius:6px;" />
+        <select id="auditFilterType" style="padding:6px 10px; border:1px solid var(--border); border-radius:6px;">
+          <option value="">All Records</option>
+          <option value="request">Request</option>
+          <option value="visit">Visit</option>
+          <option value="patient">Patient</option>
+          <option value="receipt">Receipt</option>
+          <option value="staff">Staff</option>
+          <option value="setting">Setting</option>
+        </select>
+        <input id="auditFilterAction" type="text" placeholder="Action (create/update/delete)..." style="padding:6px 10px; border:1px solid var(--border); border-radius:6px; width:170px;" />
+        <input id="auditFilterSearch" type="text" placeholder="Search ID / note / diff..." style="padding:6px 10px; border:1px solid var(--border); border-radius:6px; flex:1; min-width:160px;" />
+        <button type="button" class="ds-btn ds-btn-primary" onclick="loadAuditLog()">Filter</button>
+      </div>
+      <div style="flex:1 1 auto; overflow:auto; padding:12px 18px;">
+        <table style="width:100%; border-collapse:collapse; font-size:13px;">
+          <thead>
+            <tr>
+              <th style="text-align:start; padding:8px; border-bottom:1px solid var(--border);">Timestamp</th>
+              <th style="text-align:start; padding:8px; border-bottom:1px solid var(--border);">User</th>
+              <th style="text-align:start; padding:8px; border-bottom:1px solid var(--border);">Record</th>
+              <th style="text-align:start; padding:8px; border-bottom:1px solid var(--border);">Action</th>
+              <th style="text-align:start; padding:8px; border-bottom:1px solid var(--border);">Details / Diff</th>
+            </tr>
+          </thead>
+          <tbody id="auditLogTableBody"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <!-- Local Authentication Gate Overlay -->
+  <div id="loginOverlay" style="display:flex; position:fixed; inset:0; z-index:99999; background:rgba(15,23,42,0.88); backdrop-filter:blur(4px); align-items:center; justify-content:center; padding:24px;">
+    <form id="loginForm" style="background:var(--surface); color:var(--text); border:1px solid var(--border); border-radius:14px; padding:28px 32px; width:100%; max-width:380px; box-shadow:0 20px 50px rgba(0,0,0,0.35);">
+      <div style="display:flex; align-items:center; gap:10px; margin-bottom:16px;">
+        <img src="/static/sgh_heart.png?v=2.4" alt="SGH Logo" style="width:36px; height:36px; object-fit:contain;" />
+        <div>
+          <h2 style="margin:0; font-size:18px;">Home Care Portal</h2>
+          <div style="font-size:12px; color:var(--text-muted);">Saudi German Hospital Alexandria</div>
+        </div>
+      </div>
+      <div id="loginErrorMsg" style="display:none; background:var(--danger-soft); color:var(--danger); border:1px solid var(--danger); border-radius:6px; padding:8px 10px; font-size:13px; margin-bottom:12px;"></div>
+      <label for="loginUsername" style="display:block; font-size:13px; font-weight:600; margin-bottom:4px;">Username</label>
+      <input id="loginUsername" name="username" type="text" required autocomplete="username" placeholder="admin / coordinator / clinician / viewer" style="width:100%; padding:9px 10px; border:1px solid var(--border); border-radius:6px; margin-bottom:12px; font-size:14px;" />
+      <label for="loginPassword" style="display:block; font-size:13px; font-weight:600; margin-bottom:4px;">Password</label>
+      <input id="loginPassword" name="password" type="password" required autocomplete="current-password" style="width:100%; padding:9px 10px; border:1px solid var(--border); border-radius:6px; margin-bottom:16px; font-size:14px;" />
+      <button type="submit" class="ds-btn ds-btn-primary" style="width:100%; padding:10px;">Sign In</button>
+    </form>
+  </div>
+
+  <script type="module" src="/static/js/modules/portal_shell.js?v=3.0"></script>
+  <script src="/static/js/app_main.js?v=2.6"></script>
+  <script src="/static/js/app_clinical.js?v=2.6"></script>
+  <script src="/static/js/professional.js?v=2.4"></script>
+  <script src="/static/js/request_workflow.js?v=2.5"></script>
+  <script src="/static/js/app_boot.js?v=2.6"></script>
+</body>
+</html>

@@ -30,6 +30,11 @@
 - Verified with the built exe: fresh install = 1 demo patient, 0 visits; a copy of the live database is unchanged after startup (74 patients, 249 visits, 306 requests, totals identical).
 - Tests: 3 new regression tests (29–31); 31 total.
 
+### Installer
+- Installer version aligned with the exe (2.1.0; it still said 2.0.0).
+- Setup and uninstall now detect a running portal (`AppMutex` on the app's single-instance mutex, plus Restart Manager) instead of failing to replace an exe in use.
+- Built `dist\installer\HomeCarePortal_Setup_2.1.0.exe` with Inno Setup 6.7.3. User data in `%APPDATA%\SaudiGermanHospital\HomeCarePortal` is never touched by setup or uninstall.
+
 ## [2.0.0] — 2026-11-16
 
 ### Native Desktop Shell (Step 2)

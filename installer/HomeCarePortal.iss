@@ -1,6 +1,6 @@
 ; Inno Setup script for SGH Alexandria — Home Care Portal
 #define MyAppName "Home Care Portal"
-#define MyAppVersion "2.0.0"
+#define MyAppVersion "2.1.0"
 #define MyAppPublisher "Saudi German Hospital Alexandria"
 #define MyAppExeName "HomeCarePortal.exe"
 
@@ -23,6 +23,13 @@ PrivilegesRequired=admin
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 DisableProgramGroupPage=yes
+; Refuse to install/uninstall while the portal is running (matches app_launcher's
+; single-instance mutex) so the exe is never replaced mid-session.
+AppMutex=HomeCarePortal_SGH_SingleInstance_v2
+CloseApplications=yes
+VersionInfoVersion={#MyAppVersion}
+; User data lives in %APPDATA%\SaudiGermanHospital\HomeCarePortal and is never
+; touched by setup or uninstall.
 
 [Languages]
 Name: "english"; MessagesFile: "compiler:Default.isl"

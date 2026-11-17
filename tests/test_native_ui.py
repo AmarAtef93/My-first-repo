@@ -1,0 +1,153 @@
+"""Headless tests for the native Qt UI (offscreen platform, isolated temp data)."""
+
+from __future__ import annotations
+
+import os
+import shutil
+import sys
+import tempfile
+import unittest
+
+os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+_TMP = os.environ.get("HOMECARE_DATA_DIR") or tempfile.mkdtemp(prefix="sgh_hc_native_")
+os.environ["HOMECARE_DATA_DIR"] = _TMP
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+if ROOT not in sys.path:
+    sys.path.insert(0, ROOT)
+
+for _fn in ("alexandria_care.db", "sgh_staff_master.json", "validated_hc_seed.json", "sample_process.json"):
+    _src, _dst = os.path.join(ROOT, "data", _fn), os.path.join(_TMP, _fn)
+    if os.path.exists(_src) and not os.path.exists(_dst):
+        shutil.copy2(_src, _dst)
+
+from PySide6.QtCore import Qt  # noqa: E402
+from PySide6.QtWidgets import QApplication, QMessageBox  # noqa: E402
+
+import db  # noqa: E402
+import security_auth  # noqa: E402
+from native_ui import data, theme  # noqa: E402
+from native_ui.main_window import MainWindow  # noqa: E402
+
+_APP = QApplication.instance() or QApplication([])
+_APP.setStyleSheet(theme.QSS)
+
+
+class _Quiet:
+    """Replaces modal message boxes so tests never block, and records what was shown."""
+
+    def __init__(self):
+        self.shown: list[str] = []
+
+    def __enter__(self):
+        self._orig = (QMessageBox.warning, QMessageBox.information)
+        QMessageBox.warning = staticmethod(lambda p, t, m, *a, **k: self.shown.append(f"{t}: {m}") or 0)
+        QMessageBox.information = staticmethod(lambda p, t, m, *a, **k: self.shown.append(f"{t}: {m}") or 0)
+        return self
+
+    def __exit__(self, *exc):
+        QMessageBox.warning, QMessageBox.information = self._orig
+
+
+class NativeUiTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls) -> None:
+        security_auth.CURRENT_ACTOR.set("local-admin")
+        cls.state = os.path.join(_TMP, "native_state.json")
+        cls.win = MainWindow(state_path=cls.state)
+        cls.win.show()
+        cls.pin = "NATIVE-T1"
+        db.add_physio_patient(cls.pin, "Native Test Patient", 10, "physio", "0100000000", "Test", "مريض اختبار")
+
+    def test_01_every_screen_loads_without_error(self) -> None:
+        for i, (key, label, _screen) in enumerate(self.win.screens):
+            self.win.show_screen(i)
+            self.assertTrue(self.win.nav[key].isChecked(), label)
+        self.assertEqual(len(self.win.screens), 4)
+
+    def test_02_request_lifecycle_through_the_ui(self) -> None:
+        req_screen = self.win.screens[0][2]
+        arr_screen = self.win.screens[1][2]
+        with _Quiet() as q:
+            # Saving without a patient or services is refused with a message, not a crash.
+            req_screen._submit(to_arrangement=False)
+            self.assertTrue(any("Patient required" in m for m in q.shown))
+
+            req_screen._reload_patients()
+            idx = req_screen.patient.findData(self.pin)
+            self.assertGreaterEqual(idx, 0)
+            req_screen.patient.setCurrentIndex(idx)
+            req_screen.tariff.item(0, 0).setCheckState(Qt.Checked)
+            req_screen.tariff.cellWidget(0, 4).setValue(2)
+            req_screen.discount.setValue(10)
+            req_screen._submit(to_arrangement=False)
+            self.assertTrue(any("Discount reason" in m for m in q.shown))
+            req_screen.discount_reason.setText("Staff family")
+            req_screen._submit(to_arrangement=True)
+
+        rows = [r for r in data.requests("arranging") if r["patient_pin"] == self.pin]
+        self.assertEqual(len(rows), 1)
+        r = rows[0]
+        price = float(req_screen._tariff[0]["cash_26"])
+        self.assertAlmostEqual(float(r["total_amount"]), round(2 * price * 0.9, 2), places=2)
+
+        # Done without clinician/receipt must be blocked by the shared business rule.
+        arr_screen.refresh()
+        arr_screen.search.setText(self.pin)
+        self.assertEqual(len(arr_screen.table.rows), 1)
+        arr_screen.table.table.selectAll()
+        with _Quiet() as q:
+            arr_screen._done()
+            self.assertTrue(any("mandatory" in m.lower() for m in q.shown), q.shown)
+        self.assertEqual(db.get_request(r["id"])["status"], "arranging")
+
+        # Fill the required fields in bulk, then complete.
+        staff = data.staff()[0]
+        arr_screen._bulk({"assigned_staff_id": staff["id"], "scheduled_at": "2026-11-17",
+                          "receipt_number": "NATIVE-RCPT-1"}, [r])
+        arr_screen.refresh()
+        arr_screen.table.table.selectAll()
+        with _Quiet():
+            arr_screen._done()
+        self.assertEqual(db.get_request(r["id"])["status"], "done")
+
+        completed = self.win.screens[2][2]
+        completed.search.setText(self.pin)
+        completed.refresh()
+        self.assertEqual(len(completed.table.rows), 1)
+        db.delete_request(r["id"])
+
+    def test_03_patients_screen_lists_and_filters_arabic(self) -> None:
+        pat = self.win.screens[3][2]
+        pat.refresh()
+        pat.search.setText("اختبار")
+        self.assertEqual([p["pin"] for p in pat.table.rows], [self.pin])
+        pat.search.setText("")
+
+    def test_04_window_state_saved_and_restored(self) -> None:
+        self.win.resize(1111, 777)
+        self.win.save_state()
+        win2 = MainWindow(state_path=self.state)
+        avail = QApplication.primaryScreen().availableGeometry()
+        # Restored size is the saved size, clamped to the usable screen so it never hides under the taskbar.
+        expect_w = max(1024, min(1111, avail.width()))  # 1024x680 is the window's minimum size
+        expect_h = max(680, min(777, avail.height()))
+        self.assertEqual((win2.width(), win2.height()), (expect_w, expect_h))
+        win2.close()
+
+    def test_05_no_web_stack_in_native_entry(self) -> None:
+        # The native entry point must not import the web server or webview.
+        import ast
+        with open(os.path.join(ROOT, "app_native.py"), encoding="utf-8") as fh:
+            tree = ast.parse(fh.read())
+        imported = set()
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Import):
+                imported.update(a.name.split(".")[0] for a in node.names)
+            elif isinstance(node, ast.ImportFrom) and node.module:
+                imported.add(node.module.split(".")[0])
+        self.assertTrue(imported.isdisjoint({"webview", "uvicorn", "starlette", "web_app"}), imported)
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)

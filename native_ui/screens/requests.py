@@ -1,0 +1,401 @@
+"""Requests screen: log an incoming request (with tariff calculator) and work the queue."""
+
+from __future__ import annotations
+
+from PySide6.QtCore import QDate, Qt
+from PySide6.QtWidgets import (
+    QAbstractItemView, QComboBox, QCompleter, QDateEdit, QDoubleSpinBox, QFormLayout, QHBoxLayout, QHeaderView,
+    QLabel, QLineEdit, QPushButton, QSpinBox, QSplitter, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget,
+)
+
+import db
+from .. import data
+from ..dialogs import PatientDialog, ask_choice
+from ..widgets import Column, DataTable, card, confirm, kpi, title_row, warn
+from .base import Screen
+
+_TARIFF_COLS = ["", "Code", "Service", "Price (EGP)", "Qty", "Total"]
+
+
+class RequestsScreen(Screen):
+    def __init__(self) -> None:
+        super().__init__()
+        self._tariff: list[dict] = []
+        self._building = False
+
+        root = QVBoxLayout(self)
+        root.setContentsMargins(20, 16, 20, 12)
+        root.addLayout(title_row("Requests"))
+
+        kpis = QHBoxLayout()
+        self.k_pending = kpi("0", "Pending intake")
+        self.k_urgent = kpi("0", "Urgent")
+        self.k_value = kpi("0.00", "Pending value (EGP)")
+        self.k_arr = kpi("0", "In arrangement")
+        for k in (self.k_pending, self.k_urgent, self.k_value, self.k_arr):
+            kpis.addWidget(k)
+        root.addLayout(kpis)
+
+        split = QSplitter(Qt.Horizontal)
+        split.addWidget(self._build_form())
+        split.addWidget(self._build_queue())
+        split.setStretchFactor(0, 5)
+        split.setStretchFactor(1, 6)
+        root.addWidget(split, 1)
+
+        self._reload_patients()
+        self._load_tariff()
+
+    # ---- form ---------------------------------------------------------------------------
+    def _build_form(self) -> QWidget:
+        box = card()
+        lay = QVBoxLayout(box)
+        lay.setContentsMargins(14, 12, 14, 12)
+        lay.addWidget(self._heading("Log incoming request"))
+
+        form = QFormLayout()
+        form.setLabelAlignment(Qt.AlignRight)
+        self.channel = QComboBox()
+        self.channel.addItems(data.CHANNELS)
+        self.urgent = QPushButton("Urgent / VIP")
+        self.urgent.setObjectName("chip")
+        self.urgent.setCheckable(True)
+        row = QHBoxLayout()
+        row.addWidget(self.channel, 1)
+        row.addWidget(self.urgent)
+        form.addRow("Channel", row)
+
+        self.patient = QComboBox()
+        self.patient.setEditable(True)
+        self.patient.setInsertPolicy(QComboBox.NoInsert)
+        self.patient.lineEdit().setPlaceholderText("Type PIN or patient name")
+        new_pat = QPushButton("New patient")
+        new_pat.clicked.connect(self._new_patient)
+        prow = QHBoxLayout()
+        prow.addWidget(self.patient, 1)
+        prow.addWidget(new_pat)
+        form.addRow("Patient *", prow)
+
+        self.caller = QLineEdit()
+        self.caller.setMaxLength(120)
+        self.phone = QLineEdit()
+        self.phone.setMaxLength(30)
+        form.addRow("Caller", self.caller)
+        form.addRow("Phone", self.phone)
+
+        self.service = QComboBox()
+        for key, name in data.services():
+            self.service.addItem(name, key)
+        self.service.currentIndexChanged.connect(self._load_tariff)
+        self.date = QDateEdit(QDate.currentDate())
+        self.date.setCalendarPopup(True)
+        self.date.setDisplayFormat("yyyy-MM-dd")
+        form.addRow("Service *", self.service)
+        form.addRow("Requested date", self.date)
+        lay.addLayout(form)
+
+        # tariff calculator
+        lay.addWidget(self._heading("Services and tariff"))
+        self.filter = QLineEdit()
+        self.filter.setPlaceholderText("Filter services by code or name")
+        self.filter.textChanged.connect(self._apply_filter)
+        lay.addWidget(self.filter)
+        self.tariff = QTableWidget(0, len(_TARIFF_COLS))
+        self.tariff.setHorizontalHeaderLabels(_TARIFF_COLS)
+        self.tariff.verticalHeader().setVisible(False)
+        self.tariff.setAlternatingRowColors(True)
+        self.tariff.setSelectionMode(QAbstractItemView.NoSelection)
+        hdr = self.tariff.horizontalHeader()
+        hdr.setSectionResizeMode(2, QHeaderView.Stretch)
+        for i, w in ((0, 30), (1, 95), (3, 85), (4, 80), (5, 85)):
+            hdr.setSectionResizeMode(i, QHeaderView.Fixed)
+            self.tariff.setColumnWidth(i, w)
+        self.tariff.itemChanged.connect(self._recalc)
+        lay.addWidget(self.tariff, 1)
+
+        tot = QHBoxLayout()
+        self.discount = QDoubleSpinBox()
+        self.discount.setRange(0, 100)
+        self.discount.setSuffix(" %")
+        self.discount.valueChanged.connect(self._recalc)
+        self.discount_reason = QLineEdit()
+        self.discount_reason.setPlaceholderText("Discount reason (required with a discount)")
+        self.discount_reason.setMaxLength(200)
+        self.total_label = QLabel("Total: 0.00 EGP")
+        self.total_label.setObjectName("title")
+        tot.addWidget(QLabel("Discount"))
+        tot.addWidget(self.discount)
+        tot.addWidget(self.discount_reason, 1)
+        tot.addWidget(self.total_label)
+        lay.addLayout(tot)
+
+        self.notes = QLineEdit()
+        self.notes.setPlaceholderText("Notes")
+        self.notes.setMaxLength(500)
+        lay.addWidget(self.notes)
+
+        btns = QHBoxLayout()
+        clear = QPushButton("Clear")
+        clear.clicked.connect(self._clear)
+        save = QPushButton("Save to queue")
+        save.clicked.connect(lambda: self._submit(to_arrangement=False))
+        send = QPushButton("Send to arrangement")
+        send.setObjectName("primary")
+        send.clicked.connect(lambda: self._submit(to_arrangement=True))
+        btns.addWidget(clear)
+        btns.addStretch(1)
+        btns.addWidget(save)
+        btns.addWidget(send)
+        lay.addLayout(btns)
+        return box
+
+    @staticmethod
+    def _heading(text: str) -> QLabel:
+        lab = QLabel(text)
+        lab.setStyleSheet("font-weight:600; font-size:11pt;")
+        return lab
+
+    # ---- queue --------------------------------------------------------------------------
+    def _build_queue(self) -> QWidget:
+        box = card()
+        lay = QVBoxLayout(box)
+        lay.setContentsMargins(14, 12, 14, 12)
+        top = QHBoxLayout()
+        top.addWidget(self._heading("Queue (awaiting arrangement)"))
+        top.addStretch(1)
+        self.q_search = QLineEdit()
+        self.q_search.setPlaceholderText("Filter queue")
+        self.q_search.setMaximumWidth(220)
+        self.q_search.textChanged.connect(self._load_queue)
+        top.addWidget(self.q_search)
+        lay.addLayout(top)
+
+        self.queue = DataTable([
+            Column("id", "Request", 120),
+            Column("received_at", "Received", 90, fmt=lambda v, r: str(v or "")[:10]),
+            Column("patient_name", "Patient", stretch=True),
+            Column("service_type", "Service", 110, fmt=lambda v, r: data.service_name(v)),
+            Column("total_amount", "Amount", 90, "right", fmt=lambda v, r: data.money(v)),
+            Column("priority", "Priority", 70, fmt=lambda v, r: str(v or "").title()),
+        ], "No pending requests.")
+        self.queue.table.doubleClicked.connect(lambda *_: self._to_arrangement())
+        lay.addWidget(self.queue, 1)
+
+        btns = QHBoxLayout()
+        arr = QPushButton("Send to arrangement")
+        arr.setObjectName("primary")
+        arr.clicked.connect(self._to_arrangement)
+        nd = QPushButton("Not done")
+        nd.clicked.connect(self._not_done)
+        dele = QPushButton("Delete")
+        dele.setObjectName("danger")
+        dele.clicked.connect(self._delete)
+        btns.addWidget(arr)
+        btns.addWidget(nd)
+        btns.addStretch(1)
+        btns.addWidget(dele)
+        lay.addLayout(btns)
+        return box
+
+    # ---- data ---------------------------------------------------------------------------
+    def refresh(self) -> None:
+        self._reload_patients(keep=True)
+        self._load_queue()
+        counts = data.counts()
+        queue = data.requests("new")
+        self.k_pending.value_label.setText(str(len(queue)))
+        self.k_urgent.value_label.setText(str(sum(1 for r in queue if r.get("priority") == "urgent")))
+        self.k_value.value_label.setText(data.money(sum(float(r.get("total_amount") or 0) for r in queue)))
+        self.k_arr.value_label.setText(str(counts["arranging"]))
+
+    def _reload_patients(self, keep: bool = False) -> None:
+        current = self.patient.currentText() if keep else ""
+        self.patient.blockSignals(True)
+        self.patient.clear()
+        for p in data.patients():
+            self.patient.addItem(f"{p['pin']} — {p['name']}", p["pin"])
+        comp = QCompleter(self.patient.model(), self.patient)
+        comp.setCaseSensitivity(Qt.CaseInsensitive)
+        comp.setFilterMode(Qt.MatchContains)
+        self.patient.setCompleter(comp)
+        self.patient.setCurrentIndex(-1)
+        self.patient.setEditText(current)
+        self.patient.blockSignals(False)
+
+    def _load_queue(self) -> None:
+        self.queue.set_rows(data.requests("new", search=self.q_search.text().strip()),
+                            row_color=lambda r: "#c0392b" if r.get("priority") == "urgent" else None)
+
+    def _load_tariff(self) -> None:
+        self._tariff = data.prelist(self.service.currentData() or "physio")
+        self._building = True
+        self.tariff.setRowCount(len(self._tariff))
+        for r, s in enumerate(self._tariff):
+            chk = QTableWidgetItem()
+            chk.setFlags(Qt.ItemIsUserCheckable | Qt.ItemIsEnabled)
+            chk.setCheckState(Qt.Unchecked)
+            self.tariff.setItem(r, 0, chk)
+            code = QTableWidgetItem(str(s["code"]))
+            name = QTableWidgetItem(str(s.get("smart_name") or s.get("name") or ""))
+            name.setToolTip(name.text())
+            price = QTableWidgetItem(data.money(s.get("cash_26")))
+            price.setTextAlignment(Qt.AlignRight | Qt.AlignVCenter)
+            for it in (code, name, price):
+                it.setFlags(Qt.ItemIsEnabled)
+            self.tariff.setItem(r, 1, code)
+            self.tariff.setItem(r, 2, name)
+            self.tariff.setItem(r, 3, price)
+            spin = QSpinBox()
+            spin.setRange(1, 99)
+            spin.valueChanged.connect(self._recalc)
+            self.tariff.setCellWidget(r, 4, spin)
+            tot = QTableWidgetItem("")
+            tot.setFlags(Qt.ItemIsEnabled)
+            tot.setTextAlignment(Qt.AlignRight | Qt.AlignVCenter)
+            self.tariff.setItem(r, 5, tot)
+        self._building = False
+        self._apply_filter()
+        self._recalc()
+
+    def _apply_filter(self) -> None:
+        needle = self.filter.text().strip().casefold()
+        for r in range(self.tariff.rowCount()):
+            hay = f"{self.tariff.item(r, 1).text()} {self.tariff.item(r, 2).text()}".casefold()
+            self.tariff.setRowHidden(r, bool(needle) and needle not in hay)
+
+    def _selected_items(self) -> list[dict]:
+        items = []
+        for r, s in enumerate(self._tariff):
+            if self.tariff.item(r, 0).checkState() == Qt.Checked:
+                qty = self.tariff.cellWidget(r, 4).value()
+                items.append({"service_code": s["code"], "service_name": s.get("smart_name") or s.get("name"),
+                              "qty": qty, "unit_price": float(s.get("cash_26") or 0)})
+        return items
+
+    def _recalc(self, *_: object) -> None:
+        if self._building:
+            return
+        self._building = True
+        subtotal = 0.0
+        for r, s in enumerate(self._tariff):
+            qty = self.tariff.cellWidget(r, 4).value()
+            line = round(qty * float(s.get("cash_26") or 0), 2)
+            checked = self.tariff.item(r, 0).checkState() == Qt.Checked
+            self.tariff.item(r, 5).setText(data.money(line) if checked else "")
+            if checked:
+                subtotal += line
+        total = round(subtotal * (1 - self.discount.value() / 100.0), 2)
+        self.total_label.setText(f"Total: {data.money(total)} EGP")
+        self._building = False
+
+    # ---- actions ------------------------------------------------------------------------
+    def _patient_pin(self) -> str:
+        idx = self.patient.currentIndex()
+        text = self.patient.currentText().strip()
+        if idx >= 0 and self.patient.itemText(idx) == text:
+            return str(self.patient.itemData(idx))
+        head = text.split("—")[0].strip()
+        for i in range(self.patient.count()):
+            if str(self.patient.itemData(i)) == head:
+                return head
+        return ""
+
+    def _submit(self, to_arrangement: bool) -> None:
+        pin = self._patient_pin()
+        if not pin:
+            warn(self, "Patient required", "Choose an existing patient, or add a new one first.")
+            return
+        items = self._selected_items()
+        if not items:
+            warn(self, "No services", "Tick at least one service.")
+            return
+        if self.discount.value() > 0 and not self.discount_reason.text().strip():
+            warn(self, "Discount reason", "Enter a reason for the discount.")
+            return
+        try:
+            req = db.create_request({
+                "patient_pin": pin,
+                "service_type": self.service.currentData(),
+                "channel": self.channel.currentText(),
+                "priority": "urgent" if self.urgent.isChecked() else "routine",
+                "caller_name": self.caller.text().strip(),
+                "caller_phone": self.phone.text().strip(),
+                "requested_at": self.date.date().toString("yyyy-MM-dd"),
+                "notes": self.notes.text().strip(),
+                "discount_pct": self.discount.value(),
+                "discount_reason": self.discount_reason.text().strip(),
+                "items": items,
+            })
+            if to_arrangement:
+                db.transition_request_status(req["id"], "arranging", {})
+        except Exception as exc:
+            warn(self, "Could not save request", str(exc))
+            return
+        self.status.emit(f"Request {req['id']} saved" + (" and sent to arrangement" if to_arrangement else ""))
+        self._clear()
+        self.changed.emit()
+
+    def _clear(self) -> None:
+        self.patient.setCurrentIndex(-1)
+        self.patient.setEditText("")
+        for w in (self.caller, self.phone, self.notes, self.discount_reason):
+            w.clear()
+        self.discount.setValue(0)
+        self.urgent.setChecked(False)
+        self.date.setDate(QDate.currentDate())
+        self._load_tariff()
+
+    def _new_patient(self) -> None:
+        dlg = PatientDialog(self)
+        if dlg.exec():
+            self._reload_patients()
+            for i in range(self.patient.count()):
+                if self.patient.itemData(i) == dlg.pin.text().strip():
+                    self.patient.setCurrentIndex(i)
+            self.changed.emit()
+
+    def _selected_ids(self) -> list[str]:
+        return [r["id"] for r in self.queue.selected_rows()]
+
+    def _to_arrangement(self) -> None:
+        ids = self._selected_ids()
+        if not ids:
+            warn(self, "Nothing selected", "Select one or more requests in the queue.")
+            return
+        errors = []
+        for rid in ids:
+            try:
+                db.transition_request_status(rid, "arranging", {})
+            except Exception as exc:
+                errors.append(f"{rid}: {exc}")
+        if errors:
+            warn(self, "Some requests were not moved", "\n".join(errors))
+        self.status.emit(f"{len(ids) - len(errors)} request(s) sent to arrangement")
+        self.changed.emit()
+
+    def _not_done(self) -> None:
+        ids = self._selected_ids()
+        if not ids:
+            warn(self, "Nothing selected", "Select one or more requests in the queue.")
+            return
+        reasons = data.not_done_reasons()
+        reason = ask_choice(self, "Not done", "Reason:", [(r, r) for r in reasons]) if reasons else None
+        if not reason:
+            return
+        for rid in ids:
+            try:
+                db.transition_request_status(rid, "not_done", {"not_done_reason": reason})
+            except Exception as exc:
+                warn(self, "Could not update", f"{rid}: {exc}")
+        self.changed.emit()
+
+    def _delete(self) -> None:
+        ids = self._selected_ids()
+        if not ids:
+            warn(self, "Nothing selected", "Select one or more requests in the queue.")
+            return
+        if not confirm(self, "Delete requests", f"Permanently delete {len(ids)} request(s)? This cannot be undone.",
+                       "Delete"):
+            return
+        db.batch_update_requests(ids, {"action": "delete"})
+        self.changed.emit()

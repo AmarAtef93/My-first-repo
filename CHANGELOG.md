@@ -30,6 +30,13 @@
 - Verified with the built exe: fresh install = 1 demo patient, 0 visits; a copy of the live database is unchanged after startup (74 patients, 249 visits, 306 requests, totals identical).
 - Tests: 3 new regression tests (29–31); 31 total.
 
+### Native desktop UI (Qt) — replaces the embedded web view
+- New `native_ui/` package and `app_native.py` entry point built with PySide6: real Windows widgets, no local web server, no browser engine, no HTML/JavaScript. It calls the existing `db_*` modules directly, so all business rules (Done needs clinician/date/receipt, duplicate receipts, audit log, billing math) are shared with the web build.
+- Screens built so far: Requests (intake, live tariff calculator, discounts, queue), Arrangement (filters, edit, mark done, not done, bulk assign/date/payment, bulk delete), Completed Visits (specialty tabs, not-done log with reopen, Excel export), Patients (directory, Arabic search, add/edit). Dashboard, Reports and Settings/Tools are the next rollout step.
+- `HomeCarePortal.exe` is now the native build (64 MB, no `uvicorn`/`starlette`/`webview`/`static` inside). The previous web-view build spec is kept as `HomeCarePortal_web.spec`.
+- Single instance, startup self-check + daily encrypted backup, remembered window size/position (clamped to the usable screen), shortcuts Ctrl+1..4 and F5.
+- Tests: `tests/test_native_ui.py` (5 headless tests, including a full request-to-done lifecycle through the UI and a check that the native entry point imports no web stack).
+
 ### Sign-in temporarily switched OFF (owner's request, until the app is finished)
 - Single switch `LOGIN_REQUIRED` in `security_auth.py` (default off; `SGH_REQUIRE_LOGIN=1` turns it on). While off, every request runs as the built-in local Admin `local-admin`: no login screen, no first-run admin setup, no forced password change; the dead Sign Out button is hidden.
 - All account, role, lockout and argon2 code is unchanged and still covered by the tests (the suite runs with the switch on). **Re-enable before real deployment:** with sign-in off, anyone who can open the app has full Admin rights, and audit entries are attributed to `local-admin`.

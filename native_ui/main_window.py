@@ -1,0 +1,166 @@
+"""Main window: sidebar navigation, screen stack, status bar, shortcuts, remembered geometry."""
+
+from __future__ import annotations
+
+import json
+import os
+from typing import Any
+
+from PySide6.QtCore import Qt, QTimer
+from PySide6.QtGui import QAction, QIcon, QKeySequence
+from PySide6.QtWidgets import (
+    QButtonGroup, QHBoxLayout, QLabel, QMainWindow, QPushButton, QStackedWidget, QVBoxLayout, QWidget,
+)
+
+from . import data
+from .screens.arrangement import ArrangementScreen
+from .screens.completed import CompletedScreen
+from .screens.patients import PatientsScreen
+from .screens.requests import RequestsScreen
+
+APP_TITLE = "Home Care Portal — Saudi German Hospital"
+
+
+class MainWindow(QMainWindow):
+    def __init__(self, state_path: str | None = None, icon_path: str | None = None) -> None:
+        super().__init__()
+        self.state_path = state_path
+        self.setWindowTitle(APP_TITLE)
+        if icon_path and os.path.exists(icon_path):
+            self.setWindowIcon(QIcon(icon_path))
+        self.setMinimumSize(1024, 680)
+
+        self.screens: list[tuple[str, str, Any]] = [
+            ("requests", "Requests", RequestsScreen()),
+            ("arrangement", "Arrangement", ArrangementScreen()),
+            ("completed", "Completed Visits", CompletedScreen()),
+            ("patients", "Patients", PatientsScreen()),
+        ]
+
+        central = QWidget()
+        self.setCentralWidget(central)
+        outer = QHBoxLayout(central)
+        outer.setContentsMargins(0, 0, 0, 0)
+        outer.setSpacing(0)
+
+        side = QWidget()
+        side.setObjectName("sidebar")
+        side.setFixedWidth(230)
+        sl = QVBoxLayout(side)
+        sl.setContentsMargins(0, 18, 0, 10)
+        sl.setSpacing(0)
+        brand = QLabel("Home Care Portal")
+        brand.setObjectName("brand")
+        brand.setContentsMargins(16, 0, 0, 0)
+        sub = QLabel("Saudi German Hospital Alexandria")
+        sub.setObjectName("brandSub")
+        sub.setContentsMargins(16, 0, 0, 14)
+        sl.addWidget(brand)
+        sl.addWidget(sub)
+
+        self.stack = QStackedWidget()
+        self.group = QButtonGroup(self)
+        self.group.setExclusive(True)
+        self.nav: dict[str, QPushButton] = {}
+        for i, (key, label, screen) in enumerate(self.screens):
+            btn = QPushButton(label)
+            btn.setObjectName("nav")
+            btn.setCheckable(True)
+            btn.setCursor(Qt.PointingHandCursor)
+            btn.clicked.connect(lambda _=False, idx=i: self.show_screen(idx))
+            self.group.addButton(btn)
+            sl.addWidget(btn)
+            self.nav[key] = btn
+            self.stack.addWidget(screen)
+            screen.changed.connect(self.refresh_all)
+            screen.status.connect(lambda msg: self.statusBar().showMessage(msg, 6000))
+        sl.addStretch(1)
+        foot = QLabel("Local administrator")
+        foot.setObjectName("navFoot")
+        sl.addWidget(foot)
+
+        content = QWidget()
+        content.setObjectName("content")
+        cl = QVBoxLayout(content)
+        cl.setContentsMargins(0, 0, 0, 0)
+        cl.addWidget(self.stack)
+
+        outer.addWidget(side)
+        outer.addWidget(content, 1)
+        self.statusBar().showMessage("Ready")
+
+        for i in range(len(self.screens)):
+            act = QAction(self)
+            act.setShortcut(QKeySequence(f"Ctrl+{i + 1}"))
+            act.triggered.connect(lambda _=False, idx=i: self.show_screen(idx))
+            self.addAction(act)
+        refresh = QAction(self)
+        refresh.setShortcut(QKeySequence("F5"))
+        refresh.triggered.connect(self.refresh_all)
+        self.addAction(refresh)
+
+        self.restore_state()
+        self.show_screen(0)
+        self.refresh_badges()
+
+    # ---- navigation -----------------------------------------------------------------------
+    def show_screen(self, index: int) -> None:
+        index = max(0, min(index, len(self.screens) - 1))
+        self.stack.setCurrentIndex(index)
+        self.nav[self.screens[index][0]].setChecked(True)
+        self.screens[index][2].refresh()
+
+    def refresh_all(self) -> None:
+        self.screens[self.stack.currentIndex()][2].refresh()
+        self.refresh_badges()
+
+    def refresh_badges(self) -> None:
+        c = data.counts()
+        labels = {
+            "requests": f"Requests  ({c['new']})" if c["new"] else "Requests",
+            "arrangement": f"Arrangement  ({c['arranging']})" if c["arranging"] else "Arrangement",
+            "completed": "Completed Visits",
+            "patients": f"Patients  ({c['patients']})" if c["patients"] else "Patients",
+        }
+        for key, text in labels.items():
+            self.nav[key].setText(text)
+
+    # ---- remembered window geometry -------------------------------------------------------
+    def restore_state(self) -> None:
+        geom: dict = {}
+        if self.state_path and os.path.exists(self.state_path):
+            try:
+                with open(self.state_path, "r", encoding="utf-8") as fh:
+                    geom = json.load(fh)
+            except (OSError, ValueError):
+                geom = {}
+        w = int(geom.get("width") or 1280)
+        h = int(geom.get("height") or 800)
+        from PySide6.QtGui import QGuiApplication
+        screen = QGuiApplication.primaryScreen()
+        if screen is not None:  # never open larger than the usable screen (taskbar excluded)
+            avail = screen.availableGeometry()
+            w, h = min(w, avail.width()), min(h, avail.height())
+        self.resize(w, h)
+        x, y = geom.get("x"), geom.get("y")
+        if isinstance(x, int) and isinstance(y, int):
+            if any(s.availableGeometry().contains(x + 40, y + 40) for s in QGuiApplication.screens()):
+                self.move(x, y)
+        if geom.get("maximized"):
+            QTimer.singleShot(0, self.showMaximized)
+
+    def save_state(self) -> None:
+        if not self.state_path:
+            return
+        maximized = self.isMaximized()
+        g = self.normalGeometry() if maximized else self.geometry()
+        try:
+            with open(self.state_path, "w", encoding="utf-8") as fh:
+                json.dump({"width": g.width(), "height": g.height(), "x": g.x(), "y": g.y(),
+                           "maximized": maximized}, fh)
+        except OSError:
+            pass
+
+    def closeEvent(self, event) -> None:  # noqa: N802
+        self.save_state()
+        super().closeEvent(event)

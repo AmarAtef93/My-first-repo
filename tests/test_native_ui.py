@@ -434,6 +434,113 @@ class NativeUiTests(unittest.TestCase):
         self.assertNotEqual(dash.k_done.value_label.text(), "stale")
         dash.reset_filters()
 
+    def test_03f_patient_dialog_optional_pin_required_phone_district_list_and_done_guard(self) -> None:
+        from native_ui import dialogs, geo
+        from native_ui.dialogs import PatientDialog
+
+        # No target-sessions field any more; the district is a drop-down with every district plus the extra areas
+        dlg = PatientDialog(self.win)
+        self.assertFalse(hasattr(dlg, "target"))
+        items = [dlg.district.itemData(i) for i in range(dlg.district.count())]
+        for label in (l.split(" (")[0] for _k, l, _a, _b in geo.DISTRICTS):
+            self.assertIn(label, items)
+        self.assertIn("East Coast", items)
+        self.assertIn("Other Alexandria", items)
+        self.assertEqual(items[0], "")  # "Not specified" comes first
+
+        def fill(d, name="", phone="", pin="", district=None):
+            d.name.setText(name)
+            d.phone.setText(phone)
+            d.pin.setText(pin)
+            if district is not None:
+                d.district.setCurrentIndex(d.district.findData(district))
+
+        def pin_row(pin):
+            conn = db.get_connection()
+            try:
+                return conn.execute("SELECT pin, name, phone, district, target_sessions FROM clinical_patients WHERE pin=?",
+                                    (pin,)).fetchone()
+            finally:
+                conn.close()
+
+        # name and phone are mandatory; the PIN is not
+        with _Quiet() as q:
+            d = PatientDialog(self.win)
+            fill(d, name="No Phone Patient", phone="")
+            d.accept()
+            self.assertTrue(any("Name and phone are required" in m for m in q.shown))
+            d2 = PatientDialog(self.win)
+            fill(d2, name="", phone="01099887766")
+            d2.accept()
+            d3 = PatientDialog(self.win)
+            fill(d3, name="Short Phone", phone="12345")
+            d3.accept()
+            self.assertTrue(any("valid phone number" in m for m in q.shown))
+        self.assertEqual(d.saved_pin, "")
+        self.assertIsNone(pin_row("WA-"))
+
+        # without a PIN: a temporary WA-<phone digits> PIN is issued, district saved in English, default target kept
+        d = PatientDialog(self.win)
+        fill(d, name="Temp Pin Patient", phone="0100 777 8899", district="East Coast")
+        d.accept()
+        self.assertEqual(d.saved_pin, "WA-01007778899")
+        row = pin_row("WA-01007778899")
+        self.assertEqual((row["name"], row["district"], row["target_sessions"]), ("Temp Pin Patient", "East Coast", 10))
+        d = PatientDialog(self.win)  # same phone again -> unique temporary PIN
+        fill(d, name="Twin Phone Patient", phone="01007778899", district="Smouha")
+        d.accept()
+        self.assertEqual(d.saved_pin, "WA-01007778899-2")
+        # an official PIN can still be typed in straight away
+        d = PatientDialog(self.win)
+        fill(d, name="Has Pin Patient", phone="01000000555", pin="30099555")
+        d.accept()
+        self.assertEqual(d.saved_pin, "30099555")
+
+        # editing: legacy free-text district is kept, the target is untouched, an empty PIN keeps the current one
+        db.add_physio_patient("EDIT-T1", "Edit Target Patient", 12, "physio", "01012300000", "Some Old Place", "")
+        patient = {"pin": "EDIT-T1", "name": "Edit Target Patient", "name_ar": "", "phone": "01012300000",
+                   "district": "Some Old Place", "target_sessions": 12}
+        e = PatientDialog(self.win, patient)
+        self.assertEqual(e.district.currentData(), "Some Old Place")
+        e.pin.setText("")
+        e.name.setText("Edit Target Patient Renamed")
+        e.accept()
+        row = pin_row("EDIT-T1")
+        self.assertEqual((row["name"], row["district"], row["target_sessions"]), ("Edit Target Patient Renamed", "Some Old Place", 12))
+
+        # ---- a visit cannot be marked Done while the patient only has a temporary PIN
+        staff = data.staff()[0]
+        req = db.create_request({"patient_pin": "WA-01007778899", "service_type": "nursing", "scheduled_at": "2026-11-17",
+                                 "assigned_staff_id": staff["id"],
+                                 "items": [{"service_code": "EGHOC-0089", "service_name": "Visit", "quantity": 1, "unit_price": 100}]})
+        db.transition_request_status(req["id"], "arranging", {})
+        payload = {"assigned_staff_id": staff["id"], "scheduled_at": "2026-11-17", "receipt_number": "TEMP-PIN-RCPT-1",
+                   "payment_method": "Cash"}
+        with self.assertRaises(ValueError) as ctx:
+            db.transition_request_status(req["id"], "done", payload)
+        self.assertIn("temporary PIN", str(ctx.exception))
+        self.assertEqual(db.get_request(req["id"])["status"], "arranging")
+        arr = self._screen("arrangement")
+        arr.refresh()
+        arr.search.setText(req["id"])
+        self.assertEqual(len(arr.table.rows), 1)
+        arr.preset.setCurrentIndex(arr.preset.findData("ready"))
+        self.assertEqual(arr.table.rows, [])  # never listed as "Ready for Done" until it has a real PIN
+        arr.preset.setCurrentIndex(0)
+        arr.search.setText("")
+
+        # give the patient the hospital PIN through the dialog; the request follows and can now be completed
+        temp = {"pin": "WA-01007778899", "name": "Temp Pin Patient", "name_ar": "", "phone": "01007778899",
+                "district": "East Coast", "target_sessions": 10}
+        e = PatientDialog(self.win, temp)
+        e.pin.setText("30077788")
+        e.accept()
+        self.assertEqual(e.saved_pin, "30077788")
+        self.assertEqual(db.get_request(req["id"])["patient_pin"], "30077788")
+        done = db.transition_request_status(req["id"], "done", payload)
+        self.assertEqual(done["status"], "done")
+        db.delete_request(req["id"])
+
     def test_04_window_state_saved_and_restored(self) -> None:
         self.win.resize(1111, 777)
         self.win.save_state()

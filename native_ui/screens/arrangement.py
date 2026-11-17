@@ -26,7 +26,8 @@ def _unassigned(r: dict) -> bool:
 
 def _ready(r: dict) -> bool:
     return (not _unassigned(r)) and bool((r.get("scheduled_at") or "").strip()) \
-        and bool((r.get("receipt_number") or "").strip())
+        and bool((r.get("receipt_number") or "").strip()) \
+        and not str(r.get("patient_pin") or "").upper().startswith("WA-")  # needs the hospital PIN first
 
 
 class ArrangementScreen(Screen):

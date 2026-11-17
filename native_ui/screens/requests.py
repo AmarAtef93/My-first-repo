@@ -375,7 +375,7 @@ class RequestsScreen(Screen):
         if dlg.exec():
             self._reload_patients()
             for i in range(self.patient.count()):
-                if self.patient.itemData(i) == dlg.pin.text().strip():
+                if self.patient.itemData(i) == dlg.saved_pin:
                     self.patient.setCurrentIndex(i)
             self.changed.emit()
 

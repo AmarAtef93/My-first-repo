@@ -89,7 +89,11 @@ EXTRA: dict[str, str] = {
     "Billed in period (EGP)": "المفوتر في الفترة (ج.م)", "Unpaid in period (EGP)": "غير المسدد في الفترة (ج.م)",
     "By clinician": "حسب الأخصائي", "By payment": "حسب طريقة الدفع", "Paid": "المسدد", "Breakdown": "التفاصيل",
     "No visits in this period.": "لا توجد زيارات في هذه الفترة.",
-    "Admin": "مسؤول", "Back": "رجوع", "Return to the previous range": "العودة إلى النطاق السابق",
+    "Admin": "مسؤول", "Phone *": "الهاتف *", "Leave empty if the patient has no PIN yet": "اتركه فارغًا إن لم يكن للمريض رقم طبي بعد",
+    "A hospital PIN is not needed to register a patient, but it is required before a visit can be marked Done.":
+        "لا حاجة للرقم الطبي لتسجيل المريض، لكنه مطلوب قبل تحديد أي زيارة كمكتملة.",
+    "Name and phone are required.": "الاسم والهاتف مطلوبان.", "Phone number": "رقم الهاتف",
+    "Enter a valid phone number (at least 7 digits).": "أدخل رقم هاتف صحيحًا (7 أرقام على الأقل).", "Not specified": "غير محدد", "Other Alexandria": "الإسكندرية (أخرى)", "East Coast": "الساحل الشرقي", "Back": "رجوع", "Return to the previous range": "العودة إلى النطاق السابق",
     "Click a bar to zoom into that period": "انقر على عمود للتكبير على تلك الفترة",
     "Billed per day (EGP)": "المفوتر يوميًا (ج.م)", "Billed per week (EGP)": "المفوتر أسبوعيًا (ج.م)",
     "Billed per month (EGP)": "المفوتر شهريًا (ج.م)", "Billed (EGP)": "المفوتر (ج.م)",

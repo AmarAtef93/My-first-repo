@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import datetime as _dt
+import re
 from typing import Any
 
 from PySide6.QtCore import QDate, Qt
@@ -49,6 +50,57 @@ def to_qdate(text: str) -> QDate:
     return d if d.isValid() else QDate.currentDate()
 
 
+DEFAULT_TARGET_SESSIONS = 10
+TEMP_PIN_PREFIX = "WA-"
+
+
+def temp_pin_for(phone: str) -> str:
+    """Temporary PIN for a patient registered without a hospital PIN: 'WA-' + the phone digits (made unique)."""
+    base = TEMP_PIN_PREFIX + (re.sub(r"\D", "", phone) or "NEW")
+    conn = db.get_connection()
+    try:
+        taken = {r[0] for r in conn.execute("SELECT pin FROM clinical_patients WHERE pin LIKE ?", (base + "%",))}
+    finally:
+        conn.close()
+    pin, n = base, 1
+    while pin in taken:
+        n += 1
+        pin = f"{base}-{n}"
+    return pin
+EXTRA_AREAS = ["Other Alexandria", "East Coast"]
+
+
+def district_names() -> list[str]:
+    """Every Alexandria district (from the route-map data) plus the extra areas, without duplicates."""
+    from . import geo
+    names = [label.split(" (")[0] for _k, label, _la, _lo in geo.DISTRICTS]
+    for extra in EXTRA_AREAS:
+        if extra not in names:
+            names.append(extra)
+    return names
+
+
+def district_combo(current: str = "") -> QComboBox:
+    """Drop-down of districts. currentData() is the English name stored in the database ('' = not specified).
+
+    A value already saved on a patient that is not in the list (old free-text entries) is kept as an extra item,
+    so editing a patient never silently changes their district.
+    """
+    combo = QComboBox()
+    combo.addItem("Not specified", "")
+    names = district_names()
+    for n in names:
+        combo.addItem(n, n)
+    cur = (current or "").strip()
+    if cur:
+        i = next((k for k in range(combo.count()) if str(combo.itemData(k)).casefold() == cur.casefold()), -1)
+        if i < 0:
+            combo.addItem(cur, cur)
+            i = combo.count() - 1
+        combo.setCurrentIndex(i)
+    return combo
+
+
 class PatientDialog(QDialog):
     """Add or edit a patient."""
 
@@ -58,8 +110,10 @@ class PatientDialog(QDialog):
         self.setWindowTitle("Edit patient" if patient else "New patient")
         self.setMinimumWidth(420)
         form = QFormLayout()
+        self.saved_pin = ""
         self.pin = QLineEdit(patient["pin"] if patient else "")
         self.pin.setMaxLength(20)
+        self.pin.setPlaceholderText("Leave empty if the patient has no PIN yet")
         self.name = QLineEdit(patient["name"] if patient else "")
         self.name.setMaxLength(120)
         self.name_ar = QLineEdit(patient.get("name_ar", "") if patient else "")
@@ -67,32 +121,39 @@ class PatientDialog(QDialog):
         self.name_ar.setLayoutDirection(Qt.RightToLeft)
         self.phone = QLineEdit(patient.get("phone", "") if patient else "")
         self.phone.setMaxLength(30)
-        self.district = QLineEdit(patient.get("district", "") if patient else "")
-        self.district.setMaxLength(60)
-        self.target = QSpinBox()
-        self.target.setRange(0, 500)
-        self.target.setValue(int(patient.get("target_sessions", 10)) if patient else 10)
-        form.addRow("PIN *", self.pin)
+        self.district = district_combo(patient.get("district", "") if patient else "")
+        # The session target is no longer asked for: an existing patient keeps theirs, a new one gets the default.
+        self._target = int(patient.get("target_sessions", 0)) if patient else DEFAULT_TARGET_SESSIONS
         form.addRow("Name *", self.name)
+        form.addRow("Phone *", self.phone)
         form.addRow("Arabic name", self.name_ar)
-        form.addRow("Phone", self.phone)
         form.addRow("District", self.district)
-        form.addRow("Target sessions", self.target)
+        form.addRow("PIN", self.pin)
+        hint = QLabel("A hospital PIN is not needed to register a patient, but it is required before a visit can be marked Done.")
+        hint.setObjectName("muted")
+        hint.setWordWrap(True)
         lay = QVBoxLayout(self)
         lay.addLayout(form)
+        lay.addWidget(hint)
         lay.addWidget(_buttons(self))
-        self.pin.setFocus()
+        self.name.setFocus()
         i18n.apply(self)
 
     def accept(self) -> None:  # noqa: D102
         pin, name = self.pin.text().strip(), self.name.text().strip()
-        if not pin or not name:
-            warn(self, "Missing data", "PIN and name are required.")
+        phone = self.phone.text().strip()
+        if not name or not phone:
+            warn(self, "Missing data", "Name and phone are required.")
+            return
+        if len(re.sub(r"\D", "", phone)) < 7:
+            warn(self, "Phone number", "Enter a valid phone number (at least 7 digits).")
             return
         try:
+            if not pin:  # no hospital PIN yet: keep the current one when editing, otherwise issue a temporary one
+                pin = self.patient["pin"] if self.patient else temp_pin_for(phone)
             kwargs = dict(
-                name=name, target_sessions=self.target.value(), phone=self.phone.text().strip(),
-                district=self.district.text().strip(), name_ar=self.name_ar.text().strip(),
+                name=name, target_sessions=self._target, phone=self.phone.text().strip(),
+                district=self.district.currentData() or "", name_ar=self.name_ar.text().strip(),
             )
             if self.patient:
                 db.update_physio_patient(self.patient["pin"], pin, **kwargs)
@@ -101,6 +162,7 @@ class PatientDialog(QDialog):
         except Exception as exc:  # surface database/validation errors to the user
             warn(self, "Could not save patient", str(exc))
             return
+        self.saved_pin = pin
         super().accept()
 
 

@@ -585,6 +585,12 @@ def transition_request_status(
             """, (clean_id, from_status, user_note, now, now_str, db_core._resolve_actor()))
 
         elif target_status == "done":
+            # A patient registered without a hospital PIN carries a temporary "WA-" PIN: it must be replaced
+            # by the real PIN before any visit can be completed.
+            if str(req.get("patient_pin") or "").strip().upper().startswith("WA-"):
+                raise ValueError(
+                    f"Patient {req.get('patient_pin')} has only a temporary PIN. Assign the hospital PIN "
+                    "(Patients > Edit) before marking the visit as Done.")
             # Mandatory checks for Done
             assigned_staff = str(data["assigned_staff_id"] if "assigned_staff_id" in data else req["assigned_staff_id"]).strip()
             scheduled_at = str(data["scheduled_at"] if "scheduled_at" in data else req["scheduled_at"]).strip()

@@ -67,7 +67,7 @@ class NativeUiTests(unittest.TestCase):
             self.win.show_screen(i)
             self.assertTrue(self.win.nav[key].isChecked(), label)
         self.assertEqual([k for k, _l, _s in self.win.screens],
-                         ["dashboard", "requests", "arrangement", "completed", "patients", "reports"])
+                         ["dashboard", "requests", "arrangement", "completed", "patients", "reports", "tools"])
 
     def test_02_request_lifecycle_through_the_ui(self) -> None:
         req_screen = self._screen("requests")
@@ -210,6 +210,108 @@ class NativeUiTests(unittest.TestCase):
         expect_h = max(680, min(777, avail.height()))
         self.assertEqual((win2.width(), win2.height()), (expect_w, expect_h))
         win2.close()
+
+    def test_04b_tools_staff_audit_quality_about_and_receipt_cleanup(self) -> None:
+        from native_ui.screens import tools as tools_mod
+        t = self._screen("tools")
+        for i in range(t.tabs.count()):
+            t.tabs.setCurrentIndex(i)
+            t.refresh()
+        # Staff directory search
+        t.staff.refresh()
+        total = len(t.staff._all)
+        self.assertGreater(total, 0)
+        first = t.staff._all[0]["name"].split()[0]
+        t.staff.search.setText(first)
+        self.assertTrue(0 < len(t.staff.table.rows) <= total)
+        t.staff.search.setText("zzzz-no-such-person")
+        self.assertEqual(len(t.staff.table.rows), 0)
+        t.staff.search.setText("")
+
+        # Audit log: actions done through the UI are attributed to local-admin and filterable
+        db.add_physio_patient("AUD-T1", "Audit Test", 5)
+        t.audit.user.setText("local-admin")
+        t.audit.refresh()
+        self.assertTrue(all("local-admin" in (r["user_id"] or "") for r in t.audit.table.rows))
+        t.audit.d_from.setText("not-a-date")
+        with _Quiet() as q:
+            t.audit.refresh()
+            self.assertTrue(any("Date format" in m for m in q.shown))
+        t.audit.d_from.setText("")
+        t.audit.user.setText("")
+
+        # Receipt cleanup: blank list matches the shared query; fixing uses the shared duplicate rule
+        t.receipts.refresh()
+        items = db.get_receipt_cleanup_items()
+        self.assertEqual(len(t.receipts.blank.rows), items["blank_count"])
+        conn = db.get_connection()
+        try:
+            a = conn.execute("SELECT id, patient_pin, receipt_number FROM clinical_visits "
+                             "WHERE TRIM(COALESCE(receipt_number,'')) <> '' AND LOWER(receipt_number) NOT LIKE '%inpatient%' "
+                             "LIMIT 1").fetchone()
+            blank = conn.execute("SELECT id, patient_pin FROM clinical_visits WHERE TRIM(COALESCE(receipt_number,''))='' "
+                                 "AND patient_pin <> ? LIMIT 1", (a["patient_pin"],)).fetchone()
+        finally:
+            conn.close()
+        with self.assertRaises(ValueError):  # different patient reusing someone else's receipt
+            db.fix_visit_receipt(blank["id"], a["receipt_number"])
+        with self.assertRaises(ValueError):  # never blank
+            db.fix_visit_receipt(blank["id"], "  ")
+        db.fix_visit_receipt(blank["id"], "TOOLS-RCPT-77")
+        self.assertEqual(db.get_request(db.get_connection().execute(
+            "SELECT request_id FROM clinical_visits WHERE id=?", (blank["id"],)).fetchone()[0])["receipt_number"],
+            "TOOLS-RCPT-77")
+
+        # Data quality and About render
+        t.quality.refresh()
+        self.assertIn("Data health", t.quality.score.text())
+        original = security_auth.LOGIN_REQUIRED  # other suites in the same process turn sign-in on
+        self.addCleanup(lambda: setattr(security_auth, "LOGIN_REQUIRED", original))
+        security_auth.LOGIN_REQUIRED = False
+        t.about.refresh()
+        self.assertIn("native", t.about.labels["version"].text())
+        self.assertIn("local-admin", t.about.labels["login"].text())
+        security_auth.LOGIN_REQUIRED = True
+        t.about.refresh()
+        self.assertEqual(t.about.labels["login"].text(), "Required")
+
+    def test_04c_backup_then_restore_round_trip_with_and_without_passphrase(self) -> None:
+        from PySide6.QtWidgets import QInputDialog
+        from native_ui.screens import tools as tools_mod
+        t = self._screen("tools")
+        orig_confirm, orig_input = tools_mod.confirm, QInputDialog.getText
+        self.addCleanup(lambda: setattr(tools_mod, "confirm", orig_confirm))
+        self.addCleanup(lambda: setattr(QInputDialog, "getText", orig_input))
+        tools_mod.confirm = lambda *a, **k: True
+        QInputDialog.getText = staticmethod(lambda *a, **k: ("Secret#Phrase9", True))
+
+        for passphrase_flow in (False, True):
+            marker = "RESTORE-T%d" % int(passphrase_flow)
+            before = len(db.list_database_backups())
+            t.backups._backup_now(ask_passphrase=passphrase_flow)
+            t.backups.refresh()
+            self.assertEqual(len(db.list_database_backups()), before + 1)
+            self.assertIn("Last backup", t.backups.status.text())
+            db.add_physio_patient(marker, "Restore Marker", 1)
+            self.assertTrue(any(p["pin"] == marker for p in data.patients()))
+            newest = max((r for r in t.backups.table.rows if r["reason"] == "manual"), key=lambda r: r["mtime"])
+            t.backups.table.table.selectRow(next(i for i, r in enumerate(t.backups.table.rows) if r is newest))
+            with _Quiet() as q:
+                t.backups._restore()
+                self.assertTrue(any("Restore complete" in m for m in q.shown), q.shown)
+            self.assertFalse(any(p["pin"] == marker for p in data.patients()))
+        # a safety copy of the pre-restore data exists
+        self.assertTrue(any("pre restore" == b_r for b_r in
+                            (tools_mod.backup_reason(b["filename"]) for b in db.list_database_backups())))
+
+    def test_04d_same_second_backups_never_overwrite_each_other(self) -> None:
+        from native_ui.screens import tools as tools_mod
+        first = db.backup_database(reason="collide", max_keep=500)
+        second = db.backup_database(reason="collide", max_keep=500, passphrase="Other#Phrase1")
+        self.assertNotEqual(first["filename"], second["filename"])
+        names = {b["filename"] for b in db.list_database_backups()}
+        self.assertTrue({first["filename"], second["filename"]} <= names)
+        self.assertEqual(tools_mod.backup_reason(second["filename"]), "collide")
 
     def test_05_no_web_stack_in_native_entry(self) -> None:
         # The native entry point must not import the web server or webview.

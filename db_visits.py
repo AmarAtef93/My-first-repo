@@ -1723,12 +1723,12 @@ def fix_visit_receipt(visit_id: int, new_receipt: str) -> dict[str, Any]:
         raise ValueError("Receipt number cannot be blank.")
     conn = get_connection()
     try:
-        conflict = conn.execute(
-            "SELECT id FROM clinical_visits WHERE TRIM(receipt_number) = ? AND id != ?",
-            (rcpt, int(visit_id)),
-        ).fetchone()
-        if conflict:
-            raise ValueError(f"Receipt '{rcpt}' is already used by Visit #{conflict['id']}.")
+        # Same shared rule as marking a visit Done: one hospital receipt may cover several
+        # services of the SAME patient; reuse across different patients is the conflict.
+        conflicts = check_duplicate_receipt(rcpt, exclude_id=int(visit_id))
+        if conflicts:
+            ids = ", ".join(f"#{d['id']}" for d in conflicts)
+            raise ValueError(f"Receipt '{rcpt}' is already used on Visit {ids}.")
         old_row = conn.execute(
             "SELECT id, receipt_number FROM clinical_visits WHERE id = ?", (int(visit_id),)
         ).fetchone()

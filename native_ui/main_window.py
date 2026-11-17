@@ -19,6 +19,7 @@ from .screens.dashboard import DashboardScreen
 from .screens.patients import PatientsScreen
 from .screens.reports import ReportsScreen
 from .screens.requests import RequestsScreen
+from .screens.tools import ToolsScreen
 
 APP_TITLE = "Home Care Portal — Saudi German Hospital"
 
@@ -39,6 +40,7 @@ class MainWindow(QMainWindow):
             ("completed", "Completed Visits", CompletedScreen()),
             ("patients", "Patients", PatientsScreen()),
             ("reports", "Reports", ReportsScreen()),
+            ("tools", "Settings && Tools", ToolsScreen()),
         ]
 
         central = QWidget()
@@ -62,6 +64,8 @@ class MainWindow(QMainWindow):
         sl.addWidget(brand)
         sl.addWidget(sub)
 
+        top_buttons: list[QPushButton] = []
+        bottom_buttons: list[QPushButton] = []
         self.stack = QStackedWidget()
         self.group = QButtonGroup(self)
         self.group.setExclusive(True)
@@ -73,14 +77,18 @@ class MainWindow(QMainWindow):
             btn.setCursor(Qt.PointingHandCursor)
             btn.clicked.connect(lambda _=False, idx=i: self.show_screen(idx))
             self.group.addButton(btn)
-            sl.addWidget(btn)
+            (bottom_buttons if key == "tools" else top_buttons).append(btn)
             self.nav[key] = btn
             self.stack.addWidget(screen)
             screen.changed.connect(self.refresh_all)
             if hasattr(screen, "navigate"):
                 screen.navigate.connect(self.open_screen)
             screen.status.connect(lambda msg: self.statusBar().showMessage(msg, 6000))
+        for b in top_buttons:
+            sl.addWidget(b)
         sl.addStretch(1)
+        for b in bottom_buttons:
+            sl.addWidget(b)
         foot = QLabel("Local administrator")
         foot.setObjectName("navFoot")
         sl.addWidget(foot)
@@ -137,6 +145,7 @@ class MainWindow(QMainWindow):
             "arrangement": f"Arrangement  ({c['arranging']})" if c["arranging"] else "Arrangement",
             "completed": "Completed Visits",
             "reports": "Reports",
+            "tools": "Settings && Tools",
             "patients": f"Patients  ({c['patients']})" if c["patients"] else "Patients",
         }
         for key, text in labels.items():

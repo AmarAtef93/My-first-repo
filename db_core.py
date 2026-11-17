@@ -1097,6 +1097,13 @@ def backup_database(reason: str = "manual", max_keep: int = 30, passphrase: str 
     ts = time.strftime("%Y%m%d_%H%M%S")
     fname = f"alexandria_care_{ts}_{safe_reason}.db.enc"
     dest_path = os.path.join(bdir, fname)
+    # Two backups with the same reason in the same second used to overwrite each other
+    # (and could silently replace a passphrase-protected backup with a differently keyed one).
+    n = 1
+    while os.path.exists(dest_path):
+        n += 1
+        fname = f"alexandria_care_{ts}_{safe_reason}_{n}.db.enc"
+        dest_path = os.path.join(bdir, fname)
 
     fd, tmp_db = tempfile.mkstemp(suffix=".db", dir=bdir)
     os.close(fd)

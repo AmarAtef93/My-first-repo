@@ -1,6 +1,7 @@
 """Policy FTS5 search, process version checkpoints, embeddings cache, and SOP approvals."""
 
 import json
+import sqlite3
 import time
 from typing import Any
 

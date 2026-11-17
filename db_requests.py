@@ -8,7 +8,7 @@ from typing import Any
 
 import db_core
 from db_core import get_connection, is_receipt_conflict
-from db_visits import HOMECARE_SERVICES, ensure_physio_seeded, check_duplicate_receipt
+from db_visits import DEFAULT_SGH_CODE_BY_SERVICE, HOMECARE_SERVICES, ensure_physio_seeded, check_duplicate_receipt
 
 # ==============================================================================================
 # HOME CARE REQUEST WORKFLOW ENGINE (TAB 1: REQUESTS RECEIVED, TAB 2: ONGOING ARRANGEMENT)

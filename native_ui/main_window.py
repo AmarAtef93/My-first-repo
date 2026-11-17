@@ -79,7 +79,9 @@ class MainWindow(QMainWindow):
         if lp:
             logo.setPixmap(QPixmap(lp).scaled(32, 32, Qt.KeepAspectRatio, Qt.SmoothTransformation))
         tl.addWidget(logo)
-        names = QVBoxLayout()
+        self.brand_text = QWidget()
+        names = QVBoxLayout(self.brand_text)
+        names.setContentsMargins(0, 0, 0, 0)
         names.setSpacing(0)
         brand = QLabel("Home Care Portal")
         brand.setObjectName("brand")
@@ -89,7 +91,8 @@ class MainWindow(QMainWindow):
         names.addWidget(brand)
         names.addWidget(sub)
         brand_row.addWidget(tile)
-        brand_row.addLayout(names, 1)
+        brand_row.addWidget(self.brand_text, 1)
+        self.brand_row = brand_row
         sl.addLayout(brand_row)
 
         icon_for = {"dashboard": "dashboard", "requests": "requests", "arrangement": "calendar",
@@ -127,7 +130,9 @@ class MainWindow(QMainWindow):
         avatar.setObjectName("avatar")
         avatar.setFixedSize(30, 30)
         avatar.setAlignment(Qt.AlignCenter)
-        who = QVBoxLayout()
+        self.who_text = QWidget()
+        who = QVBoxLayout(self.who_text)
+        who.setContentsMargins(0, 0, 0, 0)
         who.setSpacing(0)
         who_name = QLabel("Local administrator")
         who_name.setObjectName("userName")
@@ -136,8 +141,10 @@ class MainWindow(QMainWindow):
         who.addWidget(who_name)
         who.addWidget(who_role)
         cr.addWidget(avatar)
-        cr.addLayout(who, 1)
+        cr.addWidget(self.who_text, 1)
+        self.user_card_layout = cr
         sl.addWidget(card_)
+        self.side = side
 
         # top bar: page title on one side, search and language on the other
         topbar = QWidget()
@@ -145,6 +152,14 @@ class MainWindow(QMainWindow):
         topbar.setFixedHeight(52)
         tb = QHBoxLayout(topbar)
         tb.setContentsMargins(20, 0, 16, 0)
+        self.menu_btn = QPushButton()
+        self.menu_btn.setObjectName("topbtn")
+        self.menu_btn.setIcon(icons.icon("menu", 20, "#475569"))
+        self.menu_btn.setToolTip("Collapse or expand the side panel (Ctrl+B)")
+        self.menu_btn.setCursor(Qt.PointingHandCursor)
+        self.menu_btn.setFixedWidth(40)
+        self.menu_btn.clicked.connect(self.toggle_sidebar)
+        tb.addWidget(self.menu_btn)
         self.page_title = QLabel("Home Care Portal")
         self.page_title.setObjectName("pageTitle")
         self.search_btn = QPushButton("Search   Ctrl+K")
@@ -178,6 +193,10 @@ class MainWindow(QMainWindow):
             act.setShortcut(QKeySequence(f"Ctrl+{i + 1}"))
             act.triggered.connect(lambda _=False, idx=i: self.show_screen(idx))
             self.addAction(act)
+        side_act = QAction(self)
+        side_act.setShortcut(QKeySequence("Ctrl+B"))
+        side_act.triggered.connect(self.toggle_sidebar)
+        self.addAction(side_act)
         find = QAction(self)
         find.setShortcut(QKeySequence("Ctrl+K"))
         find.triggered.connect(self.open_palette)
@@ -187,6 +206,7 @@ class MainWindow(QMainWindow):
         refresh.triggered.connect(self.refresh_all)
         self.addAction(refresh)
 
+        self.sidebar_collapsed = False
         self.restore_state()
         self.show_screen(0)
         self.refresh_badges()
@@ -206,6 +226,46 @@ class MainWindow(QMainWindow):
         self.page_title.setText(f"Home Care Portal — {self.screens[index][1].replace('&&', '&')}")
         self.screens[index][2].refresh()
         i18n.apply(self)
+
+    # ---- side panel: minimise / maximise ----------------------------------------------------
+    EXPANDED_WIDTH, COLLAPSED_WIDTH = 240, 68
+
+    def set_sidebar_collapsed(self, collapsed: bool, animate: bool = True) -> None:
+        from PySide6.QtCore import QVariantAnimation
+        self.sidebar_collapsed = collapsed
+        start = self.side.width()
+        end = self.COLLAPSED_WIDTH if collapsed else self.EXPANDED_WIDTH
+        # texts go away before the panel narrows and come back after it widens, so nothing is ever squeezed
+        if collapsed:
+            self._style_sidebar(True)
+        anim = getattr(self, "_side_anim", None)
+        if anim is not None:
+            anim.stop()
+        if not animate or start == end:
+            self.side.setFixedWidth(end)
+            self._style_sidebar(collapsed)
+            return
+        anim = QVariantAnimation(self)
+        anim.setDuration(180)
+        anim.setStartValue(start)
+        anim.setEndValue(end)
+        anim.valueChanged.connect(lambda v: self.side.setFixedWidth(int(v)))
+        anim.finished.connect(lambda: self._style_sidebar(collapsed))
+        self._side_anim = anim
+        anim.start()
+
+    def _style_sidebar(self, collapsed: bool) -> None:
+        self.brand_text.setVisible(not collapsed)
+        self.who_text.setVisible(not collapsed)
+        self.brand_row.setContentsMargins(13 if collapsed else 14, 0, 13 if collapsed else 14, 16)
+        for b in self.nav.values():
+            b.set_collapsed(collapsed)
+        self.refresh_badges()
+        self.menu_btn.setToolTip(i18n.tr("Expand the side panel (Ctrl+B)" if collapsed else "Collapse the side panel (Ctrl+B)"))
+
+    def toggle_sidebar(self) -> None:
+        self.set_sidebar_collapsed(not self.sidebar_collapsed)
+        self.save_state()
 
     # ---- language -------------------------------------------------------------------------
     def _apply_direction(self) -> None:
@@ -322,6 +382,8 @@ class MainWindow(QMainWindow):
                 self.move(x, y)
         if geom.get("maximized"):
             QTimer.singleShot(0, self.showMaximized)
+        if geom.get("sidebar_collapsed"):
+            self.set_sidebar_collapsed(True, animate=False)
 
     def save_state(self) -> None:
         if not self.state_path:
@@ -331,7 +393,7 @@ class MainWindow(QMainWindow):
         try:
             with open(self.state_path, "w", encoding="utf-8") as fh:
                 json.dump({"width": g.width(), "height": g.height(), "x": g.x(), "y": g.y(),
-                           "maximized": maximized}, fh)
+                           "maximized": maximized, "sidebar_collapsed": bool(getattr(self, "sidebar_collapsed", False))}, fh)
         except OSError:
             pass
 

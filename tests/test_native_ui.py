@@ -759,6 +759,47 @@ class NativeUiTests(unittest.TestCase):
         finally:
             conn.close()
 
+    def test_04l_side_panel_collapses_and_expands_and_is_remembered(self) -> None:
+        import json
+        from PySide6.QtTest import QTest
+
+        win = self.win
+        win.set_sidebar_collapsed(False, animate=False)
+        self.assertEqual(win.side.width(), win.EXPANDED_WIDTH)
+        self.assertTrue(win.nav["requests"].text_label.isVisibleTo(win))
+        # the Ctrl+B action and the top-bar button both toggle it
+        self.assertTrue(any(a.shortcut().toString() == "Ctrl+B" for a in win.actions()))
+        win.menu_btn.click()
+        QTest.qWait(400)
+        self.assertTrue(win.sidebar_collapsed)
+        self.assertEqual(win.side.width(), win.COLLAPSED_WIDTH)
+        for b in win.nav.values():
+            self.assertFalse(b.text_label.isVisibleTo(win))
+            self.assertEqual(b.toolTip(), b.text())          # the label is still reachable as a tooltip
+            self.assertFalse(b.badge.isVisibleTo(win))
+        self.assertFalse(win.brand_text.isVisibleTo(win))
+        # navigation still works while collapsed
+        win.nav["patients"].click()
+        self.assertEqual(win.stack.currentWidget(), self._screen("patients"))
+        # remembered in the window-state file
+        with open(self.state, encoding="utf-8") as fh:
+            self.assertTrue(json.load(fh)["sidebar_collapsed"])
+        win2 = MainWindow(state_path=self.state)
+        self.assertTrue(win2.sidebar_collapsed)
+        self.assertEqual(win2.side.width(), win2.COLLAPSED_WIDTH)
+        win2.close()
+        # expand again: labels and count pills come back
+        win.toggle_sidebar()
+        QTest.qWait(400)
+        self.assertFalse(win.sidebar_collapsed)
+        self.assertEqual(win.side.width(), win.EXPANDED_WIDTH)
+        self.assertTrue(win.nav["patients"].text_label.isVisibleTo(win))
+        self.assertTrue(win.nav["patients"].badge.isVisibleTo(win))
+        self.assertEqual(win.nav["patients"].toolTip(), "")
+        with open(self.state, encoding="utf-8") as fh:
+            self.assertFalse(json.load(fh)["sidebar_collapsed"])
+        win.show_screen(0)
+
     def test_04_window_state_saved_and_restored(self) -> None:
         self.win.resize(1111, 777)
         self.win.save_state()

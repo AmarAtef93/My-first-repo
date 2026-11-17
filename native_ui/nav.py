@@ -55,6 +55,16 @@ class NavButton(QPushButton):
         self._restyle(self.isChecked())
         super().leaveEvent(ev)
 
+    def set_collapsed(self, collapsed: bool) -> None:
+        """Icon-only row (label and count hidden, label shown as a tooltip)."""
+        self.text_label.setVisible(not collapsed)
+        self._collapsed = collapsed
+        if collapsed:
+            self.badge.hide()
+        self.layout().setContentsMargins(0 if collapsed else 12, 0, 0 if collapsed else 12, 0)
+        self.layout().setAlignment(self.icon_label, Qt.AlignCenter if collapsed else Qt.Alignment())
+        self.setToolTip(self.text_label.text() if collapsed else "")
+
     def text(self) -> str:  # noqa: D102
         return self.text_label.text()
 
@@ -63,10 +73,12 @@ class NavButton(QPushButton):
 
     def set_badge(self, text: str, kind: str = "gray") -> None:
         """Show a small count pill ('' hides it)."""
-        if not text:
+        self._badge_text = text
+        if not text or getattr(self, "_collapsed", False):
             self.badge.hide()
             return
         self.badge.setText(text)
+        self._badge_text = text
         self.badge.setStyleSheet(f"{BADGE_STYLES.get(kind, BADGE_STYLES['gray'])} border-radius:9px; padding:1px 8px; "
                                  "font-size:8pt; font-weight:600;")
         self.badge.show()

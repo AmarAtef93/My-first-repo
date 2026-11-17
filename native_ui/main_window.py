@@ -15,6 +15,7 @@ from PySide6.QtWidgets import (
 from . import data
 from .screens.arrangement import ArrangementScreen
 from .screens.completed import CompletedScreen
+from .screens.dashboard import DashboardScreen
 from .screens.patients import PatientsScreen
 from .screens.requests import RequestsScreen
 
@@ -31,6 +32,7 @@ class MainWindow(QMainWindow):
         self.setMinimumSize(1024, 680)
 
         self.screens: list[tuple[str, str, Any]] = [
+            ("dashboard", "Dashboard", DashboardScreen()),
             ("requests", "Requests", RequestsScreen()),
             ("arrangement", "Arrangement", ArrangementScreen()),
             ("completed", "Completed Visits", CompletedScreen()),
@@ -73,6 +75,8 @@ class MainWindow(QMainWindow):
             self.nav[key] = btn
             self.stack.addWidget(screen)
             screen.changed.connect(self.refresh_all)
+            if hasattr(screen, "navigate"):
+                screen.navigate.connect(self.open_screen)
             screen.status.connect(lambda msg: self.statusBar().showMessage(msg, 6000))
         sl.addStretch(1)
         foot = QLabel("Local administrator")
@@ -110,6 +114,15 @@ class MainWindow(QMainWindow):
         self.nav[self.screens[index][0]].setChecked(True)
         self.screens[index][2].refresh()
 
+    def open_screen(self, key: str, search: str = "") -> None:
+        """Jump to a screen, optionally pre-filling its search box (used by Dashboard click-through)."""
+        for i, (k, _label, screen) in enumerate(self.screens):
+            if k == key:
+                if search and hasattr(screen, "search"):
+                    screen.search.setText(search)
+                self.show_screen(i)
+                return
+
     def refresh_all(self) -> None:
         self.screens[self.stack.currentIndex()][2].refresh()
         self.refresh_badges()
@@ -117,6 +130,7 @@ class MainWindow(QMainWindow):
     def refresh_badges(self) -> None:
         c = data.counts()
         labels = {
+            "dashboard": "Dashboard",
             "requests": f"Requests  ({c['new']})" if c["new"] else "Requests",
             "arrangement": f"Arrangement  ({c['arranging']})" if c["arranging"] else "Arrangement",
             "completed": "Completed Visits",

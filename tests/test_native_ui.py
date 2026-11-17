@@ -59,15 +59,19 @@ class NativeUiTests(unittest.TestCase):
         cls.pin = "NATIVE-T1"
         db.add_physio_patient(cls.pin, "Native Test Patient", 10, "physio", "0100000000", "Test", "مريض اختبار")
 
+    def _screen(self, key: str):
+        return next(s for k, _l, s in self.win.screens if k == key)
+
     def test_01_every_screen_loads_without_error(self) -> None:
         for i, (key, label, _screen) in enumerate(self.win.screens):
             self.win.show_screen(i)
             self.assertTrue(self.win.nav[key].isChecked(), label)
-        self.assertEqual(len(self.win.screens), 4)
+        self.assertEqual([k for k, _l, _s in self.win.screens],
+                         ["dashboard", "requests", "arrangement", "completed", "patients"])
 
     def test_02_request_lifecycle_through_the_ui(self) -> None:
-        req_screen = self.win.screens[0][2]
-        arr_screen = self.win.screens[1][2]
+        req_screen = self._screen("requests")
+        arr_screen = self._screen("arrangement")
         with _Quiet() as q:
             # Saving without a patient or services is refused with a message, not a crash.
             req_screen._submit(to_arrangement=False)
@@ -111,18 +115,41 @@ class NativeUiTests(unittest.TestCase):
             arr_screen._done()
         self.assertEqual(db.get_request(r["id"])["status"], "done")
 
-        completed = self.win.screens[2][2]
+        completed = self._screen("completed")
         completed.search.setText(self.pin)
         completed.refresh()
         self.assertEqual(len(completed.table.rows), 1)
         db.delete_request(r["id"])
 
     def test_03_patients_screen_lists_and_filters_arabic(self) -> None:
-        pat = self.win.screens[3][2]
+        pat = self._screen("patients")
         pat.refresh()
         pat.search.setText("اختبار")
         self.assertEqual([p["pin"] for p in pat.table.rows], [self.pin])
         pat.search.setText("")
+
+    def test_03b_dashboard_numbers_match_shared_queries_and_click_through(self) -> None:
+        import reports_queries
+        dash = self._screen("dashboard")
+        dash.refresh()
+        conn = db.get_connection()
+        try:
+            pending = conn.execute("SELECT COUNT(*) FROM hc_requests WHERE status='new'").fetchone()[0]
+            arranging = conn.execute("SELECT COUNT(*) FROM hc_requests WHERE status='arranging'").fetchone()[0]
+        finally:
+            conn.close()
+        self.assertEqual(dash.k_pending.value_label.text(), str(pending))
+        self.assertEqual(dash.k_arr.value_label.text(), str(arranging))
+        overdue = reports_queries.get_overdue_visits()
+        self.assertEqual(dash.k_overdue.value_label.text(), str(len(overdue)))
+        self.assertTrue(dash.tabs.tabText(0).startswith(f"Overdue ({len(overdue)})"))
+        unpaid = sum(float(u["remaining_amount"] or 0) for u in reports_queries.get_unpaid_balances())
+        self.assertEqual(dash.k_unpaid.value_label.text(), data.money(unpaid))
+        # Click-through pre-fills the target screen's search and shows it.
+        self.win.open_screen("patients", self.pin)
+        self.assertEqual(self.win.stack.currentWidget(), self._screen("patients"))
+        self.assertEqual([p["pin"] for p in self._screen("patients").table.rows], [self.pin])
+        self._screen("patients").search.setText("")
 
     def test_04_window_state_saved_and_restored(self) -> None:
         self.win.resize(1111, 777)

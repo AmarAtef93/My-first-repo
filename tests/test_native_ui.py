@@ -162,7 +162,27 @@ class NativeUiTests(unittest.TestCase):
         first = datetime.date.today().replace(day=1).isoformat()
         rev = reporting.revenue(first, datetime.date.today().isoformat())
         shared = reports_queries.get_revenue_summary(date_from=first, date_to=datetime.date.today().isoformat())
-        svc = rev.sections[0]
+        titles = [sec.heading for sec in rev.sections]
+        for needed in ("Summary", "By service", "By payment method", "By clinician (top 15)",
+                       "Top patients by billed amount"):
+            self.assertIn(needed, titles)
+        self.assertTrue(any(t.startswith("By ") and t in ("By day", "By week", "By month") for t in titles))
+        summ = next(sec for sec in rev.sections if sec.heading == "Summary")
+        if summ.rows:
+            row = summ.rows[0]
+            self.assertEqual(row["visits"], shared["totals"]["total_visits"])
+            self.assertAlmostEqual(row["billed"], float(shared["totals"]["total_amount"]), places=2)
+            self.assertAlmostEqual(row["avg"], round(row["billed"] / row["visits"], 2), places=2)
+            clin = next(sec for sec in rev.sections if sec.heading.startswith("By clinician"))
+            self.assertLessEqual(sum(r["visits"] for r in clin.rows), row["visits"])
+            top = next(sec for sec in rev.sections if sec.heading.startswith("Top patients"))
+            self.assertLessEqual(len(top.rows), 10)
+            self.assertEqual(top.rows, sorted(top.rows, key=lambda r: -r["billed"]))
+        self.assertTrue(rev.chart is not None)
+        # a service filter narrows every section to that service
+        nursing = reporting.revenue(first, datetime.date.today().isoformat(), "nursing")
+        self.assertEqual({r["service"] for r in next(sec for sec in nursing.sections if sec.heading == "By service").rows} - {"Nursing Services"}, set())
+        svc = next(sec for sec in rev.sections if sec.heading == "By service")
         self.assertEqual(svc.totals["visits"], shared["totals"]["total_visits"] or 0)
         self.assertAlmostEqual(sum(float(r["billed"] or 0) for r in svc.rows), float(shared["totals"]["total_amount"] or 0), places=2)
 

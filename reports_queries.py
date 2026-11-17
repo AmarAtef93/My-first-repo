@@ -423,3 +423,25 @@ def get_not_done_summary(conn: sqlite3.Connection | None = None, date_from: str 
     finally:
         if owns:
             conn.close()
+
+
+def get_top_patients(conn: sqlite3.Connection | None = None, date_from: str = "", date_to: str = "",
+                     service_type: str = "", staff_id: str = "", limit: int = 10) -> list[dict[str, Any]]:
+    """Patients with the most billed amount in a period."""
+    owns = conn is None
+    if owns:
+        conn = db_core.get_connection()
+    try:
+        extra, params = _visit_filters(date_from, date_to, service_type, staff_id)
+        rows = conn.execute(f"""
+            SELECT v.patient_pin, COALESCE(p.name, v.patient_pin) AS patient_name, COUNT(*) AS visits,
+                   ROUND(SUM(COALESCE(v.amount, 0)), 2) AS amount,
+                   ROUND(SUM(COALESCE(v.remaining_amount, 0)), 2) AS remaining
+            FROM clinical_visits v LEFT JOIN clinical_patients p ON p.pin = v.patient_pin
+            WHERE 1=1{extra}
+            GROUP BY v.patient_pin ORDER BY amount DESC, visits DESC LIMIT ?
+        """, [*params, int(limit)]).fetchall()
+        return [dict(r) for r in rows]
+    finally:
+        if owns:
+            conn.close()

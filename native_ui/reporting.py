@@ -43,6 +43,7 @@ class Report:
     sections: list[Section] = field(default_factory=list)
     landscape: bool = True
     footer: str = ""
+    chart: list[tuple[str, float, str]] | None = None   # (label, value, tooltip) bars shown above the tables
 
     def is_empty(self) -> bool:
         return not any(s.rows for s in self.sections)
@@ -94,25 +95,80 @@ def daily_schedule(date_iso: str) -> Report:
                   sections=[Section("", cols, out)])
 
 
-def revenue(date_from: str, date_to: str) -> Report:
-    rev = reports_queries.get_revenue_summary(date_from=date_from, date_to=date_to)
+def revenue(date_from: str, date_to: str, service_type: str = "") -> Report:
+    """Rich revenue report: headline numbers, service / payment / clinician / patient breakdowns and the trend."""
+    import datetime
+    q = {"date_from": date_from, "date_to": date_to, "service_type": service_type}
+    rev = reports_queries.get_revenue_summary(**q)
+    trend = reports_queries.get_visit_trend(**q)
+    clinicians = reports_queries.get_clinician_summary(limit=15, **q)
+    patients = reports_queries.get_top_patients(limit=10, **q)
+    nd = reports_queries.get_not_done_summary(**q)
     t = rev["totals"]
-    by_service = [{"service": data.service_name(r["service_type"]), "visits": r["visits"],
-                   "billed": r["total_amount"], "paid": r["total_paid"], "unpaid": r["total_remaining"]}
+    visits = int(t.get("total_visits") or 0)
+    billed, paid, unpaid_amt = float(t.get("total_amount") or 0), float(t.get("total_paid") or 0), float(t.get("total_remaining") or 0)
+
+    pts = [p for p in trend["points"]]
+    busiest = max(pts, key=lambda p: p["amount"]) if pts and any(p["amount"] for p in pts) else None
+    names = {"day": "day", "week": "week of", "month": "month"}
+    distinct_patients = sum(1 for _ in reports_queries.get_top_patients(limit=100000, **q))
+    summary_rows = [{
+        "visits": visits, "billed": billed, "paid": paid, "unpaid": unpaid_amt,
+        "rate": f"{100.0 * paid / billed:.1f}%" if billed else "—",
+        "avg": round(billed / visits, 2) if visits else 0,
+        "patients": distinct_patients,
+        "best": f"{names.get(trend['bucket'], '')} {busiest['key']}  ({data.money(busiest['amount'])})" if busiest else "—",
+    }]
+    sum_cols: list[Col] = [("visits", "Visits", "int"), ("billed", "Billed (EGP)", "money"), ("paid", "Paid (EGP)", "money"),
+                           ("unpaid", "Unpaid (EGP)", "money"), ("rate", "Collection rate", "text"),
+                           ("avg", "Average per visit (EGP)", "money"), ("patients", "Patients served", "int"),
+                           ("best", "Best period", "text")]
+
+    by_service = [{"service": data.service_name(r["service_type"]), "visits": r["visits"], "billed": r["total_amount"],
+                   "paid": r["total_paid"], "unpaid": r["total_remaining"],
+                   "avg": round(r["total_amount"] / r["visits"], 2) if r["visits"] else 0,
+                   "share": f"{100.0 * (r['total_amount'] or 0) / billed:.1f}%" if billed else "—"}
                   for r in rev["by_service"]]
-    by_pay = [{"method": r["payment_method"], "visits": r["visits"], "paid": r["total_paid"]}
-              for r in rev["by_payment_method"]]
     svc_cols: list[Col] = [("service", "Service", "text"), ("visits", "Visits", "int"), ("billed", "Billed (EGP)", "money"),
-                           ("paid", "Paid (EGP)", "money"), ("unpaid", "Unpaid (EGP)", "money")]
-    pay_cols: list[Col] = [("method", "Payment method", "text"), ("visits", "Visits", "int"), ("paid", "Paid (EGP)", "money")]
-    totals_svc = {"service": "Total", "visits": t.get("total_visits") or 0, "billed": t.get("total_amount") or 0,
-                  "paid": t.get("total_paid") or 0, "unpaid": t.get("total_remaining") or 0}
-    return Report(
-        "revenue", "Revenue summary", f"Visits dated {date_from or 'start'} to {date_to or 'today'}",
-        sections=[Section("By service", svc_cols, by_service, totals_svc),
-                  Section("By payment method", pay_cols, by_pay,
-                          {"method": "Total", "visits": t.get("total_visits") or 0, "paid": t.get("total_paid") or 0})],
-        landscape=False)
+                           ("paid", "Paid (EGP)", "money"), ("unpaid", "Unpaid (EGP)", "money"),
+                           ("avg", "Average per visit (EGP)", "money"), ("share", "Share of billed", "text")]
+    by_pay = [{"method": r["payment_method"], "visits": r["visits"], "paid": r["total_paid"],
+               "share": f"{100.0 * (r['total_paid'] or 0) / paid:.1f}%" if paid else "—"} for r in rev["by_payment_method"]]
+    pay_cols: list[Col] = [("method", "Payment method", "text"), ("visits", "Visits", "int"), ("paid", "Paid (EGP)", "money"),
+                           ("share", "Share of paid", "text")]
+    clin_rows = [{"clinician": r["staff_name"], "visits": r["visits"], "billed": r["amount"],
+                  "avg": round(r["amount"] / r["visits"], 2) if r["visits"] else 0} for r in clinicians]
+    clin_cols: list[Col] = [("clinician", "Clinician", "text"), ("visits", "Visits", "int"), ("billed", "Billed (EGP)", "money"),
+                            ("avg", "Average per visit (EGP)", "money")]
+    pat_rows = [{"patient": r["patient_name"], "pin": r["patient_pin"], "visits": r["visits"], "billed": r["amount"],
+                 "unpaid": r["remaining"]} for r in patients]
+    pat_cols: list[Col] = [("patient", "Patient", "text"), ("pin", "PIN", "text"), ("visits", "Visits", "int"),
+                           ("billed", "Billed (EGP)", "money"), ("unpaid", "Unpaid (EGP)", "money")]
+    label = {"day": "Day", "week": "Week starting", "month": "Month"}[trend["bucket"]] if trend["points"] else "Period"
+    trend_rows = [{"period": p["key"], "visits": p["visits"], "billed": p["amount"]} for p in trend["points"]]
+    trend_cols: list[Col] = [("period", label, "text"), ("visits", "Visits", "int"), ("billed", "Billed (EGP)", "money")]
+    lost = [{"reason": g["reason"], "count": g["count"], "amount": g["amount"]} for g in nd["by_reason"]]
+    lost_cols: list[Col] = [("reason", "Reason", "text"), ("count", "Requests", "int"), ("amount", "Value not realised (EGP)", "money")]
+
+    sections = [
+        Section("Summary", sum_cols, summary_rows if visits else []),
+        Section("By service", svc_cols, by_service,
+                {"service": "Total", "visits": visits, "billed": billed, "paid": paid, "unpaid": unpaid_amt,
+                 "avg": round(billed / visits, 2) if visits else 0} if by_service else None),
+        Section("By payment method", pay_cols, by_pay, {"method": "Total", "visits": visits, "paid": paid} if by_pay else None),
+        Section("By clinician (top 15)", clin_cols, clin_rows),
+        Section("Top patients by billed amount", pat_cols, pat_rows),
+        Section({"day": "By day", "week": "By week", "month": "By month"}.get(trend["bucket"], "By period"), trend_cols,
+                trend_rows, {"period": "Total", "visits": visits, "billed": billed} if trend_rows else None),
+    ]
+    if lost:
+        sections.append(Section(f"Not done in the period: {nd['count']} request(s)", lost_cols, lost,
+                                {"reason": "Total", "count": nd["count"], "amount": nd["amount"]}))
+    svc_text = f"  ·  {data.service_name(service_type)}" if service_type else ""
+    chart = [(p["key"][5:] if trend["bucket"] != "month" else p["key"], float(p["amount"]),
+              f"{p['key']}\n{p['visits']} visit(s)  ·  {data.money(p['amount'])} EGP") for p in trend["points"]]
+    return Report("revenue", "Revenue summary", f"Visits dated {date_from or 'start'} to {date_to or 'today'}{svc_text}",
+                  sections=sections, landscape=False, chart=chart)
 
 
 def unpaid() -> Report:

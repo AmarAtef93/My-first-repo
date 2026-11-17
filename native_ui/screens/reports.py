@@ -111,6 +111,21 @@ class ReportTab(QWidget):
         self._clear()
         meta = "   ·   ".join(f"{k}: {v}" for k, v in rep.meta)
         self.subtitle.setText("   ·   ".join(x for x in (rep.subtitle, meta) if x))
+        if rep.chart:
+            from ..widgets import BarChart
+            cbox = card()
+            cl = QVBoxLayout(cbox)
+            cl.setContentsMargins(10, 10, 10, 10)
+            head = QLabel("Billed over time (EGP)")
+            head.setStyleSheet("font-weight:600; font-size:11pt;")
+            cl.addWidget(head)
+            chart = BarChart()
+            chart.value_format = "{:,.0f}"
+            chart.clickable = False
+            chart.setFixedHeight(190)
+            chart.set_points([(a, v, i18n.tr(t)) for a, v, t in rep.chart])
+            cl.addWidget(chart)
+            self.body_lay.addWidget(cbox)
         for sec in rep.sections:
             box = card()
             lay = QVBoxLayout(box)
@@ -119,13 +134,14 @@ class ReportTab(QWidget):
                 h = QLabel(sec.heading)
                 h.setStyleSheet("font-weight:600; font-size:11pt;")
                 lay.addWidget(h)
-            cols = [Column(k, t, 120, _ALIGN.get(kind, "left"),
-                           fmt=(lambda v, r, kind=kind: reporting.fmt(v, kind)),
-                           stretch=(i == 0 or kind == "text" and i == 1))
+            first_text = next((i for i, (_k, _t, kind) in enumerate(sec.columns) if kind == "text"), len(sec.columns) - 1)
+            cols = [Column(k, t, max(110, 8 * len(i18n.tr(t)) + 34), _ALIGN.get(kind, "left"),
+                           fmt=(lambda v, r, kind=kind: reporting.fmt(v, kind)), stretch=(i == first_text))
                     for i, (k, t, kind) in enumerate(sec.columns)]
             table = DataTable(cols, "No data for this selection.")
             table.set_rows(list(sec.rows) + ([sec.totals] if sec.totals else []))
-            table.setMinimumHeight(min(420, 60 + 30 * (len(sec.rows) + 2)))
+            # fixed height: the page scrolls instead of squeezing the tables on top of each other
+            table.setFixedHeight(min(380, 48 + 30 * (len(sec.rows) + (1 if sec.totals else 0)) + 6))
             lay.addWidget(table)
             self.body_lay.addWidget(box)
         self.body_lay.addStretch(1)
@@ -171,9 +187,15 @@ class ReportsScreen(Screen):
         today = QDate.currentDate()
         self.rev_from = self._date_edit(QDate(today.year(), today.month(), 1))
         self.rev_to = self._date_edit(today)
+        self.rev_service = QComboBox()
+        self.rev_service.addItem("All services", "")
+        for key, name in data.services():
+            self.rev_service.addItem(name, key)
         self.t_rev = ReportTab(self, lambda: reporting.revenue(self.rev_from.date().toString("yyyy-MM-dd"),
-                                                               self.rev_to.date().toString("yyyy-MM-dd")),
-                               [QLabel("From"), self.rev_from, QLabel("To"), self.rev_to], "revenue")
+                                                               self.rev_to.date().toString("yyyy-MM-dd"),
+                                                               self.rev_service.currentData() or ""),
+                               [QLabel("From"), self.rev_from, QLabel("To"), self.rev_to, self.rev_service], "revenue")
+        self.rev_service.currentIndexChanged.connect(self.t_rev.refresh)
         self.rev_from.dateChanged.connect(self.t_rev.refresh)
         self.rev_to.dateChanged.connect(self.t_rev.refresh)
 

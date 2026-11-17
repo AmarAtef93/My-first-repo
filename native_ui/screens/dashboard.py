@@ -334,7 +334,7 @@ class DashboardScreen(Screen):
         self.overdue.table.doubleClicked.connect(self._open_overdue)
         self.nearing = DataTable([
             Column("patient_name", "Patient", stretch=True),
-            Column("service_type", "Service", 110, fmt=lambda v, r: data.service_name(v)),
+            Column("service_type", "Service", 170, fmt=lambda v, r: data.service_name(v)),
             Column("completed_sessions", "Done", 70, "right"),
             Column("package_total", "Package", 80, "right"),
             Column("remaining", "Left", 70, "right"),
@@ -343,7 +343,7 @@ class DashboardScreen(Screen):
         self.unpaid = DataTable([
             Column("patient_name", "Patient", stretch=True),
             Column("visit_date", "Visit date", 95, fmt=lambda v, r: str(v or "")[:10]),
-            Column("service_type", "Service", 110, fmt=lambda v, r: data.service_name(v)),
+            Column("service_type", "Service", 170, fmt=lambda v, r: data.service_name(v)),
             Column("remaining_amount", "Remaining (EGP)", 120, "right", fmt=lambda v, r: data.money(v)),
             Column("receipt_number", "Receipt #", 130, fmt=lambda v, r: v or "—"),
         ], "No unpaid balances.")

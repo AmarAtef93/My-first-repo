@@ -73,7 +73,7 @@ class NotDoneScreen(Screen):
             Column("id", "Request", 120),
             Column("received_at", "Requested", 90, fmt=lambda v, r: str(v or "")[:10]),
             Column("patient_name", "Patient", stretch=True),
-            Column("service_type", "Service", 130, fmt=lambda v, r: data.service_name(v)),
+            Column("service_type", "Service", 170, fmt=lambda v, r: data.service_name(v)),
             Column("not_done_reason", "Reason", 230, fmt=lambda v, r: v or "—"),
             Column("category", "Type", 110, fmt=lambda v, r: v or "—"),
             Column("not_done_stage", "Stage", 100, fmt=lambda v, r: str(v or "").replace("_", " ").title()),

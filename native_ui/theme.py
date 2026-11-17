@@ -58,6 +58,7 @@ QPushButton#chip:checked {{ background: {PRIMARY}; color: #ffffff; border: 1px s
 QTableWidget {{ background: {SURFACE}; border: 1px solid {BORDER}; border-radius: 6px;
     gridline-color: #edf1f6; alternate-background-color: #f8fafd; selection-background-color: #d6e9f7;
     selection-color: {TEXT}; }}
+QTableWidget::item {{ padding: 0 8px; }}
 QHeaderView::section {{ background: #eaf0f8; border: none; border-bottom: 1px solid {BORDER};
     padding: 7px 8px; font-weight: 600; color: #33415a; }}
 QTabBar::tab {{ background: transparent; padding: 8px 14px; border-bottom: 2px solid transparent; color: {MUTED}; }}

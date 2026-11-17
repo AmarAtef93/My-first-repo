@@ -183,7 +183,7 @@ class RequestsScreen(Screen):
             Column("id", "Request", 120),
             Column("received_at", "Received", 90, fmt=lambda v, r: str(v or "")[:10]),
             Column("patient_name", "Patient", stretch=True),
-            Column("service_type", "Service", 110, fmt=lambda v, r: data.service_name(v)),
+            Column("service_type", "Service", 170, fmt=lambda v, r: data.service_name(v)),
             Column("total_amount", "Amount", 90, "right", fmt=lambda v, r: data.money(v)),
             Column("priority", "Priority", 70, fmt=lambda v, r: str(v or "").title()),
         ], "No pending requests.")

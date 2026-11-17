@@ -64,13 +64,13 @@ class ArrangementScreen(Screen):
         self.table = DataTable([
             Column("id", "Request", 110),
             Column("patient_name", "Patient", stretch=True),
-            Column("service_type", "Service", 110, fmt=lambda v, r: data.service_name(v)),
-            Column("staff_name", "Clinician", 170, fmt=lambda v, r: v or "—"),
-            Column("scheduled_at", "Visit date", 95, fmt=lambda v, r: str(v or "")[:10] or "—"),
-            Column("receipt_number", "Receipt #", 130,
+            Column("service_type", "Service", 170, fmt=lambda v, r: data.service_name(v)),
+            Column("staff_name", "Clinician", stretch=True, fmt=lambda v, r: v or "—"),
+            Column("scheduled_at", "Visit date", 110, fmt=lambda v, r: str(v or "")[:10] or "—"),
+            Column("receipt_number", "Receipt #", 160,
                    fmt=lambda v, r: (v or "—") + ("  (duplicate)" if r.get("is_duplicate_receipt") else "")),
-            Column("payment_method", "Payment", 90),
-            Column("total_amount", "Amount", 90, "right", fmt=lambda v, r: data.money(v)),
+            Column("payment_method", "Payment", 100),
+            Column("total_amount", "Amount", 110, "right", fmt=lambda v, r: data.money(v)),
         ], "No requests in arrangement.")
         self.table.table.doubleClicked.connect(lambda *_: self._edit())
         lay.addWidget(self.table)

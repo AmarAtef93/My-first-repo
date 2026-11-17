@@ -112,6 +112,10 @@ def main() -> int:
     for query in ("a", "REQ", "zzzzzz"):  # results, mixed kinds, and the empty state
         pal.box.setText(query)
         seen |= collect(pal)
+    from native_ui.screens.patients import MergeDialog
+    sample = [{"pin": "A1", "name": "Sample One", "name_ar": "", "phone": "", "visits_count": 2, "requests_count": 1, "is_temp_pin": False},
+              {"pin": "WA-2", "name": "Sample One", "name_ar": "", "phone": "", "visits_count": 0, "requests_count": 3, "is_temp_pin": True}]
+    dialogs.append(MergeDialog(win, sample))
     for d in dialogs:
         seen |= collect(d)
     bad = untranslated(seen)

@@ -1207,7 +1207,7 @@ def get_patient_data_log() -> dict[str, Any]:
         for rr in conn.execute(
             """SELECT patient_pin,
                       COUNT(*) AS requests_count,
-                      SUM(CASE WHEN status = 'received' THEN 1 ELSE 0 END) AS received_count,
+                      SUM(CASE WHEN status IN ('new', 'received') THEN 1 ELSE 0 END) AS received_count,
                       SUM(CASE WHEN status = 'arranging' AND is_legacy = 0 THEN 1 ELSE 0 END) AS arranging_count,
                       SUM(CASE WHEN status = 'not_done' THEN 1 ELSE 0 END) AS not_done_count,
                       MAX(requested_at) AS last_request_date
@@ -1302,6 +1302,8 @@ def merge_physio_patients(
         ).fetchone()
         if not tgt_row:
             raise ValueError(f"Target patient PIN '{clean_target}' was not found.")
+        # A merge deletes patient records and cannot be undone by hand: fail closed without a backup.
+        merge_backup = backup_database(reason="pre_merge")["filename"]
 
         merged_phone = str(tgt_row["phone"] or "").strip()
         merged_district = str(tgt_row["district"] or "").strip()
@@ -1376,6 +1378,12 @@ def merge_physio_patients(
                         )
                 conn.execute("DELETE FROM homecare_patient_targets WHERE patient_pin = ?", (src_pin,))
                 conn.execute("DELETE FROM clinical_patients WHERE pin = ?", (src_pin,))
+                log_audit_event(
+                    conn, "patient", clean_target, "merge",
+                    old_value={"merged_pin": src_pin, "merged_name": str(src_row["name"])},
+                    new_value={"target_pin": clean_target, "pre_merge_backup": merge_backup},
+                    note=f"Merged patient {src_pin} ({src_row['name']}) into {clean_target} ({tgt_row['name']})",
+                )
                 merged_count += 1
 
             conn.execute(
@@ -1393,6 +1401,7 @@ def merge_physio_patients(
             "merged_count": merged_count,
             "visits_moved": visits_moved,
             "requests_moved": requests_moved,
+            "backup": merge_backup,
         }
         return res
     finally:

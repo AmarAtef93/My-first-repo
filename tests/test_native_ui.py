@@ -665,6 +665,116 @@ class NativeUiTests(unittest.TestCase):
         tab.clear_stops()
         self.assertEqual(tab.legs.rows, [])
 
+    def test_04j_patient_merge_hub_filters_preview_backup_audit_and_atomic_merge(self) -> None:
+        import db_core
+        from native_ui.screens import patients as pat_mod
+        from native_ui.screens.patients import MergeDialog, suggest_target
+
+        # Three records: a real PIN, a WhatsApp temp PIN for the same person, and an unrelated patient.
+        db.add_physio_patient("MRG-A", "Merge Person Test", 5, "physio", "01012345678", "", "")
+        db.add_physio_patient("WA-MRG-B", "Merge Person Test", 0, "physio", "", "Smouha", "شخص للدمج")
+        db.add_physio_patient("MRG-C", "Someone Else Entirely", 5)
+        conn = db.get_connection()
+        try:
+            with conn:
+                for pin, n in (("MRG-A", 2), ("WA-MRG-B", 3)):
+                    for i in range(n):
+                        cur = conn.execute(
+                            "INSERT INTO clinical_visits (patient_pin, doctor_id, visit_date, next_visit_date, notes, created_at, "
+                            "service_type, receipt_number, service_code, service_name, amount, payment_method, amount_paid, "
+                            "remaining_amount, duty_status) VALUES (?, '', ?, ?, '', 0, 'nursing', ?, 'EGHOC-0089', 'Visit', 100, "
+                            "'Cash', 100, 0, 'On Duty')",
+                            (pin, f"2026-10-0{i + 1}", f"2026-10-0{i + 1}", f"MRG-RCPT-{pin}-{i}"))
+                        db_core.sync_visit_to_request(conn, cur.lastrowid)
+        finally:
+            conn.close()
+
+        screen = self._screen("patients")
+        screen.refresh()
+        # registry hints: same normalised name flags both records, the third is not flagged
+        by_pin = {p["pin"]: p for p in screen._all}
+        self.assertTrue(by_pin["MRG-A"]["is_potential_duplicate"] and by_pin["WA-MRG-B"]["is_potential_duplicate"])
+        self.assertFalse(by_pin["MRG-C"]["is_potential_duplicate"])
+        self.assertTrue(by_pin["WA-MRG-B"]["is_temp_pin"] and not by_pin["MRG-A"]["is_temp_pin"])
+        self.assertEqual((by_pin["MRG-A"]["visits_count"], by_pin["WA-MRG-B"]["visits_count"]), (2, 3))
+
+        # filters
+        screen.filter.setCurrentIndex(screen.filter.findData("duplicates"))
+        self.assertTrue({"MRG-A", "WA-MRG-B"} <= {r["pin"] for r in screen.table.rows})
+        self.assertNotIn("MRG-C", {r["pin"] for r in screen.table.rows})
+        screen.filter.setCurrentIndex(screen.filter.findData("temp"))
+        self.assertTrue(all(r["is_temp_pin"] for r in screen.table.rows))
+        screen.filter.setCurrentIndex(screen.filter.findData("requests"))
+        self.assertTrue(all(r["requests_count"] > 0 for r in screen.table.rows))
+        screen.filter.setCurrentIndex(0)
+        screen.search.setText("Merge Person")
+        self.assertEqual({r["pin"] for r in screen.table.rows}, {"MRG-A", "WA-MRG-B"})
+
+        # the merge button needs two or more selected rows
+        self.assertFalse(screen.merge_btn.isEnabled())
+        screen.table.table.selectRow(0)
+        self.assertFalse(screen.merge_btn.isEnabled())
+        screen.table.table.selectAll()
+        self.assertTrue(screen.merge_btn.isEnabled())
+
+        # the dialog proposes keeping the real PIN even though the temp PIN has more visits
+        rows = [by_pin["MRG-A"], by_pin["WA-MRG-B"]]
+        self.assertEqual(suggest_target(rows)["pin"], "MRG-A")
+        dlg = MergeDialog(self.win, rows)
+        self.assertEqual((dlg.target_pin(), dlg.source_pins()), ("MRG-A", ["WA-MRG-B"]))
+        self.assertIn("3 visit(s)", dlg.result.text())
+        dlg.keep.setCurrentIndex(dlg.keep.findData("WA-MRG-B"))
+        self.assertEqual(dlg.source_pins(), ["MRG-A"])
+        dlg.keep.setCurrentIndex(dlg.keep.findData("MRG-A"))
+
+        # guarded failures change nothing and make no backup
+        backups_before = len(db.list_database_backups())
+        with self.assertRaises(ValueError):
+            db.merge_physio_patients(["WA-MRG-B"], "NO-SUCH-TARGET")
+        with self.assertRaises(ValueError):
+            db.merge_physio_patients([], "MRG-A")
+        with self.assertRaises(ValueError):
+            db.merge_physio_patients(["MRG-A"], "MRG-A")
+        self.assertEqual(len(db.list_database_backups()), backups_before)
+        self.assertEqual(len(db.get_connection().execute(
+            "SELECT 1 FROM clinical_patients WHERE pin IN ('MRG-A','WA-MRG-B')").fetchall()), 2)
+
+        # merge through the screen
+        orig_dialog_exec, orig_confirm = MergeDialog.exec, pat_mod.confirm
+        self.addCleanup(lambda: setattr(MergeDialog, "exec", orig_dialog_exec))
+        self.addCleanup(lambda: setattr(pat_mod, "confirm", orig_confirm))
+        MergeDialog.exec = lambda self_: 1  # accept with the suggested target
+        pat_mod.confirm = lambda *a, **k: True
+        with _Quiet() as q:
+            screen._merge()
+            self.assertTrue(any("Merge complete" in m for m in q.shown), q.shown)
+
+        conn = db.get_connection()
+        try:
+            self.assertIsNone(conn.execute("SELECT 1 FROM clinical_patients WHERE pin='WA-MRG-B'").fetchone())
+            self.assertEqual(conn.execute("SELECT COUNT(*) FROM clinical_visits WHERE patient_pin='MRG-A'").fetchone()[0], 5)
+            self.assertEqual(conn.execute("SELECT COUNT(*) FROM clinical_visits WHERE patient_pin='WA-MRG-B'").fetchone()[0], 0)
+            self.assertEqual(conn.execute("SELECT COUNT(*) FROM hc_requests WHERE patient_pin='MRG-A'").fetchone()[0], 5)
+            self.assertEqual(conn.execute("SELECT COUNT(*) FROM hc_requests WHERE patient_pin='WA-MRG-B'").fetchone()[0], 0)
+            kept = dict(conn.execute("SELECT name, name_ar, phone, district, target_sessions FROM clinical_patients "
+                                     "WHERE pin='MRG-A'").fetchone())
+            # kept record's own data wins; blanks are filled from the merged record
+            self.assertEqual(kept["phone"], "01012345678")
+            self.assertEqual(kept["district"], "Smouha")
+            self.assertEqual(kept["name_ar"], "شخص للدمج")
+            self.assertEqual(kept["target_sessions"], 5)
+            self.assertEqual(conn.execute("SELECT COUNT(*) FROM hc_request_events WHERE event_type='PATIENT_MERGED'").fetchone()[0] >= 3, True)
+        finally:
+            conn.close()
+        self.assertEqual(len(db.list_database_backups()), backups_before + 1)
+        from native_ui.screens.tools import backup_reason
+        self.assertTrue(any(backup_reason(b["filename"]) == "pre merge" for b in db.list_database_backups()))
+        events = db_core.query_audit_events(record_type="patient", limit=10)
+        self.assertTrue(any(e["action"] == "merge" and e["record_id"] == "MRG-A" for e in events))
+        screen.refresh()
+        self.assertNotIn("WA-MRG-B", {p["pin"] for p in screen._all})
+        screen.search.setText("")
+
     def test_05_no_web_stack_in_native_entry(self) -> None:
         # The native entry point must not import the web server or webview.
         import ast

@@ -70,6 +70,16 @@ EXTRA: dict[str, str] = {
     "Raml Station Medical Center": "مركز محطة الرمل الطبي", "Moharam Bek Hospital Hub": "مركز مستشفى محرم بك",
     "Louran Hospital Hub": "مركز مستشفى لوران", "Miami East Medical Hub": "مركز ميامي الطبي (شرق)",
     "Agami West Medical Hub": "مركز العجمي الطبي (غرب)",
+    # patient merge hub
+    "All patients": "كل المرضى", "With completed visits": "لديهم زيارات مكتملة", "With intake requests": "لديهم طلبات",
+    "WhatsApp / temporary PINs": "أرقام واتساب / مؤقتة", "Possible duplicates": "تكرار محتمل", "Flags": "علامات",
+    "Possible duplicate": "تكرار محتمل", "Temporary PIN": "رقم مؤقت", "Merge selected…": "دمج المحدد…",
+    "Keep": "إبقاء", "Merge and delete": "دمج وحذف", "Merge": "دمج", "Merge patients": "دمج المرضى",
+    "Patient to keep": "المريض المراد إبقاؤه", "Select patients": "اختر مرضى",
+    "Select two or more patients to merge.": "اختر مريضين أو أكثر للدمج.", "Merge complete": "اكتمل الدمج",
+    "Merge failed": "فشل الدمج", "Visits": "الزيارات", "Requests": "الطلبات",
+    "The record you keep stays; the others are merged into it and then deleted. Their visits and requests move to the kept patient, and a missing phone, district, Arabic name or session target is filled in from them. A backup is made first.":
+        "يبقى السجل الذي تختاره، وتُدمج السجلات الأخرى فيه ثم تُحذف. تنتقل زياراتها وطلباتها إلى المريض المُبقى، ويُستكمل منها أي هاتف أو منطقة أو اسم عربي أو هدف جلسات ناقص. تُؤخذ نسخة احتياطية أولًا.",
     # reports
     "Visit route plan": "خطة مسار الزيارات", "Planning estimate, not live traffic.": "تقدير تخطيطي وليس حركة مرور مباشرة.",
 }

@@ -256,6 +256,16 @@ TEMPLATES: list[tuple[str, str]] = [
     ("{} patients, {} new, {} in arrangement, {} done, {} not done", "{} مريض، {} جديد، {} قيد الجدولة، {} مكتمل، {} لم يتم"),
     ("Daily schedule — {}", "الجدول اليومي — {}"),
     ("Total: {} EGP", "الإجمالي: {} ج.م"),
+    ("Total patients: {}", "إجمالي المرضى: {}"), ("Clinical PINs: {}", "الأرقام الطبية: {}"),
+    ("WhatsApp / temporary PINs: {}", "أرقام واتساب / المؤقتة: {}"), ("Possible duplicates: {}", "تكرار محتمل: {}"),
+    ("{}  ·  {}  ·  {} visit(s), {} request(s)", "{}  ·  {}  ·  {} زيارة، {} طلب"),
+    ("{} record(s) will be merged: {} visit(s) and {} request(s) move to {}.",
+     "سيتم دمج {} سجل: تنتقل {} زيارة و{} طلب إلى {}."),
+    ("Merge {} record(s) into {} and delete them? A backup is made first.", "دمج {} سجل في {} وحذفها؟ تُؤخذ نسخة احتياطية أولًا."),
+    ("{} record(s) merged into {}: {} visit(s) and {} request(s) moved.\nBackup made first: {}",
+     "تم دمج {} سجل في {}: انتقلت {} زيارة و{} طلب.\nالنسخة الاحتياطية المأخوذة أولًا: {}"),
+    ("Merged {} patient record(s) into {}", "تم دمج {} سجل مريض في {}"),
+    ("{}\n\nNothing was changed.", "{}\n\nلم يتغير شيء."),
 ]
 
 

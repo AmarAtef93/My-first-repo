@@ -119,16 +119,35 @@ def card() -> QFrame:
     return f
 
 
-def kpi(value: str, label: str) -> QFrame:
-    f = card()
-    lay = QVBoxLayout(f)
-    lay.setContentsMargins(16, 12, 16, 12)
+def kpi(value: str, label: str, accent: str = "", icon: str = "") -> QFrame:
+    """Metric card. With `accent`/`icon` it gets the coloured left edge and tinted icon tile of the old design."""
+    from . import icons
+    f = QFrame()
+    f.setObjectName("kpiCard")
+    if accent:
+        f.setStyleSheet(f"QFrame#kpiCard {{ border-left: 4px solid {accent}; }}")
+    row = QHBoxLayout(f)
+    row.setContentsMargins(14, 12, 14, 12)
+    row.setSpacing(12)
+    if icon:
+        tile = QLabel()
+        tile.setObjectName("kpiTile")
+        tile.setFixedSize(42, 42)
+        tile.setAlignment(Qt.AlignCenter)
+        c = QColor(accent or "#0369a1")
+        tile.setStyleSheet(f"QLabel#kpiTile {{ background: rgba({c.red()},{c.green()},{c.blue()},0.13); border-radius: 10px; }}")
+        tile.setPixmap(icons.pixmap(icon, 22, accent or "#0369a1"))
+        row.addWidget(tile)
+    col = QVBoxLayout()
+    col.setSpacing(0)
     v = QLabel(value)
     v.setObjectName("kpiValue")
     lab = QLabel(label)
     lab.setObjectName("kpiLabel")
-    lay.addWidget(v)
-    lay.addWidget(lab)
+    lab.setWordWrap(True)
+    col.addWidget(v)
+    col.addWidget(lab)
+    row.addLayout(col, 1)
     f.value_label = v  # type: ignore[attr-defined]
     return f
 
@@ -187,6 +206,7 @@ class BarChart(QWidget):
         return 10 * mag
 
     def paintEvent(self, _ev) -> None:  # noqa: N802
+        import math
         from PySide6.QtCore import QRectF
         from PySide6.QtGui import QFont, QPainter, QPen
 
@@ -218,7 +238,8 @@ class BarChart(QWidget):
         bar_w = max(2.0, min(34.0, slot * 0.7))
         p.setPen(Qt.NoPen)
         p.setBrush(QColor("#0b6ea8"))
-        step = max(1, int(round(48 / max(1.0, slot))))
+        widest = max(p.fontMetrics().horizontalAdvance(lab) for lab, _v, _t in self.points) + 10
+        step = max(1, int(math.ceil(widest / max(1.0, slot))))
         for i, (lab, val, _tip) in enumerate(self.points):
             x = area.left() + slot * i + (slot - bar_w) / 2
             h = area.height() * (val / peak)
@@ -227,7 +248,7 @@ class BarChart(QWidget):
                 p.drawRoundedRect(QRectF(x, area.bottom() - h, bar_w, h), 2, 2)
             if i % step == 0 or i == n - 1:
                 p.setPen(QColor("#64748b"))
-                p.drawText(QRectF(x - 22 + bar_w / 2, area.bottom() + 3, 44, 16), Qt.AlignCenter, lab)
+                p.drawText(QRectF(x + bar_w / 2 - widest / 2, area.bottom() + 3, widest, 16), Qt.AlignCenter, lab)
                 p.setPen(Qt.NoPen)
         p.end()
 

@@ -1,0 +1,63 @@
+"""Sidebar navigation button: outline icon, label, and an optional count badge (like the old design)."""
+
+from __future__ import annotations
+
+from PySide6.QtCore import Qt
+from PySide6.QtWidgets import QHBoxLayout, QLabel, QPushButton
+
+from . import icons
+
+BADGE_STYLES = {
+    "blue": "background:#0ea5e9; color:#ffffff;",
+    "orange": "background:#d97706; color:#ffffff;",
+    "gray": "background:#334155; color:#e2e8f0;",
+}
+
+
+class NavButton(QPushButton):
+    """A checkable sidebar row. `text()` / `setText()` address the label so callers treat it like a button."""
+
+    def __init__(self, label: str, icon_name: str) -> None:
+        super().__init__()
+        self.setObjectName("nav")
+        self.setCheckable(True)
+        self.setCursor(Qt.PointingHandCursor)
+        self.icon_name = icon_name
+        row = QHBoxLayout(self)
+        row.setContentsMargins(12, 0, 12, 0)
+        row.setSpacing(10)
+        self.icon_label = QLabel()
+        self.icon_label.setFixedSize(22, 22)
+        self.icon_label.setAttribute(Qt.WA_TransparentForMouseEvents)
+        self.text_label = QLabel(label.replace("&&", "&"))  # a QLabel has no shortcut marker to escape
+        self.text_label.setAttribute(Qt.WA_TransparentForMouseEvents)
+        self.badge = QLabel("")
+        self.badge.setAttribute(Qt.WA_TransparentForMouseEvents)
+        self.badge.hide()
+        row.addWidget(self.icon_label)
+        row.addWidget(self.text_label, 1)
+        row.addWidget(self.badge)
+        self.toggled.connect(self._restyle)
+        self._restyle(False)
+
+    def _restyle(self, checked: bool) -> None:
+        color = "#ffffff" if checked else "#cbd5e1"
+        self.icon_label.setPixmap(icons.pixmap(self.icon_name, 20, color))
+        weight = "600" if checked else "400"
+        self.text_label.setStyleSheet(f"color:{'#ffffff' if checked else '#e2e8f0'}; font-weight:{weight}; background:transparent;")
+
+    def text(self) -> str:  # noqa: D102
+        return self.text_label.text()
+
+    def setText(self, text: str) -> None:  # noqa: N802, D102
+        self.text_label.setText(text.replace("&&", "&"))
+
+    def set_badge(self, text: str, kind: str = "gray") -> None:
+        """Show a small count pill ('' hides it)."""
+        if not text:
+            self.badge.hide()
+            return
+        self.badge.setText(text)
+        self.badge.setStyleSheet(f"{BADGE_STYLES.get(kind, BADGE_STYLES['gray'])} border-radius:9px; padding:1px 8px; "
+                                 "font-size:8pt; font-weight:600;")
+        self.badge.show()

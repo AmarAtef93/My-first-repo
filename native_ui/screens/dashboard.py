@@ -71,12 +71,12 @@ class DashboardScreen(Screen):
         root.addWidget(self._filter_bar())
 
         row = QHBoxLayout()
-        self.k_pending = kpi("0", "Pending intake")
-        self.k_arr = kpi("0", "In arrangement")
-        self.k_overdue = kpi("0", "Overdue visits")
-        self.k_done = kpi("0", "Visits in period")
-        self.k_rev = kpi("0.00", "Billed in period (EGP)")
-        self.k_unpaid = kpi("0.00", "Unpaid in period (EGP)")
+        self.k_pending = kpi("0", "Pending intake", "#0369a1", "requests")
+        self.k_arr = kpi("0", "In arrangement", "#0284c7", "calendar")
+        self.k_overdue = kpi("0", "Overdue visits", "#b91c1c", "alert")
+        self.k_done = kpi("0", "Visits in period", "#15803d", "check")
+        self.k_rev = kpi("0.00", "Billed in period (EGP)", "#0f766e", "coin")
+        self.k_unpaid = kpi("0.00", "Unpaid in period (EGP)", "#b45309", "clock")
         for k in (self.k_pending, self.k_arr, self.k_overdue, self.k_done, self.k_rev, self.k_unpaid):
             row.addWidget(k)
         root.addLayout(row)

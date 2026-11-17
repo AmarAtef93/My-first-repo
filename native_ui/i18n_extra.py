@@ -89,6 +89,7 @@ EXTRA: dict[str, str] = {
     "Billed in period (EGP)": "المفوتر في الفترة (ج.م)", "Unpaid in period (EGP)": "غير المسدد في الفترة (ج.م)",
     "By clinician": "حسب الأخصائي", "By payment": "حسب طريقة الدفع", "Paid": "المسدد", "Breakdown": "التفاصيل",
     "No visits in this period.": "لا توجد زيارات في هذه الفترة.",
+    "Admin": "مسؤول",
     # reports
     "Visit route plan": "خطة مسار الزيارات", "Planning estimate, not live traffic.": "تقدير تخطيطي وليس حركة مرور مباشرة.",
 }

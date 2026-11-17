@@ -28,10 +28,10 @@ class RequestsScreen(Screen):
         root.addLayout(title_row("Requests"))
 
         kpis = QHBoxLayout()
-        self.k_pending = kpi("0", "Pending intake")
-        self.k_urgent = kpi("0", "Urgent")
-        self.k_value = kpi("0.00", "Pending value (EGP)")
-        self.k_arr = kpi("0", "In arrangement")
+        self.k_pending = kpi("0", "Pending intake", "#0369a1", "requests")
+        self.k_urgent = kpi("0", "Urgent", "#b91c1c", "bell")
+        self.k_value = kpi("0.00", "Pending value (EGP)", "#15803d", "coin")
+        self.k_arr = kpi("0", "In arrangement", "#0284c7", "calendar")
         for k in (self.k_pending, self.k_urgent, self.k_value, self.k_arr):
             kpis.addWidget(k)
         root.addLayout(kpis)

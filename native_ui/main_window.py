@@ -7,12 +7,14 @@ import os
 from typing import Any
 
 from PySide6.QtCore import QLocale, Qt, QTimer
-from PySide6.QtGui import QAction, QIcon, QKeySequence
+from PySide6.QtGui import QAction, QIcon, QKeySequence, QPixmap
 from PySide6.QtWidgets import (
-    QApplication, QButtonGroup, QHBoxLayout, QLabel, QMainWindow, QPushButton, QStackedWidget, QVBoxLayout, QWidget,
+    QApplication, QButtonGroup, QFrame, QHBoxLayout, QLabel, QMainWindow, QPushButton, QStackedWidget, QVBoxLayout,
+    QWidget,
 )
 
-from . import data, i18n, search, theme
+from . import data, i18n, icons, reporting, search, theme
+from .nav import NavButton
 from .palette import Palette
 from .screens.arrangement import ArrangementScreen
 from .screens.completed import CompletedScreen
@@ -55,30 +57,49 @@ class MainWindow(QMainWindow):
 
         side = QWidget()
         side.setObjectName("sidebar")
-        side.setFixedWidth(230)
+        side.setFixedWidth(240)
         sl = QVBoxLayout(side)
-        sl.setContentsMargins(0, 18, 0, 10)
+        sl.setContentsMargins(0, 16, 0, 10)
         sl.setSpacing(0)
+
+        # brand: logo tile + two-line name, as in the old sidebar
+        brand_row = QHBoxLayout()
+        brand_row.setContentsMargins(14, 0, 14, 16)
+        brand_row.setSpacing(10)
+        tile = QFrame()
+        tile.setObjectName("logoTile")
+        tile.setFixedSize(42, 42)
+        tl = QVBoxLayout(tile)
+        tl.setContentsMargins(5, 5, 5, 5)
+        logo = QLabel()
+        logo.setAlignment(Qt.AlignCenter)
+        lp = reporting.logo_path()
+        if lp:
+            logo.setPixmap(QPixmap(lp).scaled(32, 32, Qt.KeepAspectRatio, Qt.SmoothTransformation))
+        tl.addWidget(logo)
+        names = QVBoxLayout()
+        names.setSpacing(0)
         brand = QLabel("Home Care Portal")
         brand.setObjectName("brand")
-        brand.setContentsMargins(16, 0, 16, 0)
         sub = QLabel("Saudi German Hospital Alexandria")
         sub.setObjectName("brandSub")
-        sub.setContentsMargins(16, 0, 16, 14)
-        sl.addWidget(brand)
-        sl.addWidget(sub)
+        sub.setWordWrap(True)
+        names.addWidget(brand)
+        names.addWidget(sub)
+        brand_row.addWidget(tile)
+        brand_row.addLayout(names, 1)
+        sl.addLayout(brand_row)
 
-        top_buttons: list[QPushButton] = []
-        bottom_buttons: list[QPushButton] = []
+        icon_for = {"dashboard": "dashboard", "requests": "requests", "arrangement": "calendar",
+                    "completed": "check", "patients": "people", "reports": "report", "tools": "gear"}
+        top_buttons: list[NavButton] = []
+        bottom_buttons: list[NavButton] = []
         self.stack = QStackedWidget()
         self.group = QButtonGroup(self)
         self.group.setExclusive(True)
-        self.nav: dict[str, QPushButton] = {}
+        self.nav: dict[str, NavButton] = {}
         for i, (key, label, screen) in enumerate(self.screens):
-            btn = QPushButton(label)
-            btn.setObjectName("nav")
-            btn.setCheckable(True)
-            btn.setCursor(Qt.PointingHandCursor)
+            btn = NavButton(label, icon_for.get(key, "dashboard"))
             btn.clicked.connect(lambda _=False, idx=i: self.show_screen(idx))
             self.group.addButton(btn)
             (bottom_buttons if key == "tools" else top_buttons).append(btn)
@@ -95,25 +116,56 @@ class MainWindow(QMainWindow):
         sl.addStretch(1)
         for b in bottom_buttons:
             sl.addWidget(b)
+
+        card_ = QFrame()
+        card_.setObjectName("userCard")
+        cr = QHBoxLayout(card_)
+        cr.setContentsMargins(10, 8, 10, 8)
+        avatar = QLabel("LA")
+        avatar.setObjectName("avatar")
+        avatar.setFixedSize(30, 30)
+        avatar.setAlignment(Qt.AlignCenter)
+        who = QVBoxLayout()
+        who.setSpacing(0)
+        who_name = QLabel("Local administrator")
+        who_name.setObjectName("userName")
+        who_role = QLabel("Admin")
+        who_role.setObjectName("userRole")
+        who.addWidget(who_name)
+        who.addWidget(who_role)
+        cr.addWidget(avatar)
+        cr.addLayout(who, 1)
+        sl.addWidget(card_)
+
+        # top bar: page title on one side, search and language on the other
+        topbar = QWidget()
+        topbar.setObjectName("topbar")
+        topbar.setFixedHeight(52)
+        tb = QHBoxLayout(topbar)
+        tb.setContentsMargins(20, 0, 16, 0)
+        self.page_title = QLabel("Home Care Portal")
+        self.page_title.setObjectName("pageTitle")
         self.search_btn = QPushButton("Search   Ctrl+K")
-        self.search_btn.setObjectName("nav")
+        self.search_btn.setObjectName("topbtn")
+        self.search_btn.setIcon(icons.icon("search", 18, "#475569"))
         self.search_btn.setCursor(Qt.PointingHandCursor)
         self.search_btn.clicked.connect(self.open_palette)
-        sl.insertWidget(2, self.search_btn)  # right under the brand
         self.lang_btn = QPushButton("العربية")
-        self.lang_btn.setObjectName("nav")
+        self.lang_btn.setObjectName("topbtn")
+        self.lang_btn.setIcon(icons.icon("globe", 18, "#475569"))
         self.lang_btn.setCursor(Qt.PointingHandCursor)
         self.lang_btn.clicked.connect(self.toggle_language)
-        sl.addWidget(self.lang_btn)
-        foot = QLabel("Local administrator")
-        foot.setObjectName("navFoot")
-        sl.addWidget(foot)
+        tb.addWidget(self.page_title, 1)
+        tb.addWidget(self.search_btn)
+        tb.addWidget(self.lang_btn)
 
         content = QWidget()
         content.setObjectName("content")
         cl = QVBoxLayout(content)
         cl.setContentsMargins(0, 0, 0, 0)
-        cl.addWidget(self.stack)
+        cl.setSpacing(0)
+        cl.addWidget(topbar)
+        cl.addWidget(self.stack, 1)
 
         outer.addWidget(side)
         outer.addWidget(content, 1)
@@ -145,6 +197,7 @@ class MainWindow(QMainWindow):
         index = max(0, min(index, len(self.screens) - 1))
         self.stack.setCurrentIndex(index)
         self.nav[self.screens[index][0]].setChecked(True)
+        self.page_title.setText(f"Home Care Portal — {self.screens[index][1].replace('&&', '&')}")
         self.screens[index][2].refresh()
         i18n.apply(self)
 
@@ -233,17 +286,9 @@ class MainWindow(QMainWindow):
 
     def refresh_badges(self) -> None:
         c = data.counts()
-        labels = {
-            "dashboard": "Dashboard",
-            "requests": f"Requests  ({c['new']})" if c["new"] else "Requests",
-            "arrangement": f"Arrangement  ({c['arranging']})" if c["arranging"] else "Arrangement",
-            "completed": "Completed Visits",
-            "reports": "Reports",
-            "tools": "Settings && Tools",
-            "patients": f"Patients  ({c['patients']})" if c["patients"] else "Patients",
-        }
-        for key, text in labels.items():
-            self.nav[key].setText(text)
+        self.nav["requests"].set_badge(f"{c['new']} New" if c["new"] else "", "blue")
+        self.nav["arrangement"].set_badge(str(c["arranging"]) if c["arranging"] else "", "orange")
+        self.nav["patients"].set_badge(str(c["patients"]) if c["patients"] else "", "gray")
 
     # ---- remembered window geometry -------------------------------------------------------
     def restore_state(self) -> None:

@@ -258,6 +258,7 @@ TEMPLATES: list[tuple[str, str]] = [
     ("Total: {} EGP", "الإجمالي: {} ج.م"),
     ("Breakdown  ·  {} visit(s)", "التفاصيل  ·  {} زيارة"),
     ("{}\n{} visit(s)  ·  {} EGP", "{}\n{} زيارة  ·  {} ج.م"),
+    ("{} New", "{} جديد"), ("Home Care Portal — {}", "بوابة الرعاية المنزلية — {}"),
     ("Total patients: {}", "إجمالي المرضى: {}"), ("Clinical PINs: {}", "الأرقام الطبية: {}"),
     ("WhatsApp / temporary PINs: {}", "أرقام واتساب / المؤقتة: {}"), ("Possible duplicates: {}", "تكرار محتمل: {}"),
     ("{}  ·  {}  ·  {} visit(s), {} request(s)", "{}  ·  {}  ·  {} زيارة، {} طلب"),

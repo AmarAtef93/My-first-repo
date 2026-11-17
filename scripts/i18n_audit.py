@@ -70,10 +70,21 @@ def walk_everything(win, app) -> set[str]:
                 win.refresh_all()
                 app.processEvents()
                 seen |= collect(win)
+    # every SOP pathway (only one is on screen at a time) and a sample route
+    tools = next(sc for k, _l, sc in win.screens if k == "tools")
+    for key, _name, _svc in __import__("native_ui.sop", fromlist=["x"]).PATHWAYS:
+        tools.sop.select(key)
+        win.refresh_all()
+        seen |= collect(win)
+    tools.route.add_stop(tools.route.districts[0])
+    win.refresh_all()
+    seen |= collect(win)
+    tools.route.clear_stops()
     return seen
 
 
 def main() -> int:
+    sys.stdout.reconfigure(encoding="utf-8", errors="replace")
     from PySide6.QtWidgets import QApplication
 
     import security_auth

@@ -186,6 +186,12 @@ AR: dict[str, str] = {
     "new": "جديد", "arranging": "قيد الجدولة", "done": "مكتمل", "not done": "لم يتم",
 }
 
+# Strings for the SOP and route-map tabs live in i18n_extra.py.
+from .i18n_extra import EXTRA as _EXTRA, pathway_descriptions as _pathway_descriptions  # noqa: E402
+
+AR.update(_EXTRA)
+AR.update(_pathway_descriptions())
+
 # ---------------------------------------------------------------------------------------------
 # Templates for text built at run time. "{}" marks a variable part (numbers, names, dates).
 # ---------------------------------------------------------------------------------------------
@@ -277,6 +283,8 @@ def _lookup(s: str) -> str:
 def translate(text: str, lang: str) -> str:
     if lang != "ar" or not text or not isinstance(text, str):
         return text
+    if "&&" in text:  # button texts escape the shortcut marker
+        return translate(text.replace("&&", "&"), lang).replace("&", "&&")
     hit = AR.get(text)
     if hit is not None:
         return hit

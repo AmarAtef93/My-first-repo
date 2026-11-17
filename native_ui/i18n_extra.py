@@ -1,0 +1,100 @@
+"""Arabic strings for the SOP and route-map tabs (merged into i18n.AR)."""
+
+from __future__ import annotations
+
+import json
+import os
+
+EXTRA: dict[str, str] = {
+    # ---- SOP tab ---------------------------------------------------------------------------
+    "Clinical SOP": "الإجراءات الإكلينيكية (SOP)", "Route map": "خريطة المسارات",
+    "Steps": "الخطوات", "Minutes": "الدقائق", "Minutes inside hospital": "دقائق داخل المستشفى",
+    "Minutes outside hospital": "دقائق خارج المستشفى", "Safety-goal steps": "خطوات أهداف السلامة",
+    "Most frequent role": "الدور الأكثر تكرارًا", "Filter steps by name, role or code": "تصفية الخطوات بالاسم أو الدور أو الكود",
+    "All care settings": "كل أماكن الرعاية", "Hospital hub": "مركز المستشفى", "Patient home / field": "منزل المريض / الميدان",
+    "Assigned role": "الدور المسؤول", "Care setting": "مكان الرعاية", "Safety flag": "علامة السلامة",
+    "Clinical protocol and action": "البروتوكول الإكلينيكي والإجراء", "No steps match the filter.": "لا توجد خطوات مطابقة.",
+    "Log a session from this SOP": "تسجيل جلسة من هذا الإجراء", "Safety goal": "هدف سلامة", "Standard": "قياسي",
+    # pathway names
+    "Routine Nursing & Wound": "التمريض الروتيني والجروح", "Physiotherapy & Rehab": "العلاج الطبيعي والتأهيل",
+    "Physician Home Visit": "زيارة الطبيب المنزلية", "Diagnostic Lab Sampling": "سحب عينات المعمل",
+    "Emergency & Mobile ICU": "الطوارئ والعناية المتنقلة", "Master Blueprint": "المخطط الرئيسي",
+    "Routine Nursing Care & Wound Visit": "الرعاية التمريضية الروتينية وزيارة العناية بالجروح",
+    "Home Physiotherapy & Rehabilitation": "العلاج الطبيعي والتأهيل المنزلي",
+    "Doctor Home Visit & Clinical Exam": "زيارة الطبيب المنزلية والفحص الإكلينيكي",
+    "Diagnostic Lab Sampling & Phlebotomy": "سحب العينات المعملية وأخذ الدم",
+    "Emergency Patient Triage & Red-Flag Hospital Escalation": "فرز مرضى الطوارئ والتصعيد للمستشفى عند العلامات الحمراء",
+    "Master Home Care Clinical Protocols": "البروتوكولات الإكلينيكية الرئيسية للرعاية المنزلية",
+    # roles
+    "Billing Officer": "مسؤول الفوترة", "Biomedical / Nurse": "الهندسة الطبية / ممرض", "Call Center Agent": "موظف مركز الاتصال",
+    "Driver & Mobile Team": "السائق وفريق الانتقال", "Field Nurse": "ممرض ميداني", "Finance Controller": "مراقب مالي",
+    "Fleet / Transport Coordinator": "منسق الأسطول والنقل", "HC Nursing Supervisor": "مشرف تمريض الرعاية المنزلية",
+    "Head Nurse": "رئيس التمريض", "Home Care Coordinator": "منسق الرعاية المنزلية", "Home Care Doctor": "طبيب الرعاية المنزلية",
+    "Home Care Scheduler": "منسق جداول الرعاية المنزلية", "Hospital Receptionist": "موظف استقبال المستشفى",
+    "Hospital Security Officer": "ضابط أمن المستشفى", "House Supervisor": "المشرف المناوب", "Medical Secretary": "سكرتير طبي",
+    "Medical Staff Scheduler": "منسق جداول الكادر الطبي", "OPD Manager": "مدير العيادات الخارجية",
+    "Payroll / HR Officer": "مسؤول الرواتب / الموارد البشرية", "Physiotherapy Specialist": "أخصائي العلاج الطبيعي",
+    "Quality / MRD Registrar": "مسجل الجودة / السجلات الطبية", "Store Keeper (ER/ICU Depot)": "أمين مخزن (الطوارئ/العناية المركزة)",
+    "TeleSales Specialist": "أخصائي المبيعات الهاتفية", "Triage Officer": "مسؤول الفرز",
+    # ---- Route map tab ---------------------------------------------------------------------
+    "Base (hospital or dispatch hub)": "نقطة الانطلاق (المستشفى أو مركز التوزيع)", "Add a visit stop": "إضافة محطة زيارة",
+    "Add stop": "إضافة محطة", "Stops in visiting order": "المحطات بترتيب الزيارة", "Stops": "المحطات", "Stop": "المحطة",
+    "Add stops, or click districts on the map.": "أضف محطات أو انقر على الأحياء في الخريطة.",
+    "Add at least one stop to see the route.": "أضف محطة واحدة على الأقل لعرض المسار.",
+    "Move up": "نقل لأعلى", "Move down": "نقل لأسفل", "Remove": "إزالة", "Clear stops": "مسح المحطات",
+    "Round trip (return to base)": "ذهاب وعودة (العودة لنقطة الانطلاق)", "Sort shortest route": "ترتيب أقصر مسار",
+    "Distance model": "نموذج حساب المسافة", "Average speed (km/h)": "متوسط السرعة (كم/س)",
+    "Road: Alexandria corridor (offline)": "طريق: ممر الإسكندرية (بدون إنترنت)", "Road: OSRM (needs internet)": "طريق: OSRM (يحتاج إنترنت)",
+    "Street grid (Manhattan)": "شبكة الشوارع (مانهاتن)", "Straight line (Haversine)": "خط مستقيم (هافرساين)",
+    "Straight line (flat)": "خط مستقيم (مسطح)", "Show district names": "إظهار أسماء الأحياء",
+    "Total distance (km)": "إجمالي المسافة (كم)", "Estimated travel time (min)": "زمن الانتقال المقدّر (دقيقة)",
+    "Leg": "المرحلة", "Distance (km)": "المسافة (كم)", "Basis": "الأساس", "From": "من", "To": "إلى",
+    "Alexandria corridor model": "نموذج ممر الإسكندرية", "OSRM road network": "شبكة طرق OSRM",
+    "Alexandria corridor model (offline fallback)": "نموذج ممر الإسكندرية (بديل بدون إنترنت)",
+    "Street-grid estimate": "تقدير شبكة الشوارع", "Straight line (globe)": "خط مستقيم (على الكرة الأرضية)",
+    "Asking OSRM for road routes…": "جارٍ طلب مسارات الطرق من OSRM…",
+    "OSRM was not reachable: used the offline Alexandria corridor model.": "تعذّر الوصول إلى OSRM: تم استخدام نموذج ممر الإسكندرية.",
+    "Click to add as a stop": "انقر للإضافة كمحطة", "Could not plan the route": "تعذّر تخطيط المسار",
+    "Add at least one stop first.": "أضف محطة واحدة على الأقل أولًا.",
+    # districts and hubs
+    "Alex West (Saudi German Hospital)": "غرب الإسكندرية (المستشفى السعودي الألماني)", "Alex West": "غرب الإسكندرية",
+    "Smouha": "سموحة", "Sidi Gaber": "سيدي جابر", "Kafr Abdo": "كفر عبده", "Rushdy": "رشدي", "Stanley": "ستانلي",
+    "Saba Pasha": "سابا باشا", "Gleem": "جليم", "San Stefano": "سان ستيفانو", "Louran": "لوران", "Victoria": "فيكتوريا",
+    "Sidi Bishr": "سيدي بشر", "Miami": "ميامي", "Mandara": "المندرة", "Montaza": "المنتزه", "Abu Qir": "أبو قير",
+    "Cleopatra": "كليوباترا", "Sporting": "سبورتنج", "Ibrahimia": "الإبراهيمية", "Camp Caesar": "كامب شيزار",
+    "Shatby": "الشاطبي", "Azarita": "الأزاريطة", "Raml Station": "محطة الرمل", "Mansheya": "المنشية",
+    "Bahary / Anfoushi": "بحري / الأنفوشي", "Moharam Bek": "محرم بك", "Karmouz": "كرموز", "Wardian / Mex": "الوردية / مكس",
+    "Agami / Bitash": "العجمي / البيطاش", "Borg El Arab": "برج العرب",
+    "Saudi German Hospital – Alex West": "المستشفى السعودي الألماني – غرب الإسكندرية",
+    "Azarita Medical Campus Hub": "مجمع الأزاريطة الطبي", "Shatby Hospital Hub": "مركز مستشفى الشاطبي",
+    "Raml Station Medical Center": "مركز محطة الرمل الطبي", "Moharam Bek Hospital Hub": "مركز مستشفى محرم بك",
+    "Louran Hospital Hub": "مركز مستشفى لوران", "Miami East Medical Hub": "مركز ميامي الطبي (شرق)",
+    "Agami West Medical Hub": "مركز العجمي الطبي (غرب)",
+    # reports
+    "Visit route plan": "خطة مسار الزيارات", "Planning estimate, not live traffic.": "تقدير تخطيطي وليس حركة مرور مباشرة.",
+}
+
+# Pathway descriptions use arrows; they are matched against the JSON so the English text is never retyped here.
+_DESCRIPTIONS_AR = {
+    "routine_visit": "رحلة التمريض المعتادة: الاستقبال ← المشرف المناوب ← مخزن الطوارئ/العناية المركزة وتصريح الخروج ← رعاية الجروح/المحاليل بجوار المريض ← فوترة المستهلكات والحافز",
+    "physiotherapy": "باقات التأهيل: التحويل الداخلي/الخارجي ← زيارة التقييم ← عرض سعر الباقة والجدولة من منسق العلاج الطبيعي ← جلسات العلاج بالمنزل ← صرف الحافز",
+    "doctor_visit": "استشارة الطبيب المنزلية: الاستقبال ← موافقة مدير العيادات الخارجية ← استعارة الأجهزة من الهندسة الطبية/الأصول الثابتة ← مخزن الطوارئ/العناية المركزة ← الفحص الإكلينيكي ← الفوترة والحافز",
+    "lab_sampling": "سحب الدم والفحوصات بالمنزل: طلب الفحوصات عبر واتساب ← التسعير النقدي أو موافقة مكتب التأمين المسبقة ← اختيار الأنابيب ← سحب الدم بالمنزل ← تسليم المعمل",
+    "emergency_transfer": "بديل الفرز عند العلامات الحمراء: اكتشاف الأعراض العاجلة ← التحقق من توفر الإسعاف/السيارة المتنقلة ← بوابة الحالة الحرجة ← تثبيت الحالة والنقل لقسم الطوارئ",
+    "all_combined": "المخطط الرئيسي الكامل: كل قنوات الاستقبال، وفروع الطوارئ وإعادة الجدولة والعيادات الخارجية، واستعارة الأجهزة، ومخازن الطوارئ/العناية المركزة، ومكتب موافقات المعمل، وباقات العلاج الطبيعي، والرعاية الإكلينيكية والفوترة",
+}
+
+
+def pathway_descriptions() -> dict[str, str]:
+    """English description -> Arabic, read from the pathway data file."""
+    from app_paths import BUNDLE_DIR
+    out: dict[str, str] = {}
+    for base in (os.path.join(BUNDLE_DIR, "native_ui", "assets"), os.path.join(os.path.dirname(os.path.abspath(__file__)), "assets")):
+        path = os.path.join(base, "sop_pathways.json")
+        if os.path.exists(path) and not out:
+            with open(path, "r", encoding="utf-8") as fh:
+                data = json.load(fh)
+            for key, ar in _DESCRIPTIONS_AR.items():
+                if key in data and data[key].get("description"):
+                    out[data[key]["description"]] = ar
+    return out

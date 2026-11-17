@@ -8,7 +8,7 @@ import os
 import re
 from typing import Any
 
-from PySide6.QtCore import Qt, QUrl
+from PySide6.QtCore import Qt, QUrl, Signal
 from PySide6.QtGui import QDesktopServices
 from PySide6.QtWidgets import (
     QApplication, QComboBox, QFileDialog, QFormLayout, QHBoxLayout, QInputDialog, QLabel, QLineEdit, QPushButton, QTabWidget,
@@ -21,6 +21,8 @@ from app_paths import BACKUPS_DIR, DATA_DIR, DB_PATH
 from .. import APP_VERSION, data, i18n
 from ..widgets import Column, DataTable, card, confirm, info, title_row, warn
 from .base import Screen
+from .route_view import RouteTab
+from .sop_view import SopTab
 
 
 def _h(text: str) -> QLabel:
@@ -571,6 +573,8 @@ class AboutTab(QWidget):
 
 
 class ToolsScreen(Screen):
+    log_session = Signal(str)  # service type, from "Log a session from this SOP"
+
     def __init__(self) -> None:
         super().__init__()
         root = QVBoxLayout(self)
@@ -584,8 +588,11 @@ class ToolsScreen(Screen):
         self.audit = AuditTab(self)
         self.importer = ImportTab(self)
         self.about = AboutTab(self)
+        self.sop = SopTab(self)
+        self.sop.log_session.connect(self.log_session)
+        self.route = RouteTab(self)
         for w, name in ((self.backups, "Backup && restore"), (self.receipts, "Receipt cleanup"),
-                        (self.importer, "Excel import"), (self.quality, "Data quality"), (self.staff, "Staff directory"),
+                        (self.importer, "Excel import"), (self.quality, "Data quality"), (self.staff, "Staff directory"), (self.sop, "Clinical SOP"), (self.route, "Route map"),
                         (self.audit, "Audit log"), (self.about, "About")):
             self.tabs.addTab(w, name)
         self.tabs.currentChanged.connect(lambda *_: self.tabs.currentWidget().refresh())

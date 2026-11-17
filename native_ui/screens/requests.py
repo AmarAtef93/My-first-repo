@@ -202,6 +202,11 @@ class RequestsScreen(Screen):
     def show_search(self, text: str) -> None:
         self.q_search.setText(text)
 
+    def prefill_service(self, service_type: str) -> None:
+        idx = self.service.findData(service_type)
+        if idx >= 0:
+            self.service.setCurrentIndex(idx)
+
     def refresh(self) -> None:
         self._reload_patients(keep=True)
         self._load_queue()

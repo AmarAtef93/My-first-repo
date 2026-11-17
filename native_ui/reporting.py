@@ -314,3 +314,37 @@ def print_report(report: Report, parent=None) -> bool:
         return False
     _document(report).print_(printer)
     return True
+
+
+def sop_report(title: str, description: str, steps: list[dict[str, Any]], metrics: dict[str, Any]) -> Report:
+    """Printable SOP: pathway summary line plus the (already filtered) step table."""
+    from . import sop as sop_mod
+    rows = []
+    for i, st in enumerate(steps, start=1):
+        rows.append({"n": st.get("step_id") or i, "code": st.get("procedure_code") or "", "task": st.get("name") or "",
+                     "role": st.get("role") or "",
+                     "setting": sop_mod.SETTING_LABEL.get(st.get("setting"), st.get("setting") or ""),
+                     "min": round(float(st.get("work_duration_sec") or 0) / 60.0, 1),
+                     "safety": "Safety goal" if sop_mod.is_safety_critical(st) else ""})
+    cols: list[Col] = [("n", "#", "int"), ("code", "Code", "text"), ("task", "Clinical protocol and action", "text"),
+                       ("role", "Assigned role", "text"), ("setting", "Care setting", "text"),
+                       ("min", "Minutes", "text"), ("safety", "Safety flag", "text")]
+    meta = [("Pathway", title), ("Steps", str(metrics.get("steps", len(rows)))),
+            ("Outside hospital (min)", str(metrics.get("outside_min", ""))),
+            ("Inside hospital (min)", str(metrics.get("inside_min", ""))),
+            ("Primary role", str(metrics.get("primary_role", "")))]
+    return Report("sop", "Clinical SOP", description, meta=meta, sections=[Section("", cols, rows)], landscape=True)
+
+
+def route_report(plan: Any, hub_label: str) -> Report:
+    """Printable route plan from a geo.Plan."""
+    rows = [{"leg": l.index, "from": l.start.label, "to": l.end.label,
+             "km": round(l.distance_m / 1000.0, 2), "source": l.source} for l in plan.legs]
+    cols: list[Col] = [("leg", "Leg", "int"), ("from", "From", "text"), ("to", "To", "text"),
+                       ("km", "Distance (km)", "text"), ("source", "Basis", "text")]
+    total = {"leg": "", "from": "Total", "to": "", "km": round(plan.total_m / 1000.0, 2), "source": ""}
+    meta = [("Base", hub_label), ("Stops", str(max(0, len(plan.legs) - (1 if plan.round_trip else 0)))),
+            ("Round trip", "Yes" if plan.round_trip else "No"), ("Average speed", f"{plan.speed_kmh:.1f} km/h"),
+            ("Estimated travel time", f"{plan.minutes:.0f} min")]
+    return Report("route", "Visit route plan", "Planning estimate, not live traffic.", meta=meta,
+                  sections=[Section("", cols, rows, total if rows else None)], landscape=False)

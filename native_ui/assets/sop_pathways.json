@@ -1,0 +1,1713 @@
+{
+ "routine_visit": {
+  "procedure_name": "Routine Nursing Care & Wound Visit",
+  "badge": "🩺 Routine Nursing & Wound",
+  "description": "Standard nursing journey: Intake → House Supervisor → ER/ICU Store & Gate Pass → Bedside Wound/IV Care → Consumable Billing & Bonus",
+  "steps": [
+   {
+    "step_id": 1,
+    "name": "Receive home care request from Call Center or TeleSales",
+    "setting": "in_hospital",
+    "category": "inspection",
+    "procedure_code": "INT-01",
+    "from_location": "Saudi_German_Hospital_Alex_West_Hub",
+    "to_location": "Saudi_German_Hospital_Alex_West_Hub",
+    "work_duration_sec": 180,
+    "parallelizable": true,
+    "role": "Call Center Agent",
+    "pathways": [
+     "routine_visit",
+     "all_combined"
+    ]
+   },
+   {
+    "step_id": 2,
+    "name": "Contact HC Nursing Supervisor to triage & classify nursing/wound request",
+    "setting": "in_hospital",
+    "category": "inspection",
+    "procedure_code": "INT-03",
+    "from_location": "Saudi_German_Hospital_Alex_West_Hub",
+    "to_location": "Saudi_German_Hospital_Alex_West_Hub",
+    "work_duration_sec": 180,
+    "parallelizable": false,
+    "role": "HC Nursing Supervisor",
+    "pathways": [
+     "routine_visit",
+     "all_combined"
+    ]
+   },
+   {
+    "step_id": 3,
+    "name": "Contact House Supervisor to allocate & assign qualified Field Nurse",
+    "setting": "in_hospital",
+    "category": "delay",
+    "procedure_code": "SUP-03",
+    "from_location": "Saudi_German_Hospital_Alex_West_Hub",
+    "to_location": "Saudi_German_Hospital_Alex_West_Hub",
+    "work_duration_sec": 180,
+    "parallelizable": false,
+    "role": "House Supervisor",
+    "pathways": [
+     "routine_visit",
+     "all_combined"
+    ]
+   },
+   {
+    "step_id": 4,
+    "name": "Check consumables availability in ER / ICU Store & submit electronic request",
+    "setting": "in_hospital",
+    "category": "storage",
+    "procedure_code": "SUP-02",
+    "from_location": "Saudi_German_Hospital_Alex_West_Hub",
+    "to_location": "Saudi_German_Hospital_Alex_West_Hub",
+    "work_duration_sec": 300,
+    "parallelizable": true,
+    "role": "Store Keeper (ER/ICU Depot)",
+    "pathways": [
+     "routine_visit",
+     "all_combined"
+    ]
+   },
+   {
+    "step_id": 5,
+    "name": "Obtain Store & Head Nurse Gate Pass and prepare sterile Home Visit Box",
+    "setting": "in_hospital",
+    "category": "storage",
+    "procedure_code": "SUP-11",
+    "from_location": "Saudi_German_Hospital_Alex_West_Hub",
+    "to_location": "Saudi_German_Hospital_Alex_West_Hub",
+    "work_duration_sec": 480,
+    "parallelizable": false,
+    "role": "Head Nurse",
+    "pathways": [
+     "routine_visit",
+     "all_combined"
+    ]
+   },
+   {
+    "step_id": 6,
+    "name": "Departure of nursing visit team from Saudi German Hospital to patient home",
+    "setting": "outside_hospital",
+    "category": "transport",
+    "procedure_code": "TRN-01",
+    "from_location": "Saudi_German_Hospital_Alex_West_Hub",
+    "to_location": "Sidi_Gaber_Patient_Home_A",
+    "work_duration_sec": 1200,
+    "parallelizable": false,
+    "role": "Driver & Mobile Team",
+    "pathways": [
+     "routine_visit",
+     "all_combined"
+    ]
+   },
+   {
+    "step_id": 7,
+    "name": "Verify 2 patient identifiers (IPSG.1), record baseline vitals & perform sterile wound dressing / IV nursing care",
+    "setting": "outside_hospital",
+    "category": "operation",
+    "procedure_code": "CLN-03",
+    "from_location": "Sidi_Gaber_Patient_Home_A",
+    "to_location": "Sidi_Gaber_Patient_Home_A",
+    "work_duration_sec": 1500,
+    "parallelizable": false,
+    "role": "Field Nurse",
+    "pathways": [
+     "routine_visit",
+     "all_combined"
+    ]
+   },
+   {
+    "step_id": 8,
+    "name": "Count used consumables & collect visit payment (Cash / Visa / InstaPay screenshot to WhatsApp group)",
+    "setting": "outside_hospital",
+    "category": "inspection",
+    "procedure_code": "CLN-21",
+    "from_location": "Sidi_Gaber_Patient_Home_A",
+    "to_location": "Sidi_Gaber_Patient_Home_A",
+    "work_duration_sec": 300,
+    "parallelizable": true,
+    "role": "Field Nurse",
+    "pathways": [
+     "routine_visit",
+     "all_combined"
+    ]
+   },
+   {
+    "step_id": 9,
+    "name": "Return transit from patient home to Saudi German Hospital (Alex West Hub)",
+    "setting": "outside_hospital",
+    "category": "transport",
+    "procedure_code": "TRN-03",
+    "from_location": "Sidi_Gaber_Patient_Home_A",
+    "to_location": "Saudi_German_Hospital_Alex_West_Hub",
+    "work_duration_sec": 1200,
+    "parallelizable": false,
+    "role": "Driver & Mobile Team",
+    "pathways": [
+     "routine_visit",
+     "all_combined"
+    ]
+   },
+   {
+    "step_id": 10,
+    "name": "Submit used consumables list to HC Nursing Supervisor & Medical Secretary enters SKU charges into HIS",
+    "setting": "in_hospital",
+    "category": "inspection",
+    "procedure_code": "BIL-04",
+    "from_location": "Saudi_German_Hospital_Alex_West_Hub",
+    "to_location": "Saudi_German_Hospital_Alex_West_Hub",
+    "work_duration_sec": 240,
+    "parallelizable": false,
+    "role": "Medical Secretary",
+    "pathways": [
+     "routine_visit",
+     "all_combined"
+    ]
+   },
+   {
+    "step_id": 11,
+    "name": "Document completed visit in HC Data Collection Sheet & forward to Compensation Team for monthly bonus",
+    "setting": "in_hospital",
+    "category": "inspection",
+    "procedure_code": "BIL-06",
+    "from_location": "Saudi_German_Hospital_Alex_West_Hub",
+    "to_location": "Saudi_German_Hospital_Alex_West_Hub",
+    "work_duration_sec": 240,
+    "parallelizable": true,
+    "role": "Quality / MRD Registrar",
+    "pathways": [
+     "routine_visit",
+     "all_combined"
+    ]
+   }
+  ]
+ },
+ "doctor_visit": {
+  "procedure_name": "Doctor Home Visit & Clinical Exam",
+  "badge": "👨‍⚕️ Doctor Visit",
+  "description": "Physician home consultation: Intake → OPD Manager clearance → Biomedical/Fixed Asset device loan → ER/ICU Store → Doctor clinical exam → Billing & bonus",
+  "steps": [
+   {
+    "step_id": 1,
+    "name": "Receive physician home consultation request via Call Center or TeleSales",
+    "setting": "in_hospital",
+    "category": "inspection",
+    "procedure_code": "INT-01",
+    "from_location": "Saudi_German_Hospital_Alex_West_Hub",
+    "to_location": "Saudi_German_Hospital_Alex_West_Hub",
+    "work_duration_sec": 180,
+    "parallelizable": true,
+    "role": "Call Center Agent",
+    "pathways": [
+     "doctor_visit",
+     "all_combined"
+    ]
+   },
+   {
+    "step_id": 2,
+    "name": "HC Nursing Supervisor performs telephone medical triage (Cold case) & quotes initial visit cost",
+    "setting": "in_hospital",
+    "category": "inspection",
+    "procedure_code": "INT-04",
+    "from_location": "Saudi_German_Hospital_Alex_West_Hub",
+    "to_location": "Saudi_German_Hospital_Alex_West_Hub",
+    "work_duration_sec": 300,
+    "parallelizable": false,
+    "role": "HC Nursing Supervisor",
+    "pathways": [
+     "doctor_visit",
+     "all_combined"
+    ]
+   },
+   {
+    "step_id": 3,
+    "name": "Contact OPD Manager to confirm Home Care Doctor availability & vehicle transport",
+    "setting": "in_hospital",
+    "category": "inspection",
+    "procedure_code": "SCH-02",
+    "from_location": "Saudi_German_Hospital_Alex_West_Hub",
+    "to_location": "Saudi_German_Hospital_Alex_West_Hub",
+    "work_duration_sec": 240,
+    "parallelizable": false,
+    "role": "OPD Manager",
+    "pathways": [
+     "doctor_visit",
+     "all_combined"
+    ]
+   },
+   {
+    "step_id": 4,
+    "name": "Check required portable medical devices (ECG / Portable Ultrasound) with Doctor",
+    "setting": "in_hospital",
+    "category": "inspection",
+    "procedure_code": "SUP-01",
+    "from_location": "Saudi_German_Hospital_Alex_West_Hub",
+    "to_location": "Saudi_German_Hospital_Alex_West_Hub",
+    "work_duration_sec": 180,
+    "parallelizable": true,
+    "role": "Biomedical / Nurse",
+    "pathways": [
+     "doctor_visit",
+     "all_combined"
+    ]
+   },
+   {
+    "step_id": 5,
+    "name": "Determine lending unit (Biomedical Engineering, Fixed Assets, or Head Nurse) & submit Device Borrowing Form",
+    "setting": "in_hospital",
+    "category": "delay",
+    "procedure_code": "SUP-06",
+    "from_location": "Saudi_German_Hospital_Alex_West_Hub",
+    "to_location": "Saudi_German_Hospital_Alex_West_Hub",
+    "work_duration_sec": 300,
+    "parallelizable": false,
+    "role": "Biomedical / Nurse",
+    "pathways": [
+     "doctor_visit",
+     "all_combined"
+    ]
+   },
+   {
+    "step_id": 6,
+    "name": "Requisition consumables from ER / ICU Store, pack Home Visit Box & issue Hospital Security Gate Pass",
+    "setting": "in_hospital",
+    "category": "storage",
+    "procedure_code": "SUP-09",
+    "from_location": "Saudi_German_Hospital_Alex_West_Hub",
+    "to_location": "Saudi_German_Hospital_Alex_West_Hub",
+    "work_duration_sec": 480,
+    "parallelizable": false,
+    "role": "Hospital Security Officer",
+    "pathways": [
+     "doctor_visit",
+     "all_combined"
+    ]
+   },
+   {
+    "step_id": 7,
+    "name": "Departure of Home Care Doctor & Nurse from Saudi German Hospital to patient home",
+    "setting": "outside_hospital",
+    "category": "transport",
+    "procedure_code": "TRN-01",
+    "from_location": "Saudi_German_Hospital_Alex_West_Hub",
+    "to_location": "Sidi_Gaber_Patient_Home_A",
+    "work_duration_sec": 1200,
+    "parallelizable": false,
+    "role": "Driver & Mobile Team",
+    "pathways": [
+     "doctor_visit",
+     "all_combined"
+    ]
+   },
+   {
+    "step_id": 8,
+    "name": "Doctor performs comprehensive bedside clinical examination, diagnostic check & treatment plan",
+    "setting": "outside_hospital",
+    "category": "operation",
+    "procedure_code": "CLN-01",
+    "from_location": "Sidi_Gaber_Patient_Home_A",
+    "to_location": "Sidi_Gaber_Patient_Home_A",
+    "work_duration_sec": 1800,
+    "parallelizable": false,
+    "role": "Home Care Doctor",
+    "pathways": [
+     "doctor_visit",
+     "all_combined"
+    ]
+   },
+   {
+    "step_id": 9,
+    "name": "Collect physician consultation payment (Cash / Visa / InstaPay WhatsApp verification) & log consumables",
+    "setting": "outside_hospital",
+    "category": "inspection",
+    "procedure_code": "CLN-21",
+    "from_location": "Sidi_Gaber_Patient_Home_A",
+    "to_location": "Sidi_Gaber_Patient_Home_A",
+    "work_duration_sec": 300,
+    "parallelizable": true,
+    "role": "Field Nurse",
+    "pathways": [
+     "doctor_visit",
+     "all_combined"
+    ]
+   },
+   {
+    "step_id": 10,
+    "name": "Return transit from patient home to Saudi German Hospital & return borrowed biomedical device",
+    "setting": "outside_hospital",
+    "category": "transport",
+    "procedure_code": "TRN-03",
+    "from_location": "Sidi_Gaber_Patient_Home_A",
+    "to_location": "Saudi_German_Hospital_Alex_West_Hub",
+    "work_duration_sec": 1200,
+    "parallelizable": false,
+    "role": "Driver & Mobile Team",
+    "pathways": [
+     "doctor_visit",
+     "all_combined"
+    ]
+   },
+   {
+    "step_id": 11,
+    "name": "Submit charges paper & used consumables to Medical Secretary and Reception to finalize patient bill",
+    "setting": "in_hospital",
+    "category": "inspection",
+    "procedure_code": "BIL-01",
+    "from_location": "Saudi_German_Hospital_Alex_West_Hub",
+    "to_location": "Saudi_German_Hospital_Alex_West_Hub",
+    "work_duration_sec": 300,
+    "parallelizable": false,
+    "role": "Medical Secretary",
+    "pathways": [
+     "doctor_visit",
+     "all_combined"
+    ]
+   },
+   {
+    "step_id": 12,
+    "name": "Document physician visit in HC Data Collection Sheet & send to Compensation Team for bonus dispensing",
+    "setting": "in_hospital",
+    "category": "inspection",
+    "procedure_code": "BIL-07",
+    "from_location": "Saudi_German_Hospital_Alex_West_Hub",
+    "to_location": "Saudi_German_Hospital_Alex_West_Hub",
+    "work_duration_sec": 240,
+    "parallelizable": true,
+    "role": "Payroll / HR Officer",
+    "pathways": [
+     "doctor_visit",
+     "all_combined"
+    ]
+   }
+  ]
+ },
+ "lab_sampling": {
+  "procedure_name": "Diagnostic Lab Sampling & Phlebotomy",
+  "badge": "🩸 Lab Sampling",
+  "description": "Home phlebotomy & diagnostics: WhatsApp test order → Cash pricing or Insurance Approval Desk pre-authorization → Tube selection → Home blood draw → Lab handover",
+  "steps": [
+   {
+    "step_id": 1,
+    "name": "Receive patient diagnostic lab prescription / test list via WhatsApp or Call Center",
+    "setting": "in_hospital",
+    "category": "inspection",
+    "procedure_code": "INT-01",
+    "from_location": "Saudi_German_Hospital_Alex_West_Hub",
+    "to_location": "Saudi_German_Hospital_Alex_West_Hub",
+    "work_duration_sec": 180,
+    "parallelizable": true,
+    "role": "Call Center Agent",
+    "pathways": [
+     "lab_sampling",
+     "all_combined"
+    ]
+   },
+   {
+    "step_id": 2,
+    "name": "HC Nursing Supervisor classifies payer channel (Cash Patient vs Credit / Insurance Patient)",
+    "setting": "in_hospital",
+    "category": "inspection",
+    "procedure_code": "INT-03",
+    "from_location": "Saudi_German_Hospital_Alex_West_Hub",
+    "to_location": "Saudi_German_Hospital_Alex_West_Hub",
+    "work_duration_sec": 180,
+    "parallelizable": false,
+    "role": "HC Nursing Supervisor",
+    "pathways": [
+     "lab_sampling",
+     "all_combined"
+    ]
+   },
+   {
+    "step_id": 3,
+    "name": "Calculate retail test quotation at Reception (Cash) OR obtain Insurance Approval Desk pre-authorization (Credit)",
+    "setting": "in_hospital",
+    "category": "delay",
+    "procedure_code": "INT-07",
+    "from_location": "Saudi_German_Hospital_Alex_West_Hub",
+    "to_location": "Saudi_German_Hospital_Alex_West_Hub",
+    "work_duration_sec": 420,
+    "parallelizable": false,
+    "role": "Hospital Receptionist",
+    "pathways": [
+     "lab_sampling",
+     "all_combined"
+    ]
+   },
+   {
+    "step_id": 4,
+    "name": "Communicate lab quotation / insurance coverage status to patient & confirm appointment slot",
+    "setting": "in_hospital",
+    "category": "inspection",
+    "procedure_code": "SCH-05",
+    "from_location": "Saudi_German_Hospital_Alex_West_Hub",
+    "to_location": "Saudi_German_Hospital_Alex_West_Hub",
+    "work_duration_sec": 180,
+    "parallelizable": false,
+    "role": "Home Care Coordinator",
+    "pathways": [
+     "lab_sampling",
+     "all_combined"
+    ]
+   },
+   {
+    "step_id": 5,
+    "name": "Hospital Diagnostic Laboratory specifies required vacutainer collection tubes, additives & fasting rules",
+    "setting": "in_hospital",
+    "category": "inspection",
+    "procedure_code": "SUP-02",
+    "from_location": "Saudi_German_Hospital_Alex_West_Hub",
+    "to_location": "Saudi_German_Hospital_Alex_West_Hub",
+    "work_duration_sec": 240,
+    "parallelizable": true,
+    "role": "Store Keeper (ER/ICU Depot)",
+    "pathways": [
+     "lab_sampling",
+     "all_combined"
+    ]
+   },
+   {
+    "step_id": 6,
+    "name": "Prepare cold-chain phlebotomy box, barcode labels & confirm transport car availability",
+    "setting": "in_hospital",
+    "category": "storage",
+    "procedure_code": "SUP-11",
+    "from_location": "Saudi_German_Hospital_Alex_West_Hub",
+    "to_location": "Saudi_German_Hospital_Alex_West_Hub",
+    "work_duration_sec": 300,
+    "parallelizable": false,
+    "role": "Field Nurse",
+    "pathways": [
+     "lab_sampling",
+     "all_combined"
+    ]
+   },
+   {
+    "step_id": 7,
+    "name": "Departure of Phlebotomy Nurse from Saudi German Hospital to patient home",
+    "setting": "outside_hospital",
+    "category": "transport",
+    "procedure_code": "TRN-01",
+    "from_location": "Saudi_German_Hospital_Alex_West_Hub",
+    "to_location": "Sidi_Gaber_Patient_Home_A",
+    "work_duration_sec": 1200,
+    "parallelizable": false,
+    "role": "Driver & Mobile Team",
+    "pathways": [
+     "lab_sampling",
+     "all_combined"
+    ]
+   },
+   {
+    "step_id": 8,
+    "name": "Verify 2 patient identifiers (IPSG.1), perform sterile venipuncture blood draw & label vacutainer tubes at bedside",
+    "setting": "outside_hospital",
+    "category": "operation",
+    "procedure_code": "CLN-09",
+    "from_location": "Sidi_Gaber_Patient_Home_A",
+    "to_location": "Sidi_Gaber_Patient_Home_A",
+    "work_duration_sec": 900,
+    "parallelizable": false,
+    "role": "Field Nurse",
+    "pathways": [
+     "lab_sampling",
+     "all_combined"
+    ]
+   },
+   {
+    "step_id": 9,
+    "name": "Collect lab sampling payment (Cash / Visa / InstaPay screenshot to WhatsApp group)",
+    "setting": "outside_hospital",
+    "category": "inspection",
+    "procedure_code": "CLN-21",
+    "from_location": "Sidi_Gaber_Patient_Home_A",
+    "to_location": "Sidi_Gaber_Patient_Home_A",
+    "work_duration_sec": 240,
+    "parallelizable": true,
+    "role": "Field Nurse",
+    "pathways": [
+     "lab_sampling",
+     "all_combined"
+    ]
+   },
+   {
+    "step_id": 10,
+    "name": "Cold-chain return transit & immediate specimen handover to Hospital Diagnostic Laboratory",
+    "setting": "outside_hospital",
+    "category": "transport",
+    "procedure_code": "TRN-03",
+    "from_location": "Sidi_Gaber_Patient_Home_A",
+    "to_location": "Saudi_German_Hospital_Alex_West_Hub",
+    "work_duration_sec": 1200,
+    "parallelizable": false,
+    "role": "Driver & Mobile Team",
+    "pathways": [
+     "lab_sampling",
+     "all_combined"
+    ]
+   },
+   {
+    "step_id": 11,
+    "name": "Document specimen accession in HC Data Collection Sheet & forward to Compensation Team",
+    "setting": "in_hospital",
+    "category": "inspection",
+    "procedure_code": "BIL-06",
+    "from_location": "Saudi_German_Hospital_Alex_West_Hub",
+    "to_location": "Saudi_German_Hospital_Alex_West_Hub",
+    "work_duration_sec": 180,
+    "parallelizable": true,
+    "role": "Quality / MRD Registrar",
+    "pathways": [
+     "lab_sampling",
+     "all_combined"
+    ]
+   }
+  ]
+ },
+ "physiotherapy": {
+  "procedure_name": "Home Physiotherapy & Rehabilitation",
+  "badge": "🏃 Physiotherapy",
+  "description": "Rehabilitation packages: Inpatient/External referral → Assessment visit → Physiotherapy Coordinator package quotation & scheduling → In-home therapy sessions → Bonus dispensing",
+  "steps": [
+   {
+    "step_id": 1,
+    "name": "Receive Home Physiotherapy referral (Inpatient ward discharge continuity or External OPD inquiry)",
+    "setting": "in_hospital",
+    "category": "inspection",
+    "procedure_code": "INT-01",
+    "from_location": "Saudi_German_Hospital_Alex_West_Hub",
+    "to_location": "Saudi_German_Hospital_Alex_West_Hub",
+    "work_duration_sec": 180,
+    "parallelizable": true,
+    "role": "Call Center Agent",
+    "pathways": [
+     "physiotherapy",
+     "all_combined"
+    ]
+   },
+   {
+    "step_id": 2,
+    "name": "HC Nursing Supervisor reviews rehabilitation needs & arranges initial clinical assessment visit",
+    "setting": "in_hospital",
+    "category": "inspection",
+    "procedure_code": "INT-03",
+    "from_location": "Saudi_German_Hospital_Alex_West_Hub",
+    "to_location": "Saudi_German_Hospital_Alex_West_Hub",
+    "work_duration_sec": 240,
+    "parallelizable": false,
+    "role": "HC Nursing Supervisor",
+    "pathways": [
+     "physiotherapy",
+     "all_combined"
+    ]
+   },
+   {
+    "step_id": 3,
+    "name": "Contact Physiotherapy Coordinator to specify rehabilitation modality, session count & therapy protocol",
+    "setting": "in_hospital",
+    "category": "inspection",
+    "procedure_code": "SCH-02",
+    "from_location": "Saudi_German_Hospital_Alex_West_Hub",
+    "to_location": "Saudi_German_Hospital_Alex_West_Hub",
+    "work_duration_sec": 240,
+    "parallelizable": false,
+    "role": "Physiotherapy Specialist",
+    "pathways": [
+     "physiotherapy",
+     "all_combined"
+    ]
+   },
+   {
+    "step_id": 4,
+    "name": "Inform patient of multi-session physiotherapy package quotation & obtain patient confirmation",
+    "setting": "in_hospital",
+    "category": "inspection",
+    "procedure_code": "INT-07",
+    "from_location": "Saudi_German_Hospital_Alex_West_Hub",
+    "to_location": "Saudi_German_Hospital_Alex_West_Hub",
+    "work_duration_sec": 240,
+    "parallelizable": false,
+    "role": "Home Care Coordinator",
+    "pathways": [
+     "physiotherapy",
+     "all_combined"
+    ]
+   },
+   {
+    "step_id": 5,
+    "name": "Physiotherapy Coordinator finalizes recurring visit schedule & sends confirmed dates to patient",
+    "setting": "in_hospital",
+    "category": "inspection",
+    "procedure_code": "SCH-05",
+    "from_location": "Saudi_German_Hospital_Alex_West_Hub",
+    "to_location": "Saudi_German_Hospital_Alex_West_Hub",
+    "work_duration_sec": 240,
+    "parallelizable": true,
+    "role": "Home Care Scheduler",
+    "pathways": [
+     "physiotherapy",
+     "all_combined"
+    ]
+   },
+   {
+    "step_id": 6,
+    "name": "Collect upfront package payment via Visa / Cash or InstaPay screenshot validated by Reception",
+    "setting": "in_hospital",
+    "category": "inspection",
+    "procedure_code": "BIL-03",
+    "from_location": "Saudi_German_Hospital_Alex_West_Hub",
+    "to_location": "Saudi_German_Hospital_Alex_West_Hub",
+    "work_duration_sec": 240,
+    "parallelizable": false,
+    "role": "Hospital Receptionist",
+    "pathways": [
+     "physiotherapy",
+     "all_combined"
+    ]
+   },
+   {
+    "step_id": 7,
+    "name": "Assign hospital transport vehicle & stage portable physiotherapy / electrotherapy rehabilitation kit",
+    "setting": "in_hospital",
+    "category": "storage",
+    "procedure_code": "SUP-11",
+    "from_location": "Saudi_German_Hospital_Alex_West_Hub",
+    "to_location": "Saudi_German_Hospital_Alex_West_Hub",
+    "work_duration_sec": 300,
+    "parallelizable": false,
+    "role": "Physiotherapy Specialist",
+    "pathways": [
+     "physiotherapy",
+     "all_combined"
+    ]
+   },
+   {
+    "step_id": 8,
+    "name": "Departure of Physiotherapist from Saudi German Hospital (Alex West) to patient home",
+    "setting": "outside_hospital",
+    "category": "transport",
+    "procedure_code": "TRN-01",
+    "from_location": "Saudi_German_Hospital_Alex_West_Hub",
+    "to_location": "Sidi_Gaber_Patient_Home_A",
+    "work_duration_sec": 1200,
+    "parallelizable": false,
+    "role": "Driver & Mobile Team",
+    "pathways": [
+     "physiotherapy",
+     "all_combined"
+    ]
+   },
+   {
+    "step_id": 9,
+    "name": "Conduct in-home physiotherapy, post-op mobility training & neuromuscular rehabilitation session",
+    "setting": "outside_hospital",
+    "category": "operation",
+    "procedure_code": "CLN-14",
+    "from_location": "Sidi_Gaber_Patient_Home_A",
+    "to_location": "Sidi_Gaber_Patient_Home_A",
+    "work_duration_sec": 2400,
+    "parallelizable": false,
+    "role": "Physiotherapy Specialist",
+    "pathways": [
+     "physiotherapy",
+     "all_combined"
+    ]
+   },
+   {
+    "step_id": 10,
+    "name": "Return transit from patient home to Saudi German Hospital (Alex West Hub)",
+    "setting": "outside_hospital",
+    "category": "transport",
+    "procedure_code": "TRN-03",
+    "from_location": "Sidi_Gaber_Patient_Home_A",
+    "to_location": "Saudi_German_Hospital_Alex_West_Hub",
+    "work_duration_sec": 1200,
+    "parallelizable": false,
+    "role": "Driver & Mobile Team",
+    "pathways": [
+     "physiotherapy",
+     "all_combined"
+    ]
+   },
+   {
+    "step_id": 11,
+    "name": "Document session progress in HC Data Collection Sheet & forward to Compensation Team for therapist bonus",
+    "setting": "in_hospital",
+    "category": "inspection",
+    "procedure_code": "BIL-06",
+    "from_location": "Saudi_German_Hospital_Alex_West_Hub",
+    "to_location": "Saudi_German_Hospital_Alex_West_Hub",
+    "work_duration_sec": 240,
+    "parallelizable": true,
+    "role": "Payroll / HR Officer",
+    "pathways": [
+     "physiotherapy",
+     "all_combined"
+    ]
+   }
+  ]
+ },
+ "emergency_transfer": {
+  "procedure_name": "Emergency Patient Triage & Red-Flag Hospital Escalation",
+  "badge": "🚨 Emergency Transfer",
+  "description": "Red-flag triage alternative: Urgent symptom detection → Ambulance / Mobile car availability check → Criticality gate → Emergency stabilization & ER transfer",
+  "steps": [
+   {
+    "step_id": 1,
+    "name": "Receive urgent patient call via Call Center or TeleSales",
+    "setting": "in_hospital",
+    "category": "inspection",
+    "procedure_code": "INT-01",
+    "from_location": "Saudi_German_Hospital_Alex_West_Hub",
+    "to_location": "Saudi_German_Hospital_Alex_West_Hub",
+    "work_duration_sec": 120,
+    "parallelizable": true,
+    "role": "Call Center Agent",
+    "pathways": [
+     "emergency_transfer",
+     "all_combined"
+    ]
+   },
+   {
+    "step_id": 2,
+    "name": "Contact HC Nursing Supervisor & perform immediate medical triaging for acute red-flag symptoms",
+    "setting": "in_hospital",
+    "category": "inspection",
+    "procedure_code": "INT-04",
+    "from_location": "Saudi_German_Hospital_Alex_West_Hub",
+    "to_location": "Saudi_German_Hospital_Alex_West_Hub",
+    "work_duration_sec": 180,
+    "parallelizable": false,
+    "role": "HC Nursing Supervisor",
+    "pathways": [
+     "emergency_transfer",
+     "all_combined"
+    ]
+   },
+   {
+    "step_id": 3,
+    "name": "Initiate Emergency Referral to ER Department & check SGH Ambulance availability",
+    "setting": "in_hospital",
+    "category": "inspection",
+    "procedure_code": "INT-05",
+    "from_location": "Saudi_German_Hospital_Alex_West_Hub",
+    "to_location": "Saudi_German_Hospital_Alex_West_Hub",
+    "work_duration_sec": 180,
+    "parallelizable": false,
+    "role": "Triage Officer",
+    "pathways": [
+     "emergency_transfer",
+     "all_combined"
+    ]
+   },
+   {
+    "step_id": 4,
+    "name": "Check emergency mobile car availability if primary ambulance is engaged on another call",
+    "setting": "in_hospital",
+    "category": "delay",
+    "procedure_code": "SCH-01",
+    "from_location": "Saudi_German_Hospital_Alex_West_Hub",
+    "to_location": "Saudi_German_Hospital_Alex_West_Hub",
+    "work_duration_sec": 180,
+    "parallelizable": false,
+    "role": "Fleet / Transport Coordinator",
+    "pathways": [
+     "emergency_transfer",
+     "all_combined"
+    ]
+   },
+   {
+    "step_id": 5,
+    "name": "Evaluate Case Criticality Gate (If Critical & no transport: instruct patient to go to Nearest Hospital ER immediately)",
+    "setting": "in_hospital",
+    "category": "inspection",
+    "procedure_code": "SCH-08",
+    "from_location": "Saudi_German_Hospital_Alex_West_Hub",
+    "to_location": "Saudi_German_Hospital_Alex_West_Hub",
+    "work_duration_sec": 120,
+    "parallelizable": false,
+    "role": "Triage Officer",
+    "pathways": [
+     "emergency_transfer",
+     "all_combined"
+    ]
+   },
+   {
+    "step_id": 6,
+    "name": "Emergency Ambulance / Rapid Response Team dispatch from Saudi German Hospital to patient residence",
+    "setting": "outside_hospital",
+    "category": "transport",
+    "procedure_code": "TRN-02",
+    "from_location": "Saudi_German_Hospital_Alex_West_Hub",
+    "to_location": "Sidi_Gaber_Patient_Home_A",
+    "work_duration_sec": 900,
+    "parallelizable": false,
+    "role": "Driver & Mobile Team",
+    "pathways": [
+     "emergency_transfer",
+     "all_combined"
+    ]
+   },
+   {
+    "step_id": 7,
+    "name": "Perform bedside emergency airway/vitals stabilization & safe ambulance stretcher loading",
+    "setting": "outside_hospital",
+    "category": "operation",
+    "procedure_code": "CLN-01",
+    "from_location": "Sidi_Gaber_Patient_Home_A",
+    "to_location": "Sidi_Gaber_Patient_Home_A",
+    "work_duration_sec": 900,
+    "parallelizable": false,
+    "role": "Home Care Doctor",
+    "pathways": [
+     "emergency_transfer",
+     "all_combined"
+    ]
+   },
+   {
+    "step_id": 8,
+    "name": "Emergency ambulance return transfer & structured SBAR clinical handover (IPSG.2) to Hospital ER Department",
+    "setting": "outside_hospital",
+    "category": "transport",
+    "procedure_code": "TRN-02",
+    "from_location": "Sidi_Gaber_Patient_Home_A",
+    "to_location": "Saudi_German_Hospital_Alex_West_Hub",
+    "work_duration_sec": 900,
+    "parallelizable": false,
+    "role": "Home Care Doctor",
+    "pathways": [
+     "emergency_transfer",
+     "all_combined"
+    ]
+   }
+  ]
+ },
+ "reschedule": {
+  "procedure_name": "Patient Reschedule Pathway",
+  "badge": "📅 Reschedule Pathway",
+  "description": "Scheduling conflict alternative: Intake & triage → Non-critical verification → Transport/Clinician conflict check → Rebook nearest available visit slot",
+  "steps": [
+   {
+    "step_id": 1,
+    "name": "Receive home care visit request via Call Center or TeleSales",
+    "setting": "in_hospital",
+    "category": "inspection",
+    "procedure_code": "INT-01",
+    "from_location": "Saudi_German_Hospital_Alex_West_Hub",
+    "to_location": "Saudi_German_Hospital_Alex_West_Hub",
+    "work_duration_sec": 180,
+    "parallelizable": true,
+    "role": "Call Center Agent",
+    "pathways": [
+     "reschedule",
+     "all_combined"
+    ]
+   },
+   {
+    "step_id": 2,
+    "name": "Contact HC Nursing Supervisor & perform telephone medical triage assessment",
+    "setting": "in_hospital",
+    "category": "inspection",
+    "procedure_code": "INT-04",
+    "from_location": "Saudi_German_Hospital_Alex_West_Hub",
+    "to_location": "Saudi_German_Hospital_Alex_West_Hub",
+    "work_duration_sec": 240,
+    "parallelizable": false,
+    "role": "HC Nursing Supervisor",
+    "pathways": [
+     "reschedule",
+     "all_combined"
+    ]
+   },
+   {
+    "step_id": 3,
+    "name": "Check Doctor / Nurse roster & hospital transportation car availability for requested slot",
+    "setting": "in_hospital",
+    "category": "delay",
+    "procedure_code": "SCH-01",
+    "from_location": "Saudi_German_Hospital_Alex_West_Hub",
+    "to_location": "Saudi_German_Hospital_Alex_West_Hub",
+    "work_duration_sec": 240,
+    "parallelizable": false,
+    "role": "Fleet / Transport Coordinator",
+    "pathways": [
+     "reschedule",
+     "all_combined"
+    ]
+   },
+   {
+    "step_id": 4,
+    "name": "Assess Case Criticality (Confirm non-critical status safe for deferred scheduling)",
+    "setting": "in_hospital",
+    "category": "inspection",
+    "procedure_code": "SCH-03",
+    "from_location": "Saudi_German_Hospital_Alex_West_Hub",
+    "to_location": "Saudi_German_Hospital_Alex_West_Hub",
+    "work_duration_sec": 180,
+    "parallelizable": false,
+    "role": "HC Nursing Supervisor",
+    "pathways": [
+     "reschedule",
+     "all_combined"
+    ]
+   },
+   {
+    "step_id": 5,
+    "name": "Reschedule with the patient for the nearest available home visit time slot",
+    "setting": "in_hospital",
+    "category": "delay",
+    "procedure_code": "SCH-04",
+    "from_location": "Saudi_German_Hospital_Alex_West_Hub",
+    "to_location": "Saudi_German_Hospital_Alex_West_Hub",
+    "work_duration_sec": 240,
+    "parallelizable": false,
+    "role": "Home Care Scheduler",
+    "pathways": [
+     "reschedule",
+     "all_combined"
+    ]
+   },
+   {
+    "step_id": 6,
+    "name": "Final confirmation of rescheduled visit time with patient & update Master Schedule",
+    "setting": "in_hospital",
+    "category": "inspection",
+    "procedure_code": "SCH-09",
+    "from_location": "Saudi_German_Hospital_Alex_West_Hub",
+    "to_location": "Saudi_German_Hospital_Alex_West_Hub",
+    "work_duration_sec": 120,
+    "parallelizable": true,
+    "role": "Home Care Coordinator",
+    "pathways": [
+     "reschedule",
+     "all_combined"
+    ]
+   }
+  ]
+ },
+ "opd_referral": {
+  "procedure_name": "OPD Clinic / Nearest Hospital Referral Pathway",
+  "badge": "🏥 OPD Referral",
+  "description": "Clinic diversion alternative: Intake & triage → OPD Manager check → Doctor/Transport unavailable for field visit → Direct referral to SGH Outpatient Clinic",
+  "steps": [
+   {
+    "step_id": 1,
+    "name": "Receive home care consultation request via Call Center or TeleSales",
+    "setting": "in_hospital",
+    "category": "inspection",
+    "procedure_code": "INT-01",
+    "from_location": "Saudi_German_Hospital_Alex_West_Hub",
+    "to_location": "Saudi_German_Hospital_Alex_West_Hub",
+    "work_duration_sec": 180,
+    "parallelizable": true,
+    "role": "Call Center Agent",
+    "pathways": [
+     "opd_referral",
+     "all_combined"
+    ]
+   },
+   {
+    "step_id": 2,
+    "name": "Contact HC Nursing Supervisor & perform telephone clinical triage",
+    "setting": "in_hospital",
+    "category": "inspection",
+    "procedure_code": "INT-04",
+    "from_location": "Saudi_German_Hospital_Alex_West_Hub",
+    "to_location": "Saudi_German_Hospital_Alex_West_Hub",
+    "work_duration_sec": 240,
+    "parallelizable": false,
+    "role": "HC Nursing Supervisor",
+    "pathways": [
+     "opd_referral",
+     "all_combined"
+    ]
+   },
+   {
+    "step_id": 3,
+    "name": "Contact OPD Manager to check specialist Doctor & transportation availability",
+    "setting": "in_hospital",
+    "category": "inspection",
+    "procedure_code": "SCH-02",
+    "from_location": "Saudi_German_Hospital_Alex_West_Hub",
+    "to_location": "Saudi_German_Hospital_Alex_West_Hub",
+    "work_duration_sec": 240,
+    "parallelizable": false,
+    "role": "OPD Manager",
+    "pathways": [
+     "opd_referral",
+     "all_combined"
+    ]
+   },
+   {
+    "step_id": 4,
+    "name": "Check Doctor & Transportation Availability (Identify specialist unavailable for field dispatch)",
+    "setting": "in_hospital",
+    "category": "inspection",
+    "procedure_code": "SCH-06",
+    "from_location": "Saudi_German_Hospital_Alex_West_Hub",
+    "to_location": "Saudi_German_Hospital_Alex_West_Hub",
+    "work_duration_sec": 180,
+    "parallelizable": false,
+    "role": "Medical Staff Scheduler",
+    "pathways": [
+     "opd_referral",
+     "all_combined"
+    ]
+   },
+   {
+    "step_id": 5,
+    "name": "Referral the patient to SGH Outpatient Department (OPD) Clinic & book priority clinic slot",
+    "setting": "in_hospital",
+    "category": "inspection",
+    "procedure_code": "SCH-07",
+    "from_location": "Saudi_German_Hospital_Alex_West_Hub",
+    "to_location": "Saudi_German_Hospital_Alex_West_Hub",
+    "work_duration_sec": 240,
+    "parallelizable": false,
+    "role": "Triage Officer",
+    "pathways": [
+     "opd_referral",
+     "all_combined"
+    ]
+   },
+   {
+    "step_id": 6,
+    "name": "Confirm OPD clinic appointment details with patient & close home care intake request",
+    "setting": "in_hospital",
+    "category": "inspection",
+    "procedure_code": "SCH-09",
+    "from_location": "Saudi_German_Hospital_Alex_West_Hub",
+    "to_location": "Saudi_German_Hospital_Alex_West_Hub",
+    "work_duration_sec": 120,
+    "parallelizable": true,
+    "role": "Home Care Coordinator",
+    "pathways": [
+     "opd_referral",
+     "all_combined"
+    ]
+   }
+  ]
+ },
+ "all_combined": {
+  "procedure_name": "Master Home Care Clinical Protocols",
+  "badge": "📑 Master SOP (All 41 Steps)",
+  "description": "Complete Master Blueprint: All intake channels, emergency/reschedule/OPD branches, biomedical loans, ER/ICU stores, lab approval desk, physiotherapy packages, clinical care & billing",
+  "steps": [
+   {
+    "step_id": 1,
+    "name": "Receive home visit call at Call Center",
+    "setting": "in_hospital",
+    "category": "inspection",
+    "procedure_code": "INT-01",
+    "from_location": "Saudi_German_Hospital_Alex_West_Hub",
+    "to_location": "Saudi_German_Hospital_Alex_West_Hub",
+    "work_duration_sec": 180,
+    "parallelizable": true,
+    "role": "Call Center Agent",
+    "pathways": [
+     "all_combined"
+    ]
+   },
+   {
+    "step_id": 2,
+    "name": "Receive home care request from TeleSales",
+    "setting": "in_hospital",
+    "category": "inspection",
+    "procedure_code": "INT-02",
+    "from_location": "Saudi_German_Hospital_Alex_West_Hub",
+    "to_location": "Saudi_German_Hospital_Alex_West_Hub",
+    "work_duration_sec": 120,
+    "parallelizable": true,
+    "role": "TeleSales Specialist",
+    "pathways": [
+     "all_combined"
+    ]
+   },
+   {
+    "step_id": 3,
+    "name": "Contact HC Nursing Supervisor & classify request type",
+    "setting": "in_hospital",
+    "category": "inspection",
+    "procedure_code": "INT-03",
+    "from_location": "Saudi_German_Hospital_Alex_West_Hub",
+    "to_location": "Saudi_German_Hospital_Alex_West_Hub",
+    "work_duration_sec": 120,
+    "parallelizable": false,
+    "role": "HC Nursing Supervisor",
+    "pathways": [
+     "all_combined"
+    ]
+   },
+   {
+    "step_id": 4,
+    "name": "Perform telephone medical triaging (Cold vs Emergency assessment)",
+    "setting": "in_hospital",
+    "category": "inspection",
+    "procedure_code": "INT-04",
+    "from_location": "Saudi_German_Hospital_Alex_West_Hub",
+    "to_location": "Saudi_German_Hospital_Alex_West_Hub",
+    "work_duration_sec": 300,
+    "parallelizable": false,
+    "role": "Triage Officer",
+    "pathways": [
+     "all_combined"
+    ]
+   },
+   {
+    "step_id": 5,
+    "name": "Emergency referral to ER Department for red-flag cases",
+    "setting": "in_hospital",
+    "category": "inspection",
+    "procedure_code": "INT-05",
+    "from_location": "Saudi_German_Hospital_Alex_West_Hub",
+    "to_location": "Saudi_German_Hospital_Alex_West_Hub",
+    "work_duration_sec": 180,
+    "parallelizable": false,
+    "role": "Triage Officer",
+    "pathways": [
+     "all_combined"
+    ]
+   },
+   {
+    "step_id": 6,
+    "name": "Check SGH Ambulance availability for emergency dispatch",
+    "setting": "in_hospital",
+    "category": "delay",
+    "procedure_code": "INT-06",
+    "from_location": "Saudi_German_Hospital_Alex_West_Hub",
+    "to_location": "Saudi_German_Hospital_Alex_West_Hub",
+    "work_duration_sec": 180,
+    "parallelizable": false,
+    "role": "Fleet / Transport Coordinator",
+    "pathways": [
+     "all_combined"
+    ]
+   },
+   {
+    "step_id": 7,
+    "name": "Emergency Ambulance departure to patient residence",
+    "setting": "outside_hospital",
+    "category": "transport",
+    "procedure_code": "TRN-02",
+    "from_location": "Saudi_German_Hospital_Alex_West_Hub",
+    "to_location": "Sidi_Gaber_Patient_Home_A",
+    "work_duration_sec": 120,
+    "parallelizable": false,
+    "role": "Driver & Mobile Team",
+    "pathways": [
+     "all_combined"
+    ]
+   },
+   {
+    "step_id": 8,
+    "name": "Inform patient of initial visit cost & service availability",
+    "setting": "in_hospital",
+    "category": "inspection",
+    "procedure_code": "INT-07",
+    "from_location": "Saudi_German_Hospital_Alex_West_Hub",
+    "to_location": "Saudi_German_Hospital_Alex_West_Hub",
+    "work_duration_sec": 240,
+    "parallelizable": false,
+    "role": "Home Care Coordinator",
+    "pathways": [
+     "all_combined"
+    ]
+   },
+   {
+    "step_id": 9,
+    "name": "Contact transportation to check car availability",
+    "setting": "in_hospital",
+    "category": "delay",
+    "procedure_code": "SCH-01",
+    "from_location": "Saudi_German_Hospital_Alex_West_Hub",
+    "to_location": "Saudi_German_Hospital_Alex_West_Hub",
+    "work_duration_sec": 180,
+    "parallelizable": true,
+    "role": "Fleet / Transport Coordinator",
+    "pathways": [
+     "all_combined"
+    ]
+   },
+   {
+    "step_id": 10,
+    "name": "Contact OPD Manager for physician release & scheduling",
+    "setting": "in_hospital",
+    "category": "inspection",
+    "procedure_code": "SCH-02",
+    "from_location": "Saudi_German_Hospital_Alex_West_Hub",
+    "to_location": "Saudi_German_Hospital_Alex_West_Hub",
+    "work_duration_sec": 180,
+    "parallelizable": false,
+    "role": "OPD Manager",
+    "pathways": [
+     "all_combined"
+    ]
+   },
+   {
+    "step_id": 11,
+    "name": "Assess case criticality when immediate transport is unavailable",
+    "setting": "in_hospital",
+    "category": "inspection",
+    "procedure_code": "SCH-03",
+    "from_location": "Saudi_German_Hospital_Alex_West_Hub",
+    "to_location": "Saudi_German_Hospital_Alex_West_Hub",
+    "work_duration_sec": 180,
+    "parallelizable": false,
+    "role": "Home Care Coordinator",
+    "pathways": [
+     "all_combined"
+    ]
+   },
+   {
+    "step_id": 12,
+    "name": "Reschedule with patient for nearest available time of visit",
+    "setting": "in_hospital",
+    "category": "delay",
+    "procedure_code": "SCH-04",
+    "from_location": "Saudi_German_Hospital_Alex_West_Hub",
+    "to_location": "Saudi_German_Hospital_Alex_West_Hub",
+    "work_duration_sec": 180,
+    "parallelizable": false,
+    "role": "Home Care Scheduler",
+    "pathways": [
+     "all_combined"
+    ]
+   },
+   {
+    "step_id": 13,
+    "name": "Confirm visit time slot with patient",
+    "setting": "in_hospital",
+    "category": "inspection",
+    "procedure_code": "SCH-05",
+    "from_location": "Saudi_German_Hospital_Alex_West_Hub",
+    "to_location": "Saudi_German_Hospital_Alex_West_Hub",
+    "work_duration_sec": 120,
+    "parallelizable": true,
+    "role": "Home Care Coordinator",
+    "pathways": [
+     "all_combined"
+    ]
+   },
+   {
+    "step_id": 14,
+    "name": "Check Doctor & transportation combined availability",
+    "setting": "in_hospital",
+    "category": "inspection",
+    "procedure_code": "SCH-06",
+    "from_location": "Saudi_German_Hospital_Alex_West_Hub",
+    "to_location": "Saudi_German_Hospital_Alex_West_Hub",
+    "work_duration_sec": 240,
+    "parallelizable": false,
+    "role": "Medical Staff Scheduler",
+    "pathways": [
+     "all_combined"
+    ]
+   },
+   {
+    "step_id": 15,
+    "name": "Referral the patient to OPD clinic when home visit doctor unavailable",
+    "setting": "in_hospital",
+    "category": "inspection",
+    "procedure_code": "SCH-07",
+    "from_location": "Saudi_German_Hospital_Alex_West_Hub",
+    "to_location": "Saudi_German_Hospital_Alex_West_Hub",
+    "work_duration_sec": 180,
+    "parallelizable": false,
+    "role": "Triage Officer",
+    "pathways": [
+     "all_combined"
+    ]
+   },
+   {
+    "step_id": 16,
+    "name": "Ask critical patient to go to the nearest hospital immediately",
+    "setting": "in_hospital",
+    "category": "inspection",
+    "procedure_code": "SCH-08",
+    "from_location": "Saudi_German_Hospital_Alex_West_Hub",
+    "to_location": "Saudi_German_Hospital_Alex_West_Hub",
+    "work_duration_sec": 120,
+    "parallelizable": false,
+    "role": "Triage Officer",
+    "pathways": [
+     "all_combined"
+    ]
+   },
+   {
+    "step_id": 17,
+    "name": "Receive WhatsApp lab test list & classify Cash vs Credit/Insurance payer",
+    "setting": "in_hospital",
+    "category": "inspection",
+    "procedure_code": "INT-02",
+    "from_location": "Saudi_German_Hospital_Alex_West_Hub",
+    "to_location": "Saudi_German_Hospital_Alex_West_Hub",
+    "work_duration_sec": 180,
+    "parallelizable": true,
+    "role": "HC Nursing Supervisor",
+    "pathways": [
+     "all_combined"
+    ]
+   },
+   {
+    "step_id": 18,
+    "name": "Contact Insurance Approval Desk for pre-authorization or Reception for Cash quotation",
+    "setting": "in_hospital",
+    "category": "delay",
+    "procedure_code": "INT-07",
+    "from_location": "Saudi_German_Hospital_Alex_West_Hub",
+    "to_location": "Saudi_German_Hospital_Alex_West_Hub",
+    "work_duration_sec": 360,
+    "parallelizable": false,
+    "role": "Hospital Receptionist",
+    "pathways": [
+     "all_combined"
+    ]
+   },
+   {
+    "step_id": 19,
+    "name": "Hospital Laboratory specifies required collection tubes & cold-chain precautions",
+    "setting": "in_hospital",
+    "category": "inspection",
+    "procedure_code": "SUP-02",
+    "from_location": "Saudi_German_Hospital_Alex_West_Hub",
+    "to_location": "Saudi_German_Hospital_Alex_West_Hub",
+    "work_duration_sec": 240,
+    "parallelizable": true,
+    "role": "Store Keeper (ER/ICU Depot)",
+    "pathways": [
+     "all_combined"
+    ]
+   },
+   {
+    "step_id": 20,
+    "name": "Contact Physiotherapy Coordinator for rehab assessment, package quotation & schedule",
+    "setting": "in_hospital",
+    "category": "inspection",
+    "procedure_code": "SCH-05",
+    "from_location": "Saudi_German_Hospital_Alex_West_Hub",
+    "to_location": "Saudi_German_Hospital_Alex_West_Hub",
+    "work_duration_sec": 300,
+    "parallelizable": true,
+    "role": "Physiotherapy Specialist",
+    "pathways": [
+     "all_combined"
+    ]
+   },
+   {
+    "step_id": 21,
+    "name": "Final confirmation of scheduled home visit with patient",
+    "setting": "in_hospital",
+    "category": "inspection",
+    "procedure_code": "SCH-09",
+    "from_location": "Saudi_German_Hospital_Alex_West_Hub",
+    "to_location": "Saudi_German_Hospital_Alex_West_Hub",
+    "work_duration_sec": 120,
+    "parallelizable": true,
+    "role": "Home Care Coordinator",
+    "pathways": [
+     "all_combined"
+    ]
+   },
+   {
+    "step_id": 22,
+    "name": "Check required medical devices with Doctor",
+    "setting": "in_hospital",
+    "category": "inspection",
+    "procedure_code": "SUP-01",
+    "from_location": "Saudi_German_Hospital_Alex_West_Hub",
+    "to_location": "Saudi_German_Hospital_Alex_West_Hub",
+    "work_duration_sec": 180,
+    "parallelizable": true,
+    "role": "Biomedical / Nurse",
+    "pathways": [
+     "all_combined"
+    ]
+   },
+   {
+    "step_id": 23,
+    "name": "Check availability of consumables in ER Store / ICU Store",
+    "setting": "in_hospital",
+    "category": "storage",
+    "procedure_code": "SUP-02",
+    "from_location": "Saudi_German_Hospital_Alex_West_Hub",
+    "to_location": "Saudi_German_Hospital_Alex_West_Hub",
+    "work_duration_sec": 300,
+    "parallelizable": true,
+    "role": "Store Keeper (ER/ICU Depot)",
+    "pathways": [
+     "all_combined"
+    ]
+   },
+   {
+    "step_id": 24,
+    "name": "Contact House Supervisor for nursing assignment & inter-unit authorization",
+    "setting": "in_hospital",
+    "category": "delay",
+    "procedure_code": "SUP-03",
+    "from_location": "Saudi_German_Hospital_Alex_West_Hub",
+    "to_location": "Saudi_German_Hospital_Alex_West_Hub",
+    "work_duration_sec": 180,
+    "parallelizable": false,
+    "role": "House Supervisor",
+    "pathways": [
+     "all_combined"
+    ]
+   },
+   {
+    "step_id": 25,
+    "name": "Send electronic consumables & device request from Home Care",
+    "setting": "in_hospital",
+    "category": "inspection",
+    "procedure_code": "SUP-04",
+    "from_location": "Saudi_German_Hospital_Alex_West_Hub",
+    "to_location": "Saudi_German_Hospital_Alex_West_Hub",
+    "work_duration_sec": 120,
+    "parallelizable": true,
+    "role": "Home Care Coordinator",
+    "pathways": [
+     "all_combined"
+    ]
+   },
+   {
+    "step_id": 26,
+    "name": "Determine lending unit for device (Biomedical, Fixed Asset, or Head Nurse)",
+    "setting": "in_hospital",
+    "category": "delay",
+    "procedure_code": "SUP-05",
+    "from_location": "Saudi_German_Hospital_Alex_West_Hub",
+    "to_location": "Saudi_German_Hospital_Alex_West_Hub",
+    "work_duration_sec": 180,
+    "parallelizable": false,
+    "role": "Biomedical / Nurse",
+    "pathways": [
+     "all_combined"
+    ]
+   },
+   {
+    "step_id": 27,
+    "name": "Submit Device Borrowing Form for portable medical equipment",
+    "setting": "in_hospital",
+    "category": "delay",
+    "procedure_code": "SUP-06",
+    "from_location": "Saudi_German_Hospital_Alex_West_Hub",
+    "to_location": "Saudi_German_Hospital_Alex_West_Hub",
+    "work_duration_sec": 240,
+    "parallelizable": false,
+    "role": "Biomedical / Nurse",
+    "pathways": [
+     "all_combined"
+    ]
+   },
+   {
+    "step_id": 28,
+    "name": "ER / ICU Store accepts requisition request",
+    "setting": "in_hospital",
+    "category": "storage",
+    "procedure_code": "SUP-07",
+    "from_location": "Saudi_German_Hospital_Alex_West_Hub",
+    "to_location": "Saudi_German_Hospital_Alex_West_Hub",
+    "work_duration_sec": 300,
+    "parallelizable": false,
+    "role": "Store Keeper (ER/ICU Depot)",
+    "pathways": [
+     "all_combined"
+    ]
+   },
+   {
+    "step_id": 29,
+    "name": "Home Care accepts physical handover of store items",
+    "setting": "in_hospital",
+    "category": "inspection",
+    "procedure_code": "SUP-08",
+    "from_location": "Saudi_German_Hospital_Alex_West_Hub",
+    "to_location": "Saudi_German_Hospital_Alex_West_Hub",
+    "work_duration_sec": 120,
+    "parallelizable": false,
+    "role": "HC Nursing Supervisor",
+    "pathways": [
+     "all_combined"
+    ]
+   },
+   {
+    "step_id": 30,
+    "name": "Issue Hospital Security Gate Pass for medical devices & kit",
+    "setting": "in_hospital",
+    "category": "storage",
+    "procedure_code": "SUP-09",
+    "from_location": "Saudi_German_Hospital_Alex_West_Hub",
+    "to_location": "Saudi_German_Hospital_Alex_West_Hub",
+    "work_duration_sec": 300,
+    "parallelizable": false,
+    "role": "Hospital Security Officer",
+    "pathways": [
+     "all_combined"
+    ]
+   },
+   {
+    "step_id": 31,
+    "name": "Obtain staff exit permission & prepare Home Visit Box",
+    "setting": "in_hospital",
+    "category": "storage",
+    "procedure_code": "SUP-11",
+    "from_location": "Saudi_German_Hospital_Alex_West_Hub",
+    "to_location": "Saudi_German_Hospital_Alex_West_Hub",
+    "work_duration_sec": 600,
+    "parallelizable": false,
+    "role": "Field Nurse",
+    "pathways": [
+     "all_combined"
+    ]
+   },
+   {
+    "step_id": 32,
+    "name": "Departure of Home Visit Team from Saudi German Hospital to patient home",
+    "setting": "outside_hospital",
+    "category": "transport",
+    "procedure_code": "TRN-01",
+    "from_location": "Saudi_German_Hospital_Alex_West_Hub",
+    "to_location": "Sidi_Gaber_Patient_Home_A",
+    "work_duration_sec": 1200,
+    "parallelizable": false,
+    "role": "Driver & Mobile Team",
+    "pathways": [
+     "all_combined"
+    ]
+   },
+   {
+    "step_id": 33,
+    "name": "Perform bedside clinical care (Doctor exam, sterile wound dressing, phlebotomy, or physiotherapy)",
+    "setting": "outside_hospital",
+    "category": "operation",
+    "procedure_code": "CLN-01",
+    "from_location": "Sidi_Gaber_Patient_Home_A",
+    "to_location": "Sidi_Gaber_Patient_Home_A",
+    "work_duration_sec": 1800,
+    "parallelizable": false,
+    "role": "Home Care Doctor",
+    "pathways": [
+     "all_combined"
+    ]
+   },
+   {
+    "step_id": 34,
+    "name": "Nurse logs used consumables & receives visit tariff amount from HC Supervisor",
+    "setting": "outside_hospital",
+    "category": "delay",
+    "procedure_code": "CLN-20",
+    "from_location": "Sidi_Gaber_Patient_Home_A",
+    "to_location": "Sidi_Gaber_Patient_Home_A",
+    "work_duration_sec": 180,
+    "parallelizable": true,
+    "role": "Field Nurse",
+    "pathways": [
+     "all_combined"
+    ]
+   },
+   {
+    "step_id": 35,
+    "name": "Collect payment at patient home (Cash / Visa / InstaPay screenshot to WhatsApp group)",
+    "setting": "outside_hospital",
+    "category": "inspection",
+    "procedure_code": "CLN-21",
+    "from_location": "Sidi_Gaber_Patient_Home_A",
+    "to_location": "Sidi_Gaber_Patient_Home_A",
+    "work_duration_sec": 300,
+    "parallelizable": true,
+    "role": "Field Nurse",
+    "pathways": [
+     "all_combined"
+    ]
+   },
+   {
+    "step_id": 36,
+    "name": "Return transit from patient home to Saudi German Hospital (Alex West Hub)",
+    "setting": "outside_hospital",
+    "category": "transport",
+    "procedure_code": "TRN-03",
+    "from_location": "Sidi_Gaber_Patient_Home_A",
+    "to_location": "Saudi_German_Hospital_Alex_West_Hub",
+    "work_duration_sec": 1200,
+    "parallelizable": false,
+    "role": "Driver & Mobile Team",
+    "pathways": [
+     "all_combined"
+    ]
+   },
+   {
+    "step_id": 37,
+    "name": "Submit charges paper to Medical Secretary & Reception charges procedure",
+    "setting": "in_hospital",
+    "category": "inspection",
+    "procedure_code": "BIL-01",
+    "from_location": "Saudi_German_Hospital_Alex_West_Hub",
+    "to_location": "Saudi_German_Hospital_Alex_West_Hub",
+    "work_duration_sec": 240,
+    "parallelizable": false,
+    "role": "Hospital Receptionist",
+    "pathways": [
+     "all_combined"
+    ]
+   },
+   {
+    "step_id": 38,
+    "name": "Medical Secretary charges used consumables in HIS",
+    "setting": "in_hospital",
+    "category": "inspection",
+    "procedure_code": "BIL-04",
+    "from_location": "Saudi_German_Hospital_Alex_West_Hub",
+    "to_location": "Saudi_German_Hospital_Alex_West_Hub",
+    "work_duration_sec": 240,
+    "parallelizable": false,
+    "role": "Medical Secretary",
+    "pathways": [
+     "all_combined"
+    ]
+   },
+   {
+    "step_id": 39,
+    "name": "Finalize bill & send invoice receipt to patient",
+    "setting": "in_hospital",
+    "category": "inspection",
+    "procedure_code": "BIL-05",
+    "from_location": "Saudi_German_Hospital_Alex_West_Hub",
+    "to_location": "Saudi_German_Hospital_Alex_West_Hub",
+    "work_duration_sec": 300,
+    "parallelizable": false,
+    "role": "Billing Officer",
+    "pathways": [
+     "all_combined"
+    ]
+   },
+   {
+    "step_id": 40,
+    "name": "Document completed visit in HC Data Collection Sheet",
+    "setting": "in_hospital",
+    "category": "inspection",
+    "procedure_code": "BIL-06",
+    "from_location": "Saudi_German_Hospital_Alex_West_Hub",
+    "to_location": "Saudi_German_Hospital_Alex_West_Hub",
+    "work_duration_sec": 180,
+    "parallelizable": true,
+    "role": "Quality / MRD Registrar",
+    "pathways": [
+     "all_combined"
+    ]
+   },
+   {
+    "step_id": 41,
+    "name": "Send records to Compensation Team for revision & dispensing of staff bonus",
+    "setting": "in_hospital",
+    "category": "delay",
+    "procedure_code": "BIL-08",
+    "from_location": "Saudi_German_Hospital_Alex_West_Hub",
+    "to_location": "Saudi_German_Hospital_Alex_West_Hub",
+    "work_duration_sec": 240,
+    "parallelizable": true,
+    "role": "Finance Controller",
+    "pathways": [
+     "all_combined"
+    ]
+   }
+  ]
+ }
+}

@@ -37,9 +37,11 @@ class _SortItem(QTableWidgetItem):
 class DataTable(QWidget):
     """Read-only table with an empty-state message, sorting and multi-row selection."""
 
-    def __init__(self, columns: Sequence[Column], empty_text: str = "Nothing to show.", parent=None):
+    def __init__(self, columns: Sequence[Column], empty_text: str = "Nothing to show.", parent=None,
+                 sortable: bool = True):
         super().__init__(parent)
         self.columns = list(columns)
+        self.sortable = sortable  # False for lists whose order is meaningful (route stops, legs)
         self.rows: list[dict] = []
         self.table = QTableWidget(0, len(self.columns))
         self.table.setHorizontalHeaderLabels([c.title for c in self.columns])
@@ -49,10 +51,13 @@ class DataTable(QWidget):
         self.table.setAlternatingRowColors(True)
         self.table.verticalHeader().setVisible(False)
         self.table.verticalHeader().setDefaultSectionSize(30)
-        self.table.setSortingEnabled(True)
+        self.table.setSortingEnabled(sortable)
         self.table.setWordWrap(False)
         hdr = self.table.horizontalHeader()
         hdr.setHighlightSections(False)
+        # Qt's default indicator (column 0, descending) would silently re-order every list; keep the query's order
+        # until the user clicks a header.
+        hdr.setSortIndicator(-1, Qt.AscendingOrder)
         for i, c in enumerate(self.columns):
             if c.stretch:
                 hdr.setSectionResizeMode(i, QHeaderView.Stretch)
@@ -91,7 +96,7 @@ class DataTable(QWidget):
                 if color:
                     item.setForeground(QColor(color))
                 self.table.setItem(r, c, item)
-        self.table.setSortingEnabled(True)
+        self.table.setSortingEnabled(self.sortable)
         self._stack.setCurrentIndex(0 if rows else 1)
 
     def selected_rows(self) -> list[dict]:

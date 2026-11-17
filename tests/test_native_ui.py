@@ -514,6 +514,157 @@ class NativeUiTests(unittest.TestCase):
         self.assertTrue(self._screen("tools").tabs.currentWidget() is self._screen("tools").staff)
         self._screen("tools").staff.search.setText("")
 
+    def test_04h_sop_pathways_metrics_filters_export_and_log_session(self) -> None:
+        from native_ui import reporting, sop
+        pathways = sop.load()
+        for key, _name, _svc in sop.PATHWAYS:
+            self.assertGreater(len(pathways[key]["steps"]), 0, key)
+        self.assertEqual(len(pathways["all_combined"]["steps"]), 41)
+        routine = pathways["routine_visit"]["steps"]
+        m = sop.metrics(routine)
+        self.assertEqual(m["steps"], 11)
+        self.assertAlmostEqual(m["outside_min"] + m["inside_min"], sum(s["work_duration_sec"] for s in routine) / 60.0, places=1)
+        # safety rule ported from the web build
+        self.assertTrue(sop.is_safety_critical({"procedure_code": "INT-03", "name": "Triage"}))
+        self.assertTrue(sop.is_safety_critical({"procedure_code": "X-1", "name": "Verify 2 patient identifiers (IPSG.1)"}))
+        self.assertFalse(sop.is_safety_critical({"procedure_code": "BIL-06", "name": "Document completed visit"}))
+        self.assertEqual(sop.service_for("physiotherapy"), "physio")
+        # filters
+        self.assertEqual(len(sop.filter_steps(routine, "", "all")), 11)
+        self.assertTrue(all(s["setting"] == "outside_hospital" for s in sop.filter_steps(routine, "", "outside_hospital")))
+        self.assertEqual({s["procedure_code"] for s in sop.filter_steps(routine, "int-01")}, {"INT-01"})
+        self.assertEqual(sop.filter_steps(routine, "no-such-step-zzz"), [])
+
+        tools = self._screen("tools")
+        tab = tools.sop
+        tools.tabs.setCurrentWidget(tab)
+        for key, _n, _s in sop.PATHWAYS:
+            tab.select(key)
+            self.assertEqual(len(tab.table.rows), len(pathways[key]["steps"]))
+            self.assertEqual(tab.k_steps.value_label.text(), str(len(pathways[key]["steps"])))
+        tab.select("routine_visit")
+        tab.search.setText("sterile")
+        self.assertTrue(0 < len(tab.table.rows) < 11)
+        tab.search.setText("")
+        tab.setting.setCurrentIndex(tab.setting.findData("in_hospital"))
+        self.assertTrue(all(r["setting"] == "in_hospital" for r in tab.table.rows))
+        tab.setting.setCurrentIndex(0)
+
+        # export uses the filtered view
+        out = tempfile.mkdtemp(prefix="sgh_hc_sop_")
+        self.addCleanup(lambda: shutil.rmtree(out, ignore_errors=True))
+        rep = tab._report()
+        pdf = os.path.join(out, "sop.pdf")
+        reporting.write_pdf(rep, pdf)
+        with open(pdf, "rb") as fh:
+            self.assertEqual(fh.read(5), b"%PDF-")
+        from openpyxl import load_workbook
+        xlsx = os.path.join(out, "sop.xlsx")
+        reporting.write_xlsx(rep, xlsx)
+        flat = [str(c.value) for row in load_workbook(xlsx).active.iter_rows() for c in row if c.value is not None]
+        self.assertIn("Clinical SOP", flat)
+        self.assertIn("INT-01", flat)
+
+        # "Log a session from this SOP" opens Requests with that service chosen
+        tab.select("physiotherapy")
+        tab.log_session.emit(sop.service_for("physiotherapy"))
+        self.assertEqual(self.win.stack.currentWidget(), self._screen("requests"))
+        self.assertEqual(self._screen("requests").service.currentData(), "physio")
+
+    def test_04i_route_planner_distances_ordering_osrm_fallback_and_map(self) -> None:
+        import alexandria_router
+        from PySide6.QtCore import QPoint, Qt
+        from PySide6.QtTest import QTest
+        from native_ui import geo, reporting
+
+        hub = geo.hub_points()[0]
+        d = {p.key: p for p in geo.district_points()}
+        smouha, gaber, miami = d["Smouha"], d["Sidi_Gaber"], d["Miami"]
+        # known geometry: Smouha -> Sidi Gaber is roughly 1 km apart
+        self.assertTrue(500 < geo.haversine_m(smouha, gaber) < 2500)
+        self.assertGreaterEqual(geo.manhattan_m(smouha, miami), geo.haversine_m(smouha, miami) * 0.99)
+        # plans: leg counts, totals, time from speed
+        plan = geo.build_plan(hub, [smouha, miami, gaber], "haversine", True, 30.0)
+        self.assertEqual(len(plan.legs), 4)  # base -> 3 stops -> base
+        self.assertAlmostEqual(plan.total_m, sum(l.distance_m for l in plan.legs))
+        self.assertAlmostEqual(plan.minutes, plan.total_m / 1000 / 30.0 * 60.0, places=6)
+        self.assertEqual(len(geo.build_plan(hub, [smouha], "euclidean", False).legs), 1)
+        self.assertEqual(geo.build_plan(hub, [], "corridor", True).legs, [])
+        # offline corridor model works and returns a drawable path
+        c = geo.leg("corridor", hub, miami)
+        self.assertGreater(c.distance_m, geo.haversine_m(hub, miami) * 0.9)
+        self.assertGreater(len(c.coords), 2)
+        # nearest-neighbour order is a permutation starting with the stop closest to the base
+        order = geo.shortest_order(hub, [miami, smouha, gaber], "haversine")
+        self.assertEqual({p.key for p in order}, {"Miami", "Smouha", "Sidi_Gaber"})
+        near, dist = geo.nearest_district(31.2156, 29.9420)
+        self.assertEqual(near.key, "Smouha")
+        self.assertLess(dist, 50)
+
+        # OSRM: success is reported as such, failure falls back to the corridor model
+        orig = alexandria_router.get_road_route_directions
+        self.addCleanup(lambda: setattr(alexandria_router, "get_road_route_directions", orig))
+        alexandria_router.get_road_route_directions = lambda a, b, c, d, timeout_sec=3.0: {
+            "source": "osrm_driving_network", "distance_m": 4321.0, "coordinates": [[a, b], [c, d]]}
+        self.assertEqual(geo.leg("osrm", hub, miami).source, "OSRM road network")
+        alexandria_router.get_road_route_directions = (
+            lambda a, b, c, d, timeout_sec=3.0: alexandria_router.get_offline_alexandria_route(a, b, c, d))
+        self.assertIn("fallback", geo.leg("osrm", hub, miami).source)
+
+        # the tab: stops, ordering, round trip, models, OSRM worker, export
+        tools = self._screen("tools")
+        tab = tools.route
+        tools.tabs.setCurrentWidget(tab)
+        tab.clear_stops()
+        tab.model_box.setCurrentIndex(tab.model_box.findData("haversine"))
+        for name in ("Miami", "Smouha", "Sidi_Gaber"):
+            tab.add_stop(d[name])
+        self.assertEqual([s.key for s in tab.stops], ["Miami", "Smouha", "Sidi_Gaber"])
+        self.assertEqual(tab.k_stops.value_label.text(), "3")
+        self.assertEqual(len(tab.legs.rows), 3)
+        tab.stop_table.table.selectRow(0)
+        tab.move_selected(1)
+        self.assertEqual([s.key for s in tab.stops][:2], ["Smouha", "Miami"])
+        tab.sort_shortest()
+        self.assertEqual({s.key for s in tab.stops}, {"Miami", "Smouha", "Sidi_Gaber"})
+        tab.round_trip.setChecked(True)
+        self.assertEqual(len(tab.legs.rows), 4)
+        km_round = float(tab.k_km.value_label.text())
+        tab.round_trip.setChecked(False)
+        self.assertLess(float(tab.k_km.value_label.text()), km_round)
+        tab.stop_table.table.selectRow(2)
+        tab.remove_selected()
+        self.assertEqual(len(tab.stops), 2)
+
+        # OSRM through the worker thread: offline fallback is announced to the user
+        tab.model_box.setCurrentIndex(tab.model_box.findData("osrm"))
+        for _ in range(100):
+            if tab._worker is None:
+                break
+            tab._worker.wait(100)
+            _APP.processEvents()
+        self.assertIn("offline Alexandria corridor", tab.note.text())
+        self.assertTrue(all("fallback" in r["source"] for r in tab.legs.rows))
+        tab.model_box.setCurrentIndex(tab.model_box.findData("corridor"))
+        self.assertEqual(tab.note.text(), "")
+
+        # map drawing, and clicking a district dot adds a stop
+        pix = tab.canvas.grab()
+        self.assertFalse(pix.isNull())
+        before = len(tab.stops)
+        dot = next(pt for pt, p, kind in tab.canvas._hits if kind == "district")
+        QTest.mouseClick(tab.canvas, Qt.LeftButton, Qt.NoModifier, QPoint(int(dot.x()), int(dot.y())))
+        self.assertEqual(len(tab.stops), before + 1)
+
+        out = tempfile.mkdtemp(prefix="sgh_hc_route_")
+        self.addCleanup(lambda: shutil.rmtree(out, ignore_errors=True))
+        rep = reporting.route_report(tab.plan, tab.current_hub().label)
+        reporting.write_pdf(rep, os.path.join(out, "r.pdf"))
+        reporting.write_xlsx(rep, os.path.join(out, "r.xlsx"))
+        self.assertGreater(os.path.getsize(os.path.join(out, "r.pdf")), 1500)
+        tab.clear_stops()
+        self.assertEqual(tab.legs.rows, [])
+
     def test_05_no_web_stack_in_native_entry(self) -> None:
         # The native entry point must not import the web server or webview.
         import ast

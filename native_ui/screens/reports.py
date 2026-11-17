@@ -29,6 +29,28 @@ def export_dir() -> str:
     return path
 
 
+def export_report(parent: QWidget, report: "reporting.Report", ext: str, file_stem: str) -> str | None:
+    """Ask where to save, write the report as .xlsx or .pdf, and return the path (None if cancelled/failed).
+
+    File names never contain patient names or PINs.
+    """
+    name = f"{file_stem}_{datetime.datetime.now():%Y%m%d_%H%M}.{ext}"
+    flt = "Excel workbook (*.xlsx)" if ext == "xlsx" else "PDF document (*.pdf)"
+    path, _ = QFileDialog.getSaveFileName(parent, i18n.tr(f"Export {ext.upper()}"),
+                                          os.path.join(export_dir(), name), i18n.tr(flt))
+    if not path:
+        return None
+    try:
+        if ext == "xlsx":
+            reporting.write_xlsx(report, path)
+        else:
+            reporting.write_pdf(report, path)
+    except Exception as exc:
+        warn(parent, "Export failed", str(exc))
+        return None
+    return path
+
+
 class ReportTab(QWidget):
     """Controls on top, the report's sections as tables, and Excel / PDF / Print buttons."""
 
@@ -117,22 +139,9 @@ class ReportTab(QWidget):
     def _export(self, ext: str) -> None:
         if self.report is None or self.report.is_empty():
             return
-        # File names never contain patient names or PINs.
-        name = f"{self.file_stem}_{datetime.datetime.now():%Y%m%d_%H%M}.{ext}"
-        flt = "Excel workbook (*.xlsx)" if ext == "xlsx" else "PDF document (*.pdf)"
-        path, _ = QFileDialog.getSaveFileName(self, i18n.tr(f"Export {ext.upper()}"),
-                                              os.path.join(export_dir(), name), i18n.tr(flt))
-        if not path:
-            return
-        try:
-            if ext == "xlsx":
-                reporting.write_xlsx(self.report, path)
-            else:
-                reporting.write_pdf(self.report, path)
-        except Exception as exc:
-            warn(self, "Export failed", str(exc))
-            return
-        self.owner.status.emit(f"Saved {os.path.basename(path)}")
+        path = export_report(self, self.report, ext, self.file_stem)
+        if path:
+            self.owner.status.emit(f"Saved {os.path.basename(path)}")
 
     def _print(self) -> None:
         if self.report is None or self.report.is_empty():

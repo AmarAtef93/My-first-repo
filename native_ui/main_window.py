@@ -87,6 +87,8 @@ class MainWindow(QMainWindow):
             screen.changed.connect(self.refresh_all)
             if hasattr(screen, "navigate"):
                 screen.navigate.connect(self.open_screen)
+            if hasattr(screen, "log_session"):
+                screen.log_session.connect(self.start_session_for)
             screen.status.connect(lambda msg: self.statusBar().showMessage(msg, 6000))
         for b in top_buttons:
             sl.addWidget(b)
@@ -191,6 +193,11 @@ class MainWindow(QMainWindow):
         self._palette = pal
         pal.move(self.geometry().center().x() - pal.width() // 2, self.geometry().top() + 90)
         pal.exec()
+
+    def start_session_for(self, service_type: str) -> None:
+        """From the SOP: open Requests with that service already chosen."""
+        self._screen_obj("requests").prefill_service(service_type)
+        self.show_screen(self._screen_index("requests"))
 
     def go_to(self, hit) -> None:
         t = hit.target

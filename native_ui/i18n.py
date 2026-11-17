@@ -177,6 +177,13 @@ AR: dict[str, str] = {
     "Unknown": "غير معروف",
     "Backup": "نسخة احتياطية", "Export": "تصدير", "Receipt": "إيصال", "Setting": "إعداد",
     "Request": "الطلب", "Visit": "الزيارة", "Patient": "المريض",
+    # search palette
+    "Search   Ctrl+K": "بحث   Ctrl+K", "Switch language": "تبديل اللغة", "Go to": "انتقال إلى",
+    "No results": "لا توجد نتائج", "Receipts": "الإيصالات", "Staff": "الكادر", "Command": "أمر", "Screen": "شاشة",
+    "Screens": "الشاشات", "Commands": "الأوامر",
+    "Search patients, requests, receipts, staff, or type a screen name": "ابحث عن مريض أو طلب أو إيصال أو موظف، أو اكتب اسم شاشة",
+    "↑ ↓ to move   ·   Enter to open   ·   Esc to close": "↑ ↓ للتنقل   ·   Enter للفتح   ·   Esc للإغلاق",
+    "new": "جديد", "arranging": "قيد الجدولة", "done": "مكتمل", "not done": "لم يتم",
 }
 
 # ---------------------------------------------------------------------------------------------

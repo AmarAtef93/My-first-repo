@@ -95,6 +95,12 @@ def main() -> int:
     reqs = db.list_requests(status="arranging", limit=1)
     if reqs:
         dialogs.append(EditRequestDialog(win, reqs[0]))
+    from native_ui.palette import Palette
+    pal = Palette(win, [(k, l) for k, l, _s in win.screens])
+    dialogs.append(pal)
+    for query in ("a", "REQ", "zzzzzz"):  # results, mixed kinds, and the empty state
+        pal.box.setText(query)
+        seen |= collect(pal)
     for d in dialogs:
         seen |= collect(d)
     bad = untranslated(seen)

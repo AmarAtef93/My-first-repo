@@ -79,6 +79,11 @@ class CompletedScreen(Screen):
         self.reopen.setVisible(not_done)
         self.table.table.setColumnHidden(8, not not_done)
 
+    def show_search(self, text: str, kind: str = "done") -> None:
+        self.tabs.setCurrentIndex(0)
+        self.kind.setCurrentIndex(max(0, self.kind.findData(kind)))
+        self.search.setText(text)
+
     def refresh(self) -> None:
         key = self._tab_keys[max(0, self.tabs.currentIndex())]
         rows = data.requests(self.kind.currentData(), key, self.search.text().strip())

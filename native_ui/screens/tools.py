@@ -591,5 +591,9 @@ class ToolsScreen(Screen):
         self.tabs.currentChanged.connect(lambda *_: self.tabs.currentWidget().refresh())
         root.addWidget(self.tabs, 1)
 
+    def show_staff(self, text: str) -> None:
+        self.tabs.setCurrentWidget(self.staff)
+        self.staff.search.setText(text)
+
     def refresh(self) -> None:
         self.tabs.currentWidget().refresh()

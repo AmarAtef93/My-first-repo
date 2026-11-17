@@ -12,7 +12,8 @@ from PySide6.QtWidgets import (
     QApplication, QButtonGroup, QHBoxLayout, QLabel, QMainWindow, QPushButton, QStackedWidget, QVBoxLayout, QWidget,
 )
 
-from . import data, i18n, theme
+from . import data, i18n, search, theme
+from .palette import Palette
 from .screens.arrangement import ArrangementScreen
 from .screens.completed import CompletedScreen
 from .screens.dashboard import DashboardScreen
@@ -92,6 +93,11 @@ class MainWindow(QMainWindow):
         sl.addStretch(1)
         for b in bottom_buttons:
             sl.addWidget(b)
+        self.search_btn = QPushButton("Search   Ctrl+K")
+        self.search_btn.setObjectName("nav")
+        self.search_btn.setCursor(Qt.PointingHandCursor)
+        self.search_btn.clicked.connect(self.open_palette)
+        sl.insertWidget(2, self.search_btn)  # right under the brand
         self.lang_btn = QPushButton("العربية")
         self.lang_btn.setObjectName("nav")
         self.lang_btn.setCursor(Qt.PointingHandCursor)
@@ -116,6 +122,10 @@ class MainWindow(QMainWindow):
             act.setShortcut(QKeySequence(f"Ctrl+{i + 1}"))
             act.triggered.connect(lambda _=False, idx=i: self.show_screen(idx))
             self.addAction(act)
+        find = QAction(self)
+        find.setShortcut(QKeySequence("Ctrl+K"))
+        find.triggered.connect(self.open_palette)
+        self.addAction(find)
         refresh = QAction(self)
         refresh.setShortcut(QKeySequence("F5"))
         refresh.triggered.connect(self.refresh_all)
@@ -158,13 +168,56 @@ class MainWindow(QMainWindow):
         self.set_language("en" if i18n.is_rtl() else "ar")
 
     def open_screen(self, key: str, search: str = "") -> None:
-        """Jump to a screen, optionally pre-filling its search box (used by Dashboard click-through)."""
+        """Jump to a screen, optionally pre-filling its search box (Dashboard click-through, Ctrl+K)."""
         for i, (k, _label, screen) in enumerate(self.screens):
             if k == key:
-                if search and hasattr(screen, "search"):
+                if search and hasattr(screen, "show_search"):
+                    screen.show_search(search)
+                elif search and hasattr(screen, "search"):
                     screen.search.setText(search)
                 self.show_screen(i)
                 return
+
+    # ---- command palette (Ctrl+K) ----------------------------------------------------------
+    def open_palette(self) -> None:
+        screens = [(k, i18n.tr(label)) for k, label, _s in self.screens]
+        cmds = [search.Hit("command", i18n.tr("Switch language"), "",
+                           {"command": "language", "alt": "Switch language English Arabic"}, 2)]
+        pal = Palette(self, screens, cmds)
+        for c in pal.commands:  # English screen names also match while the UI is Arabic
+            if c.kind == "screen":
+                c.target["alt"] = next((l for k, l, _s in self.screens if k == c.target["screen"]), "")
+        pal.chosen.connect(self.go_to)
+        self._palette = pal
+        pal.move(self.geometry().center().x() - pal.width() // 2, self.geometry().top() + 90)
+        pal.exec()
+
+    def go_to(self, hit) -> None:
+        t = hit.target
+        if hit.kind == "screen":
+            self.open_screen(t["screen"])
+        elif hit.kind == "command" and t.get("command") == "language":
+            self.toggle_language()
+        elif hit.kind == "patient":
+            self.open_screen("patients", t["pin"])
+        elif hit.kind in ("request", "receipt"):
+            status, rid = t.get("status"), t["request"]
+            if status == "new":
+                self.open_screen("requests", rid)
+            elif status == "arranging":
+                self.open_screen("arrangement", rid)
+            else:
+                self._screen_obj("completed").show_search(rid, "not_done" if status == "not_done" else "done")
+                self.show_screen(self._screen_index("completed"))
+        elif hit.kind == "staff":
+            self._screen_obj("tools").show_staff(t["name"])
+            self.show_screen(self._screen_index("tools"))
+
+    def _screen_index(self, key: str) -> int:
+        return next(i for i, (k, _l, _s) in enumerate(self.screens) if k == key)
+
+    def _screen_obj(self, key: str):
+        return self.screens[self._screen_index(key)][2]
 
     def refresh_all(self) -> None:
         self.screens[self.stack.currentIndex()][2].refresh()

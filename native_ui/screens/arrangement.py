@@ -98,6 +98,12 @@ class ArrangementScreen(Screen):
         btns.addWidget(dele)
         root.addLayout(btns)
 
+    def show_search(self, text: str) -> None:
+        """Jump here from search: clear the filters so the record cannot be hidden by them."""
+        self.service.setCurrentIndex(0)
+        self.preset.setCurrentIndex(0)
+        self.search.setText(text)
+
     def refresh(self) -> None:
         rows = data.requests("arranging", self.service.currentData() or "", self.search.text().strip())
         preset = self.preset.currentData()

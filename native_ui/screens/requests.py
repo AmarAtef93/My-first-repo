@@ -199,6 +199,9 @@ class RequestsScreen(Screen):
         return box
 
     # ---- data ---------------------------------------------------------------------------
+    def show_search(self, text: str) -> None:
+        self.q_search.setText(text)
+
     def refresh(self) -> None:
         self._reload_patients(keep=True)
         self._load_queue()

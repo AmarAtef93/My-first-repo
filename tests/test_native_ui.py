@@ -431,6 +431,89 @@ class NativeUiTests(unittest.TestCase):
             fh.write("not json")
         self.assertEqual(i18n.load_pref(pref), "en")
 
+    def test_04g_ctrl_k_palette_finds_records_and_routes_to_the_right_screen(self) -> None:
+        from PySide6.QtCore import QEvent, Qt
+        from PySide6.QtGui import QKeyEvent
+        from native_ui import search as srch
+        from native_ui.palette import Palette
+
+        # Normalisation: case, Arabic diacritics and letter variants
+        self.assertEqual(srch.normalize("  Mona  ABDELSATAR "), "mona abdelsatar")
+        self.assertEqual(srch.normalize("أَحْمَد إبراهيم"), srch.normalize("احمد ابراهيم"))
+        self.assertEqual(srch.normalize("فاطمة"), srch.normalize("فاطمه"))
+
+        # Ctrl+K is registered
+        self.assertTrue(any(a.shortcut().toString() == "Ctrl+K" for a in self.win.actions()))
+
+        db.add_physio_patient("PAL-T1", "Palette Tester", 5, "physio", "01099990000", "Smouha", "منى أحمد")
+        db.add_physio_patient("PAL-T2", "Palette Two", 5)
+        index = srch.Index()
+        # Arabic name matches regardless of diacritics/alef variant
+        hits = srch.search(index, "مُنى احمد")
+        self.assertEqual([h.target["pin"] for h in hits if h.kind == "patient"], ["PAL-T1"])
+        # every word must match; exact PIN ranks first
+        self.assertEqual([h.target["pin"] for h in srch.search(index, "PAL-T1") if h.kind == "patient"][:1], ["PAL-T1"])
+        self.assertEqual([h for h in srch.search(index, "palette zzz")], [])
+        self.assertEqual(srch.search(index, "   "), [])
+
+        # Request and receipt hits (use real rows)
+        conn = db.get_connection()
+        try:
+            arr = conn.execute("SELECT id FROM hc_requests WHERE status='arranging' LIMIT 1").fetchone()[0]
+            done = conn.execute("SELECT id, receipt_number FROM hc_requests WHERE status='done' AND "
+                                "TRIM(COALESCE(receipt_number,''))<>'' AND LOWER(receipt_number) NOT LIKE '%inpatient%' LIMIT 1").fetchone()
+        finally:
+            conn.close()
+        rh = [h for h in srch.search(index, arr) if h.kind == "request"]
+        self.assertEqual(rh[0].target["request"], arr)
+        ch = [h for h in srch.search(index, done["receipt_number"]) if h.kind == "receipt"]
+        self.assertTrue(any(h.target["request"] == done["id"] for h in ch))
+
+        screens = [(k, l) for k, l, _s in self.win.screens]
+        def run(text, press_enter=True):
+            pal = Palette(self.win, screens)
+            pal.chosen.connect(self.win.go_to)
+            pal.box.setText(text)
+            if press_enter:
+                pal.eventFilter(pal.box, QKeyEvent(QEvent.KeyPress, Qt.Key_Return, Qt.NoModifier))
+            return pal
+
+        run("PAL-T1")   # patient -> Patients screen, filtered to that patient
+        self.assertEqual(self.win.stack.currentWidget(), self._screen("patients"))
+        self.assertEqual([p["pin"] for p in self._screen("patients").table.rows], ["PAL-T1"])
+        self._screen("patients").search.setText("")
+
+        run(arr)        # arranging request -> Arrangement with all filters cleared
+        self.assertEqual(self.win.stack.currentWidget(), self._screen("arrangement"))
+        self.assertEqual([r["id"] for r in self._screen("arrangement").table.rows], [arr])
+        self._screen("arrangement").search.setText("")
+
+        run(done["receipt_number"])  # receipt of a finished visit -> Completed Visits
+        self.assertEqual(self.win.stack.currentWidget(), self._screen("completed"))
+        self.assertIn(done["id"], [r["id"] for r in self._screen("completed").table.rows])
+        self._screen("completed").search.setText("")
+
+        run("reports")  # a screen name
+        self.assertEqual(self.win.stack.currentWidget(), self._screen("reports"))
+
+        pal = run("dash", press_enter=False)  # arrow keys move, Esc is handled by the dialog
+        pal.eventFilter(pal.box, QKeyEvent(QEvent.KeyPress, Qt.Key_Down, Qt.NoModifier))
+        self.assertGreaterEqual(pal.list.currentRow(), 0)
+        run("")  # empty box lists the screens to go to
+        empty = Palette(self.win, screens)
+        self.assertEqual(len(empty.hits), len(screens))
+
+        # Typing nothing useful shows an empty state instead of a crash
+        none = Palette(self.win, screens)
+        none.box.setText("zzzz-no-match-9")
+        self.assertEqual(none.hits, [])
+
+        staff = data.staff()[0]
+        run(staff["name"].split()[0] + " " + staff["name"].split()[-1])
+        self.assertEqual(self.win.stack.currentWidget(), self._screen("tools"))
+        self.assertTrue(self._screen("tools").tabs.currentWidget() is self._screen("tools").staff)
+        self._screen("tools").staff.search.setText("")
+
     def test_05_no_web_stack_in_native_entry(self) -> None:
         # The native entry point must not import the web server or webview.
         import ast

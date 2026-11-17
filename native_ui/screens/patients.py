@@ -59,6 +59,9 @@ class PatientsScreen(Screen):
         btns.addStretch(1)
         root.addLayout(btns)
 
+    def show_search(self, text: str) -> None:
+        self.search.setText(text)
+
     def refresh(self) -> None:
         self._all = data.patients()
         self._filter()

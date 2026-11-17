@@ -80,6 +80,15 @@ EXTRA: dict[str, str] = {
     "Merge failed": "فشل الدمج", "Visits": "الزيارات", "Requests": "الطلبات",
     "The record you keep stays; the others are merged into it and then deleted. Their visits and requests move to the kept patient, and a missing phone, district, Arabic name or session target is filled in from them. A backup is made first.":
         "يبقى السجل الذي تختاره، وتُدمج السجلات الأخرى فيه ثم تُحذف. تنتقل زياراتها وطلباتها إلى المريض المُبقى، ويُستكمل منها أي هاتف أو منطقة أو اسم عربي أو هدف جلسات ناقص. تُؤخذ نسخة احتياطية أولًا.",
+    # dashboard filters and breakdowns
+    "Period": "الفترة", "Today": "اليوم", "This week": "هذا الأسبوع", "This month": "هذا الشهر",
+    "Last 30 days": "آخر 30 يومًا", "Last 90 days": "آخر 90 يومًا", "This year": "هذه السنة", "All time": "كل الفترات",
+    "Custom range": "نطاق مخصص", "to": "إلى", "All clinicians": "كل الأخصائيين", "Reset filters": "إعادة ضبط التصفية",
+    "Visits over time": "الزيارات عبر الزمن", "Visits per day": "الزيارات يوميًا", "Visits per week": "الزيارات أسبوعيًا",
+    "Visits per month": "الزيارات شهريًا", "Visits in period": "زيارات الفترة",
+    "Billed in period (EGP)": "المفوتر في الفترة (ج.م)", "Unpaid in period (EGP)": "غير المسدد في الفترة (ج.م)",
+    "By clinician": "حسب الأخصائي", "By payment": "حسب طريقة الدفع", "Paid": "المسدد", "Breakdown": "التفاصيل",
+    "No visits in this period.": "لا توجد زيارات في هذه الفترة.",
     # reports
     "Visit route plan": "خطة مسار الزيارات", "Planning estimate, not live traffic.": "تقدير تخطيطي وليس حركة مرور مباشرة.",
 }

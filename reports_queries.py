@@ -9,52 +9,82 @@ from typing import Any
 import db_core
 
 
-def get_unpaid_balances(conn: sqlite3.Connection | None = None) -> list[dict[str, Any]]:
+def _visit_filters(date_from: str = "", date_to: str = "", service_type: str = "",
+                   staff_id: str = "", alias: str = "v") -> tuple[str, list[Any]]:
+    """SQL fragments (starting with ' AND ') restricting clinical_visits to a period, service and clinician."""
+    sql, params = "", []
+    if date_from:
+        sql += f" AND {alias}.visit_date >= ?"
+        params.append(date_from)
+    if date_to:
+        sql += f" AND {alias}.visit_date <= ?"
+        params.append(date_to)
+    if service_type:
+        sql += f" AND {alias}.service_type = ?"
+        params.append(service_type)
+    if staff_id:
+        sql += f" AND {alias}.doctor_id = ?"
+        params.append(str(staff_id))
+    return sql, params
+
+
+def get_unpaid_balances(conn: sqlite3.Connection | None = None, date_from: str = "", date_to: str = "",
+                        service_type: str = "", staff_id: str = "") -> list[dict[str, Any]]:
     owns = conn is None
     if owns:
         conn = db_core.get_connection()
     try:
-        rows = conn.execute("""
+        extra, params = _visit_filters(date_from, date_to, service_type, staff_id)
+        rows = conn.execute(f"""
             SELECT v.id AS visit_id, v.patient_pin, COALESCE(p.name, '') AS patient_name,
                    COALESCE(p.name_ar, '') AS patient_name_ar, v.visit_date,
                    v.service_type, v.service_code, v.amount, v.amount_paid, v.remaining_amount,
-                   v.payment_method, v.receipt_number
+                   v.payment_method, v.receipt_number, v.doctor_id AS staff_id
             FROM clinical_visits v
             LEFT JOIN clinical_patients p ON p.pin = v.patient_pin
-            WHERE COALESCE(v.remaining_amount, 0) > 0.01
+            WHERE COALESCE(v.remaining_amount, 0) > 0.01{extra}
             ORDER BY v.remaining_amount DESC, v.visit_date DESC
-        """).fetchall()
+        """, params).fetchall()
         return [dict(r) for r in rows]
     finally:
         if owns:
             conn.close()
 
 
-def get_overdue_visits(conn: sqlite3.Connection | None = None, today_str: str | None = None) -> list[dict[str, Any]]:
+def get_overdue_visits(conn: sqlite3.Connection | None = None, today_str: str | None = None,
+                       service_type: str = "", staff_id: str = "") -> list[dict[str, Any]]:
     owns = conn is None
     if owns:
         conn = db_core.get_connection()
     today = today_str or datetime.date.today().strftime("%Y-%m-%d")
+    extra, xparams = "", []
+    if service_type:
+        extra += " AND r.service_type = ?"
+        xparams.append(service_type)
+    if staff_id:
+        extra += " AND r.assigned_staff_id = ?"
+        xparams.append(str(staff_id))
     try:
-        rows = conn.execute("""
+        rows = conn.execute(f"""
             SELECT r.id AS request_id, r.patient_pin, COALESCE(p.name, '') AS patient_name,
                    r.service_type, r.status, r.scheduled_at, r.assigned_staff_id,
                    COALESCE(s.name, '') AS staff_name
             FROM hc_requests r
             LEFT JOIN clinical_patients p ON p.pin = r.patient_pin
             LEFT JOIN clinical_staff s ON s.id = r.assigned_staff_id
-            WHERE r.status IN ('received', 'arranging')
+            WHERE r.status IN ('new', 'received', 'arranging')
               AND TRIM(COALESCE(r.scheduled_at, '')) != ''
-              AND substr(r.scheduled_at, 1, 10) < ?
+              AND substr(r.scheduled_at, 1, 10) < ?{extra}
             ORDER BY r.scheduled_at ASC
-        """, (today,)).fetchall()
+        """, [today, *xparams]).fetchall()
         return [dict(r) for r in rows]
     finally:
         if owns:
             conn.close()
 
 
-def get_revenue_summary(conn: sqlite3.Connection | None = None, date_from: str = "", date_to: str = "") -> dict[str, Any]:
+def get_revenue_summary(conn: sqlite3.Connection | None = None, date_from: str = "", date_to: str = "",
+                        service_type: str = "", staff_id: str = "") -> dict[str, Any]:
     owns = conn is None
     if owns:
         conn = db_core.get_connection()
@@ -67,6 +97,12 @@ def get_revenue_summary(conn: sqlite3.Connection | None = None, date_from: str =
         if date_to:
             clauses.append("visit_date <= ?")
             params.append(date_to)
+        if service_type:
+            clauses.append("service_type = ?")
+            params.append(service_type)
+        if staff_id:
+            clauses.append("doctor_id = ?")
+            params.append(str(staff_id))
         where_sql = ("WHERE " + " AND ".join(clauses)) if clauses else ""
 
         by_service = [
@@ -103,7 +139,8 @@ def get_revenue_summary(conn: sqlite3.Connection | None = None, date_from: str =
             conn.close()
 
 
-def get_daily_schedule(conn: sqlite3.Connection | None = None, date_str: str = "") -> list[dict[str, Any]]:
+def get_daily_schedule(conn: sqlite3.Connection | None = None, date_str: str = "",
+                       service_type: str = "", staff_id: str = "") -> list[dict[str, Any]]:
     """Printable view of Ongoing Arrangement requests."""
     owns = conn is None
     if owns:
@@ -114,6 +151,12 @@ def get_daily_schedule(conn: sqlite3.Connection | None = None, date_str: str = "
         if date_str:
             date_filter = "AND substr(r.scheduled_at, 1, 10) = ?"
             params.append(date_str.strip())
+        if service_type:
+            date_filter += " AND r.service_type = ?"
+            params.append(service_type)
+        if staff_id:
+            date_filter += " AND r.assigned_staff_id = ?"
+            params.append(str(staff_id))
         rows = conn.execute(f"""
             SELECT r.id AS request_id, r.patient_pin, COALESCE(p.name, '') AS patient_name,
                    COALESCE(p.name_ar, '') AS patient_name_ar, COALESCE(p.district, '') AS district,
@@ -185,6 +228,156 @@ def get_staff_workload(conn: sqlite3.Connection | None = None, group_by: str = "
             GROUP BY period, v.doctor_id, v.service_type
             ORDER BY period DESC, visit_count DESC
             LIMIT 200
+        """).fetchall()
+        return [dict(r) for r in rows]
+    finally:
+        if owns:
+            conn.close()
+
+
+def get_request_counts(conn: sqlite3.Connection | None = None, service_type: str = "", staff_id: str = "") -> dict[str, int]:
+    """Current queue sizes (not period based): requests waiting, in arrangement."""
+    owns = conn is None
+    if owns:
+        conn = db_core.get_connection()
+    try:
+        extra, params = "", []
+        if service_type:
+            extra += " AND service_type = ?"
+            params.append(service_type)
+        if staff_id:
+            extra += " AND assigned_staff_id = ?"
+            params.append(str(staff_id))
+        out = {}
+        for status in ("new", "arranging"):
+            out[status] = conn.execute(
+                f"SELECT COUNT(*) FROM hc_requests WHERE status = ?{extra}", [status, *params]).fetchone()[0]
+        return out
+    finally:
+        if owns:
+            conn.close()
+
+
+def get_nearing_target(conn: sqlite3.Connection | None = None, service_type: str = "", staff_id: str = "") -> list[dict[str, Any]]:
+    """Packages with 1-2 sessions left."""
+    owns = conn is None
+    if owns:
+        conn = db_core.get_connection()
+    try:
+        extra, params = _visit_filters("", "", service_type, staff_id)
+        rows = conn.execute(f"""
+            SELECT v.patient_pin, COALESCE(p.name, '') AS patient_name, v.service_type,
+                   MAX(v.package_seq) AS completed_sessions, MAX(v.package_total_sessions) AS package_total
+            FROM clinical_visits v
+            LEFT JOIN clinical_patients p ON p.pin = v.patient_pin
+            WHERE COALESCE(v.package_total_sessions, 0) > 1{extra}
+            GROUP BY v.patient_pin, v.package_id
+            HAVING (MAX(v.package_total_sessions) - MAX(v.package_seq)) BETWEEN 1 AND 2
+        """, params).fetchall()
+        return [dict(r) for r in rows]
+    finally:
+        if owns:
+            conn.close()
+
+
+def get_visit_trend(conn: sqlite3.Connection | None = None, date_from: str = "", date_to: str = "",
+                    service_type: str = "", staff_id: str = "") -> dict[str, Any]:
+    """Visits and billed amount per day / week / month, with empty buckets filled in.
+
+    The bucket size follows the span: up to 31 days -> day, up to 180 days -> week (Monday), else month.
+    """
+    owns = conn is None
+    if owns:
+        conn = db_core.get_connection()
+    try:
+        extra, params = _visit_filters(date_from, date_to, service_type, staff_id)
+        base = conn.execute(
+            f"SELECT MIN(visit_date), MAX(visit_date) FROM clinical_visits v "
+            f"WHERE TRIM(COALESCE(v.visit_date,'')) <> ''{extra}", params).fetchone()
+        lo = date_from or (base[0] or "")
+        hi = date_to or (base[1] or "")
+        if not lo or not hi:
+            return {"bucket": "day", "points": []}
+        d0, d1 = datetime.date.fromisoformat(lo[:10]), datetime.date.fromisoformat(hi[:10])
+        span = (d1 - d0).days + 1
+        bucket = "day" if span <= 31 else ("week" if span <= 180 else "month")
+        if bucket == "day":
+            key_sql = "v.visit_date"
+        elif bucket == "week":
+            key_sql = "date(v.visit_date, '-' || ((CAST(strftime('%w', v.visit_date) AS INTEGER) + 6) % 7) || ' days')"
+        else:
+            key_sql = "substr(v.visit_date, 1, 7)"
+        rows = conn.execute(f"""
+            SELECT {key_sql} AS k, COUNT(*) AS visits, ROUND(SUM(COALESCE(v.amount, 0)), 2) AS amount
+            FROM clinical_visits v
+            WHERE TRIM(COALESCE(v.visit_date,'')) <> ''{extra}
+            GROUP BY k
+        """, params).fetchall()
+        got = {r["k"]: (int(r["visits"]), float(r["amount"] or 0)) for r in rows}
+
+        keys: list[str] = []
+        if bucket == "day":
+            d = d0
+            while d <= d1:
+                keys.append(d.isoformat())
+                d += datetime.timedelta(days=1)
+        elif bucket == "week":
+            d = d0 - datetime.timedelta(days=d0.weekday())
+            while d <= d1:
+                keys.append(d.isoformat())
+                d += datetime.timedelta(days=7)
+        else:
+            y, m = d0.year, d0.month
+            while (y, m) <= (d1.year, d1.month):
+                keys.append(f"{y:04d}-{m:02d}")
+                y, m = (y + 1, 1) if m == 12 else (y, m + 1)
+        points = [{"key": k, "visits": got.get(k, (0, 0.0))[0], "amount": got.get(k, (0, 0.0))[1]} for k in keys]
+        return {"bucket": bucket, "points": points}
+    finally:
+        if owns:
+            conn.close()
+
+
+def get_clinician_summary(conn: sqlite3.Connection | None = None, date_from: str = "", date_to: str = "",
+                          service_type: str = "", staff_id: str = "", limit: int = 10) -> list[dict[str, Any]]:
+    """Visits and billed amount per clinician in a period (busiest first)."""
+    owns = conn is None
+    if owns:
+        conn = db_core.get_connection()
+    try:
+        extra, params = _visit_filters(date_from, date_to, service_type, staff_id)
+        rows = conn.execute(f"""
+            SELECT v.doctor_id AS staff_id,
+                   COALESCE(NULLIF(m.name, ''), NULLIF(s.name, ''), 'Unassigned') AS staff_name,
+                   COUNT(*) AS visits, ROUND(SUM(COALESCE(v.amount, 0)), 2) AS amount
+            FROM clinical_visits v
+            LEFT JOIN hc_staff_master m ON m.id = v.doctor_id
+            LEFT JOIN clinical_staff s ON s.id = v.doctor_id
+            WHERE 1=1{extra}
+            GROUP BY v.doctor_id
+            ORDER BY visits DESC, amount DESC
+            LIMIT ?
+        """, [*params, int(limit)]).fetchall()
+        return [dict(r) for r in rows]
+    finally:
+        if owns:
+            conn.close()
+
+
+def list_visit_clinicians(conn: sqlite3.Connection | None = None) -> list[dict[str, Any]]:
+    """Clinicians who have at least one visit, for the dashboard filter."""
+    owns = conn is None
+    if owns:
+        conn = db_core.get_connection()
+    try:
+        rows = conn.execute("""
+            SELECT v.doctor_id AS staff_id,
+                   COALESCE(NULLIF(m.name, ''), NULLIF(s.name, ''), v.doctor_id) AS staff_name, COUNT(*) AS visits
+            FROM clinical_visits v
+            LEFT JOIN hc_staff_master m ON m.id = v.doctor_id
+            LEFT JOIN clinical_staff s ON s.id = v.doctor_id
+            WHERE TRIM(COALESCE(v.doctor_id, '')) <> ''
+            GROUP BY v.doctor_id ORDER BY staff_name COLLATE NOCASE
         """).fetchall()
         return [dict(r) for r in rows]
     finally:

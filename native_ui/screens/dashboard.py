@@ -1,21 +1,58 @@
-"""Dashboard: today's picture, alerts (overdue, nearing target, unpaid) and this month's revenue.
+"""Dashboard: filters (period, service, clinician), trend, breakdowns and what needs attention.
 
-Built on the shared operational queries in reports_queries.py (the same ones Reports and
+Everything comes from the shared queries in reports_queries.py (the same ones Reports and the
 notifications use), so every number here matches the other screens.
+
+Two kinds of numbers
+--------------------
+* Period numbers (visits, billed, unpaid in period, the chart and the breakdowns) follow the period,
+  service and clinician filters.
+* Queue numbers (pending intake, in arrangement, overdue, today's schedule, nearing target) describe
+  the situation right now, so they follow the service and clinician filters but never the period.
 """
 
 from __future__ import annotations
 
 import datetime
 
-from PySide6.QtCore import QDate, QLocale, Signal
-from PySide6.QtWidgets import QHBoxLayout, QLabel, QPushButton, QTabWidget, QVBoxLayout
+from PySide6.QtCore import QDate, QLocale, Qt, Signal
+from PySide6.QtWidgets import (
+    QComboBox, QCompleter, QDateEdit, QHBoxLayout, QLabel, QPushButton, QTabWidget, QVBoxLayout,
+)
 
 import db_core
 import reports_queries
-from .. import data
-from ..widgets import Column, DataTable, card, kpi, title_row
+from .. import data, i18n
+from ..widgets import BarChart, Column, DataTable, card, kpi, title_row
 from .base import Screen
+
+PERIODS = [
+    ("today", "Today"), ("week", "This week"), ("month", "This month"), ("30", "Last 30 days"),
+    ("90", "Last 90 days"), ("year", "This year"), ("all", "All time"), ("custom", "Custom range"),
+]
+DEFAULT_PERIOD = "90"
+
+
+def period_range(key: str, today: datetime.date | None = None,
+                 custom: tuple[str, str] | None = None) -> tuple[str, str]:
+    """(date_from, date_to) as ISO strings; empty strings mean unbounded (all time)."""
+    t = today or datetime.date.today()
+    if key == "today":
+        return t.isoformat(), t.isoformat()
+    if key == "week":
+        return (t - datetime.timedelta(days=t.weekday())).isoformat(), t.isoformat()
+    if key == "month":
+        return t.replace(day=1).isoformat(), t.isoformat()
+    if key == "30":
+        return (t - datetime.timedelta(days=29)).isoformat(), t.isoformat()
+    if key == "90":
+        return (t - datetime.timedelta(days=89)).isoformat(), t.isoformat()
+    if key == "year":
+        return t.replace(month=1, day=1).isoformat(), t.isoformat()
+    if key == "custom" and custom:
+        a, b = custom
+        return (b, a) if a > b else (a, b)
+    return "", ""
 
 
 class DashboardScreen(Screen):
@@ -23,6 +60,7 @@ class DashboardScreen(Screen):
 
     def __init__(self) -> None:
         super().__init__()
+        self._loading = False
         root = QVBoxLayout(self)
         root.setContentsMargins(20, 16, 20, 12)
         self.updated = QLabel("")
@@ -30,25 +68,125 @@ class DashboardScreen(Screen):
         reload_btn = QPushButton("Refresh")
         reload_btn.clicked.connect(self.refresh)
         root.addLayout(title_row("Dashboard", self.updated, reload_btn))
+        root.addWidget(self._filter_bar())
 
         row = QHBoxLayout()
         self.k_pending = kpi("0", "Pending intake")
         self.k_arr = kpi("0", "In arrangement")
         self.k_overdue = kpi("0", "Overdue visits")
-        self.k_done = kpi("0", "Visits this month")
-        self.k_rev = kpi("0.00", "Billed this month (EGP)")
-        self.k_unpaid = kpi("0.00", "Outstanding (EGP)")
+        self.k_done = kpi("0", "Visits in period")
+        self.k_rev = kpi("0.00", "Billed in period (EGP)")
+        self.k_unpaid = kpi("0.00", "Unpaid in period (EGP)")
         for k in (self.k_pending, self.k_arr, self.k_overdue, self.k_done, self.k_rev, self.k_unpaid):
             row.addWidget(k)
         root.addLayout(row)
 
         body = QHBoxLayout()
-        body.addWidget(self._alerts_card(), 3)
+        left = QVBoxLayout()
+        left.addWidget(self._trend_card(), 2)
+        left.addWidget(self._alerts_card(), 3)
         right = QVBoxLayout()
-        right.addWidget(self._today_card(), 1)
-        right.addWidget(self._revenue_card(), 1)
+        right.addWidget(self._today_card(), 2)
+        right.addWidget(self._breakdown_card(), 3)
+        body.addLayout(left, 3)
         body.addLayout(right, 2)
         root.addLayout(body, 1)
+        self._load_clinicians()
+        self._sync_custom()
+
+    # ---- filters ------------------------------------------------------------------------
+    def _filter_bar(self):
+        box = card()
+        lay = QHBoxLayout(box)
+        lay.setContentsMargins(12, 8, 12, 8)
+        lay.addWidget(QLabel("Period"))
+        self.period = QComboBox()
+        for key, label in PERIODS:
+            self.period.addItem(label, key)
+        self.period.setCurrentIndex(self.period.findData(DEFAULT_PERIOD))
+        self.period.currentIndexChanged.connect(self._filters_changed)
+        lay.addWidget(self.period)
+        self.d_from = self._date_edit(QDate.currentDate().addDays(-29))
+        self.d_to = self._date_edit(QDate.currentDate())
+        self.lbl_to = QLabel("to")
+        lay.addWidget(self.d_from)
+        lay.addWidget(self.lbl_to)
+        lay.addWidget(self.d_to)
+        lay.addWidget(QLabel("Service"))
+        self.service = QComboBox()
+        self.service.addItem("All services", "")
+        for key, name in data.services():
+            self.service.addItem(name, key)
+        self.service.currentIndexChanged.connect(self._filters_changed)
+        lay.addWidget(self.service)
+        lay.addWidget(QLabel("Clinician"))
+        self.clinician = QComboBox()
+        self.clinician.setEditable(True)
+        self.clinician.setInsertPolicy(QComboBox.NoInsert)
+        self.clinician.setProperty("is_data", True)
+        self.clinician.setMinimumWidth(210)
+        self.clinician.activated.connect(self._filters_changed)
+        lay.addWidget(self.clinician)
+        reset = QPushButton("Reset filters")
+        reset.clicked.connect(self.reset_filters)
+        lay.addWidget(reset)
+        lay.addStretch(1)
+        self.scope = QLabel("")
+        self.scope.setObjectName("muted")
+        lay.addWidget(self.scope)
+        return box
+
+    @staticmethod
+    def _date_edit(d: QDate) -> QDateEdit:
+        e = QDateEdit(d)
+        e.setCalendarPopup(True)
+        e.setDisplayFormat("yyyy-MM-dd")
+        return e
+
+    def _load_clinicians(self) -> None:
+        keep = self.clinician_id()
+        self.clinician.blockSignals(True)
+        self.clinician.clear()
+        self.clinician.addItem("All clinicians", "")
+        for c in reports_queries.list_visit_clinicians():
+            self.clinician.addItem(f"{c['staff_name']}  ({c['visits']})", c["staff_id"])
+        comp = QCompleter(self.clinician.model(), self.clinician)
+        comp.setCaseSensitivity(Qt.CaseInsensitive)
+        comp.setFilterMode(Qt.MatchContains)
+        self.clinician.setCompleter(comp)
+        i = self.clinician.findData(keep)
+        self.clinician.setCurrentIndex(max(0, i))
+        self.clinician.blockSignals(False)
+
+    def clinician_id(self) -> str:
+        i = self.clinician.currentIndex()
+        if i >= 0 and self.clinician.itemText(i) == self.clinician.currentText():
+            return str(self.clinician.itemData(i) or "")
+        return ""
+
+    def _sync_custom(self) -> None:
+        custom = self.period.currentData() == "custom"
+        for w in (self.d_from, self.lbl_to, self.d_to):
+            w.setVisible(custom)
+
+    def _filters_changed(self, *_: object) -> None:
+        self._sync_custom()
+        if not self._loading:
+            self.refresh()
+
+    def reset_filters(self) -> None:
+        self._loading = True
+        self.period.setCurrentIndex(self.period.findData(DEFAULT_PERIOD))
+        self.service.setCurrentIndex(0)
+        self.clinician.setCurrentIndex(0)
+        self._loading = False
+        self._filters_changed()
+
+    def current_filters(self) -> dict:
+        custom = (self.d_from.date().toString("yyyy-MM-dd"), self.d_to.date().toString("yyyy-MM-dd"))
+        d0, d1 = period_range(self.period.currentData(), custom=custom)
+        return {"date_from": d0, "date_to": d1, "service_type": self.service.currentData() or "",
+                "staff_id": self.clinician_id()}
 
     # ---- layout -------------------------------------------------------------------------
     @staticmethod
@@ -56,6 +194,17 @@ class DashboardScreen(Screen):
         lab = QLabel(text)
         lab.setStyleSheet("font-weight:600; font-size:11pt;")
         return lab
+
+    def _trend_card(self):
+        box = card()
+        lay = QVBoxLayout(box)
+        lay.setContentsMargins(14, 10, 14, 10)
+        self.trend_title = self._heading("Visits over time")
+        lay.addWidget(self.trend_title)
+        self.chart = BarChart()
+        self.chart.empty_text = "No visits in this period."
+        lay.addWidget(self.chart, 1)
+        return box
 
     def _alerts_card(self):
         box = card()
@@ -108,63 +257,110 @@ class DashboardScreen(Screen):
         lay.addWidget(self.today, 1)
         return box
 
-    def _revenue_card(self):
+    def _breakdown_card(self):
         box = card()
         lay = QVBoxLayout(box)
         lay.setContentsMargins(14, 12, 14, 12)
-        self.rev_title = self._heading("This month by service")
+        self.rev_title = self._heading("Breakdown")
         lay.addWidget(self.rev_title)
+        self.break_tabs = QTabWidget()
         self.revenue = DataTable([
             Column("service_type", "Service", stretch=True, fmt=lambda v, r: data.service_name(v)),
             Column("visits", "Visits", 60, "right"),
             Column("total_amount", "Billed", 100, "right", fmt=lambda v, r: data.money(v)),
             Column("total_remaining", "Unpaid", 100, "right", fmt=lambda v, r: data.money(v)),
-        ], "No visits this month.")
-        lay.addWidget(self.revenue, 1)
+        ], "No visits in this period.")
+        self.by_clinician = DataTable([
+            Column("staff_name", "Clinician", stretch=True),
+            Column("visits", "Visits", 60, "right"),
+            Column("amount", "Billed", 100, "right", fmt=lambda v, r: data.money(v)),
+        ], "No visits in this period.")
+        self.by_payment = DataTable([
+            Column("payment_method", "Payment method", stretch=True),
+            Column("visits", "Visits", 60, "right"),
+            Column("total_paid", "Paid", 100, "right", fmt=lambda v, r: data.money(v)),
+        ], "No visits in this period.")
+        self.break_tabs.addTab(self.revenue, "By service")
+        self.break_tabs.addTab(self.by_clinician, "By clinician")
+        self.break_tabs.addTab(self.by_payment, "By payment")
+        lay.addWidget(self.break_tabs, 1)
         return box
 
     # ---- data ---------------------------------------------------------------------------
     def refresh(self) -> None:
+        self._load_clinicians()
+        f = self.current_filters()
+        q = {"service_type": f["service_type"], "staff_id": f["staff_id"]}
         today = datetime.date.today()
-        first = today.replace(day=1)
         conn = db_core.get_connection()
         try:
-            notes = reports_queries.get_notifications_summary(conn=conn)
-            month = reports_queries.get_revenue_summary(conn=conn, date_from=first.isoformat(),
-                                                        date_to=today.isoformat())
-            schedule = reports_queries.get_daily_schedule(conn=conn, date_str=today.isoformat())
-            overdue_all = reports_queries.get_overdue_visits(conn=conn)
-            unpaid_all = reports_queries.get_unpaid_balances(conn=conn)
-            counts = {
-                "new": conn.execute("SELECT COUNT(*) FROM hc_requests WHERE status='new'").fetchone()[0],
-                "arranging": conn.execute("SELECT COUNT(*) FROM hc_requests WHERE status='arranging'").fetchone()[0],
-            }
+            counts = reports_queries.get_request_counts(conn=conn, **q)
+            overdue = reports_queries.get_overdue_visits(conn=conn, **q)
+            nearing = reports_queries.get_nearing_target(conn=conn, **q)
+            schedule = reports_queries.get_daily_schedule(conn=conn, date_str=today.isoformat(), **q)
+            summary = reports_queries.get_revenue_summary(conn=conn, date_from=f["date_from"], date_to=f["date_to"], **q)
+            unpaid = reports_queries.get_unpaid_balances(conn=conn, date_from=f["date_from"], date_to=f["date_to"], **q)
+            trend = reports_queries.get_visit_trend(conn=conn, date_from=f["date_from"], date_to=f["date_to"], **q)
+            clinicians = reports_queries.get_clinician_summary(conn=conn, date_from=f["date_from"],
+                                                               date_to=f["date_to"], **q)
         finally:
             conn.close()
 
-        totals = month["totals"]
+        totals = summary["totals"]
         self.k_pending.value_label.setText(str(counts["new"]))
         self.k_arr.value_label.setText(str(counts["arranging"]))
-        self.k_overdue.value_label.setText(str(len(overdue_all)))
+        self.k_overdue.value_label.setText(str(len(overdue)))
         self.k_done.value_label.setText(str(totals.get("total_visits") or 0))
         self.k_rev.value_label.setText(data.money(totals.get("total_amount")))
-        self.k_unpaid.value_label.setText(data.money(sum(float(u.get("remaining_amount") or 0) for u in unpaid_all)))
+        self.k_unpaid.value_label.setText(data.money(sum(float(u.get("remaining_amount") or 0) for u in unpaid)))
 
-        self.overdue.set_rows(overdue_all[:200], row_color=lambda r: "#c0392b")
-        nearing = notes["nearing_target"]
+        self.overdue.set_rows(overdue[:200], row_color=lambda r: "#c0392b")
         for n in nearing:
             n["remaining"] = int(n.get("package_total") or 0) - int(n.get("completed_sessions") or 0)
         self.nearing.set_rows(nearing)
-        self.unpaid.set_rows(unpaid_all[:200])
-        self.tabs.setTabText(0, f"Overdue ({len(overdue_all)})")
-        self.tabs.setTabText(1, f"Nearing target ({notes['nearing_target_count']})")
-        self.tabs.setTabText(2, f"Unpaid ({len(unpaid_all)})")
+        self.unpaid.set_rows(unpaid[:200])
+        self.tabs.setTabText(0, f"Overdue ({len(overdue)})")
+        self.tabs.setTabText(1, f"Nearing target ({len(nearing)})")
+        self.tabs.setTabText(2, f"Unpaid ({len(unpaid)})")
         self.today_title.setText(f"Today's schedule  ·  {len(schedule)}")
         self.today.set_rows(schedule)
-        month_label = QLocale().toString(QDate(today.year, today.month, 1), "MMMM yyyy")  # follows UI language
-        self.rev_title.setText(f"{month_label} by service")
-        self.revenue.set_rows(month["by_service"])
+
+        self.revenue.set_rows(summary["by_service"])
+        self.by_clinician.set_rows(clinicians)
+        self.by_payment.set_rows(summary["by_payment_method"])
+        self.rev_title.setText(f"Breakdown  ·  {totals.get('total_visits') or 0} visit(s)")
+        self._draw_trend(trend)
+        self._scope_text(f)
         self.updated.setText(f"Updated {datetime.datetime.now().strftime('%H:%M')}")
+
+    def _draw_trend(self, trend: dict) -> None:
+        bucket = trend["bucket"]
+        loc = QLocale()
+        pts = []
+        for p in trend["points"]:
+            d = p["key"]
+            if bucket == "month":
+                y, m = int(d[:4]), int(d[5:7])
+                label = loc.toString(QDate(y, m, 1), "MMM yy")
+                when = loc.toString(QDate(y, m, 1), "MMMM yyyy")
+            else:
+                qd = QDate.fromString(d, "yyyy-MM-dd")
+                label = loc.toString(qd, "d MMM")
+                when = (f"{d} →" if bucket == "week" else d)
+            tip = f"{when}\n{p['visits']} visit(s)  ·  {data.money(p['amount'])} EGP"
+            pts.append((label, float(p["visits"]), i18n.tr(tip)))
+        self.chart.set_points(pts)
+        names = {"day": "Visits per day", "week": "Visits per week", "month": "Visits per month"}
+        self.trend_title.setText(names.get(bucket, "Visits over time"))
+
+    def _scope_text(self, f: dict) -> None:
+        if f["date_from"] or f["date_to"]:
+            span = f"{f['date_from'] or '…'} → {f['date_to'] or '…'}"
+        else:
+            span = i18n.tr("All time")
+        bits = [span, self.service.currentText() if f["service_type"] else i18n.tr("All services"),
+                self.clinician.currentText().split("  (")[0] if f["staff_id"] else i18n.tr("All clinicians")]
+        self.scope.setText("  ·  ".join(bits))
 
     # ---- navigation ---------------------------------------------------------------------
     def _open_overdue(self) -> None:

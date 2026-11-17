@@ -131,6 +131,7 @@ class NativeUiTests(unittest.TestCase):
     def test_03b_dashboard_numbers_match_shared_queries_and_click_through(self) -> None:
         import reports_queries
         dash = self._screen("dashboard")
+        dash.period.setCurrentIndex(dash.period.findData("all"))
         dash.refresh()
         conn = db.get_connection()
         try:
@@ -199,6 +200,110 @@ class NativeUiTests(unittest.TestCase):
         scr.pat.setEditText("")
         empty.refresh()
         self.assertFalse(empty.pdf.isEnabled())
+
+    def test_03d_dashboard_filters_period_service_clinician_and_trend(self) -> None:
+        import datetime
+        import reports_queries
+        from native_ui.screens.dashboard import DEFAULT_PERIOD, period_range
+
+        # period maths (a Wednesday)
+        t = datetime.date(2026, 11, 18)
+        self.assertEqual(period_range("today", t), ("2026-11-18", "2026-11-18"))
+        self.assertEqual(period_range("week", t), ("2026-11-16", "2026-11-18"))
+        self.assertEqual(period_range("month", t), ("2026-11-01", "2026-11-18"))
+        self.assertEqual(period_range("30", t), ("2026-10-20", "2026-11-18"))
+        self.assertEqual(period_range("90", t), ("2026-08-21", "2026-11-18"))
+        self.assertEqual(period_range("year", t), ("2026-01-01", "2026-11-18"))
+        self.assertEqual(period_range("all", t), ("", ""))
+        self.assertEqual(period_range("custom", t, ("2026-10-31", "2026-10-01")), ("2026-10-01", "2026-10-31"))  # swapped
+
+        dash = self._screen("dashboard")
+        dash.reset_filters()  # earlier tests may have left a filter set
+        self.assertEqual(dash.period.currentData(), DEFAULT_PERIOD)
+
+        def visits_sql(extra="", args=()):
+            conn = db.get_connection()
+            try:
+                return conn.execute(f"SELECT COUNT(*), ROUND(COALESCE(SUM(amount),0),2) FROM clinical_visits WHERE 1=1{extra}",
+                                    args).fetchone()
+            finally:
+                conn.close()
+
+        # all time, no filters: equals the database and the shared queries
+        dash.period.setCurrentIndex(dash.period.findData("all"))
+        total_visits, total_amount = visits_sql()
+        self.assertEqual(dash.k_done.value_label.text(), str(total_visits))
+        self.assertEqual(dash.k_rev.value_label.text(), data.money(total_amount))
+        self.assertEqual(dash.k_overdue.value_label.text(), str(len(reports_queries.get_overdue_visits())))
+        trend_total = sum(p["visits"] for p in reports_queries.get_visit_trend()["points"])
+        self.assertEqual(trend_total, total_visits)
+
+        # service filter: period numbers, queue numbers and the breakdown all narrow to that service
+        dash.service.setCurrentIndex(dash.service.findData("nursing"))
+        nv, na = visits_sql(" AND service_type = ?", ("nursing",))
+        self.assertEqual(dash.k_done.value_label.text(), str(nv))
+        self.assertEqual(dash.k_rev.value_label.text(), data.money(na))
+        self.assertEqual({r["service_type"] for r in dash.revenue.rows}, {"nursing"})
+        self.assertEqual(dash.k_arr.value_label.text(), str(reports_queries.get_request_counts(service_type="nursing")["arranging"]))
+        self.assertTrue(all(r["service_type"] == "nursing" for r in dash.overdue.rows))
+        self.assertTrue(all(r["service_type"] == "nursing" for r in dash.unpaid.rows))
+        self.assertIn("Nursing", dash.scope.text())
+
+        # clinician filter on top of the service filter
+        dash.service.setCurrentIndex(0)
+        self.assertGreater(dash.clinician.count(), 1)
+        dash.clinician.setCurrentIndex(1)
+        dash._filters_changed()
+        staff_id = dash.clinician_id()
+        self.assertTrue(staff_id)
+        cv, ca = visits_sql(" AND doctor_id = ?", (staff_id,))
+        self.assertEqual(dash.k_done.value_label.text(), str(cv))
+        self.assertEqual(dash.k_rev.value_label.text(), data.money(ca))
+        self.assertEqual({r["staff_id"] for r in dash.by_clinician.rows}, {staff_id})
+        self.assertEqual(sum(p[1] for p in dash.chart.points), cv)  # chart bars add up to the KPI
+
+        # custom range
+        dash.clinician.setCurrentIndex(0)
+        dash.period.setCurrentIndex(dash.period.findData("custom"))
+        self.assertFalse(dash.d_from.isHidden())
+        from PySide6.QtCore import QDate
+        dash.d_from.setDate(QDate(2026, 9, 1))
+        dash.d_to.setDate(QDate(2026, 9, 30))
+        dash.refresh()
+        sv, sa = visits_sql(" AND visit_date >= ? AND visit_date <= ?", ("2026-09-01", "2026-09-30"))
+        self.assertEqual(dash.k_done.value_label.text(), str(sv))
+        self.assertEqual(dash.k_rev.value_label.text(), data.money(sa))
+        self.assertEqual(dash.trend_title.text(), "Visits per day")  # 30-day span -> daily bars
+        self.assertEqual(len(dash.chart.points), 30)               # empty days are kept so the axis is continuous
+        self.assertIn("2026-09-01", dash.scope.text())
+        dash.chart.grab()                                          # paints without error
+
+        # bucket rules
+        self.assertEqual(reports_queries.get_visit_trend(date_from="2026-09-01", date_to="2026-09-10")["bucket"], "day")
+        wk = reports_queries.get_visit_trend(date_from="2026-08-01", date_to="2026-10-31")
+        self.assertEqual(wk["bucket"], "week")
+        self.assertTrue(all(datetime.date.fromisoformat(p["key"]).weekday() == 0 for p in wk["points"]))  # Mondays
+        mo = reports_queries.get_visit_trend(date_from="2026-01-01", date_to="2026-11-30")
+        self.assertEqual((mo["bucket"], len(mo["points"])), ("month", 11))
+        self.assertEqual(reports_queries.get_visit_trend(date_from="2030-01-01", date_to="2030-01-05")["points"][0]["visits"], 0)
+
+        # nothing in range: zeros and the empty state, no crash
+        dash.d_from.setDate(QDate(2030, 1, 1))
+        dash.d_to.setDate(QDate(2030, 1, 31))
+        dash.refresh()
+        self.assertEqual(dash.k_done.value_label.text(), "0")
+        self.assertEqual(dash.k_rev.value_label.text(), "0.00")
+        self.assertEqual(dash.revenue.rows, [])
+
+        # reset restores the defaults and the full data
+        dash.reset_filters()
+        self.assertEqual(dash.period.currentData(), DEFAULT_PERIOD)
+        self.assertEqual((dash.service.currentIndex(), dash.clinician.currentIndex()), (0, 0))
+        self.assertTrue(dash.d_from.isHidden())
+        d0, d1 = period_range(DEFAULT_PERIOD)
+        v90, _a = visits_sql(" AND visit_date >= ? AND visit_date <= ?", (d0, d1))
+        self.assertEqual(dash.k_done.value_label.text(), str(v90))
+        dash.period.setCurrentIndex(dash.period.findData("all"))
 
     def test_04_window_state_saved_and_restored(self) -> None:
         self.win.resize(1111, 777)

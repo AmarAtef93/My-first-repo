@@ -158,3 +158,83 @@ def confirm(parent: QWidget, title: str, text: str, yes: str = "Confirm") -> boo
     box.addButton(i18n.tr("Cancel"), QMessageBox.RejectRole)
     box.exec()
     return box.clickedButton() is ok
+
+
+class BarChart(QWidget):
+    """Small native bar chart (no libraries): value axis, sparse x labels, hover tooltip."""
+
+    def __init__(self, parent=None) -> None:
+        super().__init__(parent)
+        self.setMinimumHeight(150)
+        self.setMouseTracking(True)
+        self.points: list[tuple[str, float, str]] = []   # (axis label, value, tooltip text)
+        self.empty_text = "No data for this selection."
+        self._geom: list[tuple[float, float]] = []       # x start / width per bar
+
+    def set_points(self, points: list[tuple[str, float, str]]) -> None:
+        self.points = points
+        self.update()
+
+    @staticmethod
+    def _nice_max(v: float) -> float:
+        if v <= 0:
+            return 1.0
+        import math
+        mag = 10 ** math.floor(math.log10(v))
+        for m in (1, 2, 2.5, 5, 10):
+            if v <= m * mag:
+                return m * mag
+        return 10 * mag
+
+    def paintEvent(self, _ev) -> None:  # noqa: N802
+        from PySide6.QtCore import QRectF
+        from PySide6.QtGui import QFont, QPainter, QPen
+
+        p = QPainter(self)
+        p.setRenderHint(QPainter.Antialiasing)
+        left, right, top, bottom = 38, 8, 8, 22
+        area = QRectF(left, top, max(10, self.width() - left - right), max(10, self.height() - top - bottom))
+        small = QFont(self.font())
+        small.setPointSize(8)
+        p.setFont(small)
+        self._geom = []
+        if not self.points or max(v for _l, v, _t in self.points) <= 0:
+            p.setPen(QColor("#64748b"))
+            from . import i18n
+            p.drawText(self.rect(), Qt.AlignCenter, i18n.tr(self.empty_text))
+            p.end()
+            return
+        peak = self._nice_max(max(v for _l, v, _t in self.points))
+        p.setPen(QPen(QColor("#e2e8f0"), 1))
+        for i in range(5):
+            y = area.bottom() - area.height() * i / 4
+            p.drawLine(int(area.left()), int(y), int(area.right()), int(y))
+            p.setPen(QColor("#64748b"))
+            label = f"{peak * i / 4:g}"
+            p.drawText(QRectF(0, y - 8, left - 6, 16), Qt.AlignRight | Qt.AlignVCenter, label)
+            p.setPen(QPen(QColor("#e2e8f0"), 1))
+        n = len(self.points)
+        slot = area.width() / n
+        bar_w = max(2.0, min(34.0, slot * 0.7))
+        p.setPen(Qt.NoPen)
+        p.setBrush(QColor("#0b6ea8"))
+        step = max(1, int(round(48 / max(1.0, slot))))
+        for i, (lab, val, _tip) in enumerate(self.points):
+            x = area.left() + slot * i + (slot - bar_w) / 2
+            h = area.height() * (val / peak)
+            self._geom.append((x, bar_w))
+            if val > 0:
+                p.drawRoundedRect(QRectF(x, area.bottom() - h, bar_w, h), 2, 2)
+            if i % step == 0 or i == n - 1:
+                p.setPen(QColor("#64748b"))
+                p.drawText(QRectF(x - 22 + bar_w / 2, area.bottom() + 3, 44, 16), Qt.AlignCenter, lab)
+                p.setPen(Qt.NoPen)
+        p.end()
+
+    def mouseMoveEvent(self, ev) -> None:  # noqa: N802
+        x = ev.position().x()
+        for (bx, bw), (_l, _v, tip) in zip(self._geom, self.points):
+            if bx - 2 <= x <= bx + bw + 2:
+                self.setToolTip(tip)
+                return
+        self.setToolTip("")

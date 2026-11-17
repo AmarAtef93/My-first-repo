@@ -184,8 +184,20 @@ class MainWindow(QMainWindow):
         cl.addWidget(topbar)
         cl.addWidget(self.stack, 1)
 
-        outer.addWidget(side)
+        # the panel floats over a spacer: hovering a collapsed panel opens it over the page without moving anything
+        self.side_holder = QWidget()
+        self.side_holder.setFixedWidth(240)
+        outer.addWidget(self.side_holder)
         outer.addWidget(content, 1)
+        side.setParent(self.centralWidget())
+        side.show()
+        self._hovering = False
+        self._hover_timer = QTimer(self)
+        self._hover_timer.setSingleShot(True)
+        self._hover_timer.timeout.connect(self._maybe_close_hover)
+        side.installEventFilter(self)
+        self.side_holder.installEventFilter(self)
+        self.centralWidget().installEventFilter(self)
         self.statusBar().showMessage("Ready")
 
         for i in range(len(self.screens)):
@@ -230,9 +242,60 @@ class MainWindow(QMainWindow):
     # ---- side panel: minimise / maximise ----------------------------------------------------
     EXPANDED_WIDTH, COLLAPSED_WIDTH = 240, 68
 
+    def _place_side(self) -> None:
+        h, w = self.side_holder, self.side.width()
+        x = h.x() if not self.isRightToLeft() else h.x() + h.width() - w
+        self.side.setGeometry(x, h.y(), w, h.height())
+        self.side.raise_()
+
+    def _resize_side(self, w: int) -> None:
+        self.side.setFixedWidth(w)
+        self.side_holder.setFixedWidth(w)
+        self._place_side()
+
+    def eventFilter(self, obj, ev):  # noqa: N802
+        from PySide6.QtCore import QEvent
+        t = ev.type()
+        if obj is self.side:
+            if t == QEvent.Enter and self.sidebar_collapsed:
+                self._hover_timer.stop()
+                self._hover_open(True)
+            elif t == QEvent.Leave and self._hovering:
+                self._hover_timer.start(250)
+        elif obj in (self.side_holder, self.centralWidget()) and t in (QEvent.Resize, QEvent.Move, QEvent.Show, QEvent.LayoutRequest):
+            self._place_side()
+        return super().eventFilter(obj, ev)
+
+    def _maybe_close_hover(self) -> None:
+        if self._hovering and not self.side.underMouse():
+            self._hover_open(False)
+
+    def _hover_open(self, opening: bool) -> None:
+        """Temporarily widen a collapsed panel over the page while the pointer is on it."""
+        from PySide6.QtCore import QVariantAnimation
+        if opening == self._hovering or not self.sidebar_collapsed:
+            return
+        self._hovering = opening
+        if opening:
+            self._style_sidebar(False)
+        anim = getattr(self, "_side_anim", None)
+        if anim is not None:
+            anim.stop()
+        anim = QVariantAnimation(self)
+        anim.setDuration(150)
+        anim.setStartValue(self.side.width())
+        anim.setEndValue(self.EXPANDED_WIDTH if opening else self.COLLAPSED_WIDTH)
+        anim.valueChanged.connect(lambda v: (self.side.setFixedWidth(int(v)), self._place_side()))
+        if not opening:
+            anim.finished.connect(lambda: self._style_sidebar(True) if not self._hovering else None)
+            self._style_sidebar(True)
+        self._side_anim = anim
+        anim.start()
+
     def set_sidebar_collapsed(self, collapsed: bool, animate: bool = True) -> None:
         from PySide6.QtCore import QVariantAnimation
         self.sidebar_collapsed = collapsed
+        self._hovering = False
         start = self.side.width()
         end = self.COLLAPSED_WIDTH if collapsed else self.EXPANDED_WIDTH
         # texts go away before the panel narrows and come back after it widens, so nothing is ever squeezed
@@ -242,14 +305,14 @@ class MainWindow(QMainWindow):
         if anim is not None:
             anim.stop()
         if not animate or start == end:
-            self.side.setFixedWidth(end)
+            self._resize_side(end)
             self._style_sidebar(collapsed)
             return
         anim = QVariantAnimation(self)
         anim.setDuration(180)
         anim.setStartValue(start)
         anim.setEndValue(end)
-        anim.valueChanged.connect(lambda v: self.side.setFixedWidth(int(v)))
+        anim.valueChanged.connect(lambda v: self._resize_side(int(v)))
         anim.finished.connect(lambda: self._style_sidebar(collapsed))
         self._side_anim = anim
         anim.start()

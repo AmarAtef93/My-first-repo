@@ -1354,6 +1354,34 @@ class NativeUiTests(unittest.TestCase):
             self.assertNotEqual(i18n.AR.get(text, ""), "")
         tab.clear_stops()
 
+    def test_04n_collapsed_side_panel_opens_on_hover_over_the_page(self) -> None:
+        from PySide6.QtCore import QEvent
+        win = self.win
+        win.set_sidebar_collapsed(True, animate=False)
+        win.show()
+        _APP.processEvents()
+        content_x = win.stack.mapTo(win.centralWidget(), win.stack.rect().topLeft()).x()
+        QApplication.sendEvent(win.side, QEvent(QEvent.Enter))
+        self._wait_hover(win, win.EXPANDED_WIDTH)
+        self.assertTrue(win._hovering)
+        self.assertTrue(win.nav["requests"].text_label.isVisibleTo(win))
+        self.assertTrue(win.sidebar_collapsed)                      # still "collapsed": it is only a peek
+        self.assertEqual(win.side_holder.width(), win.COLLAPSED_WIDTH)   # the page does not move
+        self.assertEqual(win.stack.mapTo(win.centralWidget(), win.stack.rect().topLeft()).x(), content_x)
+        win._hover_open(False)
+        self._wait_hover(win, win.COLLAPSED_WIDTH)
+        self.assertFalse(win.nav["requests"].text_label.isVisibleTo(win))
+        win.set_sidebar_collapsed(False, animate=False)
+
+    @staticmethod
+    def _wait_hover(win, width) -> None:
+        from PySide6.QtTest import QTest
+        for _ in range(40):
+            if win.side.width() == width:
+                break
+            QTest.qWait(50)
+        QTest.qWait(30)
+
     def test_04j_patient_merge_hub_filters_preview_backup_audit_and_atomic_merge(self) -> None:
         import db_core
         from native_ui.screens import patients as pat_mod

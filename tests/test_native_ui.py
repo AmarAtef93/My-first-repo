@@ -53,6 +53,7 @@ class NativeUiTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls) -> None:
         security_auth.CURRENT_ACTOR.set("local-admin")
+        security_auth.CURRENT_ROLE.set("Admin")
         cls.state = os.path.join(_TMP, "native_state.json")
         cls.win = MainWindow(state_path=cls.state)
         cls.win.show()
@@ -631,6 +632,132 @@ class NativeUiTests(unittest.TestCase):
         scr.show_search("")
         for rid in reqs:
             db.delete_request(rid)
+
+    def test_04k_user_administration_admin_only_rules_and_ui(self) -> None:
+        import db_core
+        from native_ui.screens import tools as tools_mod
+        from native_ui.screens.tools import ToolsScreen, UserDialog
+
+        # ---- only an administrator may manage accounts, both in the backend and in the UI
+        token = security_auth.CURRENT_ROLE.set("Clinician")
+        try:
+            with self.assertRaises(PermissionError):
+                security_auth.list_users()
+            with self.assertRaises(PermissionError):
+                security_auth.create_user("sneaky", "Sneaky", "Admin", "Sneaky#Pass1234")
+            self.assertFalse(security_auth.is_admin())
+            self.assertNotIn("Users", [ToolsScreen().tabs.tabText(i) for i in range(ToolsScreen().tabs.count())])
+        finally:
+            security_auth.CURRENT_ROLE.reset(token)
+        self.assertTrue(security_auth.is_admin())
+        t = self._screen("tools")
+        self.assertIn("Users", [t.tabs.tabText(i) for i in range(t.tabs.count())])
+
+        # start from exactly one active administrator
+        security_auth.ensure_auth_tables()
+        conn = db.get_connection()
+        try:
+            with conn:
+                conn.execute("DELETE FROM portal_sessions")
+                conn.execute("DELETE FROM portal_users WHERE username LIKE 'um-%'")
+                conn.execute("UPDATE portal_users SET is_active = 0")
+        finally:
+            conn.close()
+        security_auth.create_user("um-boss", "Um Boss", "Admin", "Boss#Pass12345")
+        self.assertEqual(sum(1 for u in security_auth.list_users() if u["role"] == "Admin" and u["is_active"]), 1)
+
+        # ---- creating users: validation and uniqueness
+        for bad in (("", "No Name", "Clinician", "Valid#Pass1234"), ("um bad name", "X", "Clinician", "Valid#Pass1234"),
+                    ("um-weak", "Weak", "Clinician", "short1"), ("um-role", "Role", "Emperor", "Valid#Pass1234"),
+                    ("um-boss", "Dup", "Clinician", "Valid#Pass1234"), ("um-default", "D", "Clinician", "SghAdmin#2026")):
+            with self.assertRaises(ValueError, msg=str(bad)):
+                security_auth.create_user(*bad)
+        security_auth.create_user("Um-Nurse", "Um Nurse", "Clinician", "Nurse#Pass12345")
+        users = {u["username"]: u for u in security_auth.list_users()}
+        self.assertEqual((users["um-nurse"]["role"], users["um-nurse"]["must_change_password"]), ("Clinician", True))
+        self.assertNotIn("password_hash", users["um-nurse"])
+        res = security_auth.authenticate_user("um-nurse", "Nurse#Pass12345")
+        self.assertTrue(res["ok"] and res["must_change_password"])
+
+        # ---- modify: name, role, password reset, deactivate / activate (sessions are cut)
+        security_auth.update_user("um-nurse", full_name="Um Nurse Renamed", role="Coordinator")
+        u = next(x for x in security_auth.list_users() if x["username"] == "um-nurse")
+        self.assertEqual((u["full_name"], u["role"]), ("Um Nurse Renamed", "Coordinator"))
+        with self.assertRaises(ValueError):
+            security_auth.update_user("um-nurse", new_password="weak")
+        security_auth.update_user("um-nurse", new_password="Fresh#Pass77889")
+        self.assertFalse(security_auth.authenticate_user("um-nurse", "Nurse#Pass12345")["ok"])
+        tok = security_auth.authenticate_user("um-nurse", "Fresh#Pass77889")["token"]
+        self.assertIsNotNone(security_auth.resolve_session(tok))
+        security_auth.update_user("um-nurse", is_active=False)
+        self.assertIsNone(security_auth.resolve_session(tok))  # signed out everywhere
+        self.assertFalse(security_auth.authenticate_user("um-nurse", "Fresh#Pass77889")["ok"])
+        security_auth.update_user("um-nurse", is_active=True)
+        self.assertTrue(security_auth.authenticate_user("um-nurse", "Fresh#Pass77889")["ok"])
+        with self.assertRaises(ValueError):
+            security_auth.update_user("no-such-user", full_name="x")
+
+        # ---- the last active administrator can be neither demoted nor deactivated
+        with self.assertRaises(ValueError):
+            security_auth.update_user("um-boss", role="Clinician")
+        with self.assertRaises(ValueError):
+            security_auth.update_user("um-boss", is_active=False)
+        security_auth.update_user("um-nurse", role="Admin")           # a second admin makes it possible
+        security_auth.update_user("um-boss", is_active=False)
+        with self.assertRaises(ValueError):
+            security_auth.update_user("um-nurse", role="Read-only")   # now um-nurse is the last one
+        security_auth.update_user("um-boss", is_active=True)
+
+        # ---- everything was audited
+        events = db_core.query_audit_events(record_type="user", limit=60)
+        actions = {(e["record_id"], e["action"]) for e in events}
+        self.assertIn(("um-boss", "create"), actions)
+        self.assertIn(("um-nurse", "update"), actions)
+        self.assertFalse(any("Nurse#Pass" in (e.get("new_value_json") or "") + (e.get("user_note") or "") for e in events))
+
+        # ---- the Users tab
+        tab = t.users
+        t.tabs.setCurrentWidget(tab)
+        tab.refresh()
+        self.assertIn("um-boss", [r["username"] for r in tab.table.rows])
+        self.assertTrue(all(r["status"] in ("Active", "Disabled", "Locked") for r in tab.table.rows))
+        orig_exec = UserDialog.exec
+        self.addCleanup(lambda: setattr(UserDialog, "exec", orig_exec))
+        dlg = UserDialog(tab)
+        dlg.username.setText("um-ui")
+        dlg.full_name.setText("Um Ui")
+        dlg.role.setCurrentIndex(dlg.role.findData("Read-only"))
+        dlg.password.setText("Mismatch#12345")
+        dlg.password2.setText("Different#12345")
+        with _Quiet() as q:
+            dlg.accept()
+            self.assertTrue(any("do not match" in m for m in q.shown))
+        dlg.password2.setText("Mismatch#12345")
+        dlg.accept()
+        tab.refresh()
+        self.assertEqual(next(r for r in tab.table.rows if r["username"] == "um-ui")["role"], "Read-only")
+        row = next(i for i, r in enumerate(tab.table.rows) if r["username"] == "um-ui")
+        tab.table.table.selectRow(row)
+        tab._toggle()
+        self.assertEqual(next(r for r in tab.table.rows if r["username"] == "um-ui")["status"], "Disabled")
+        edit = UserDialog(tab, next(r for r in tab.table.rows if r["username"] == "um-ui"))
+        self.assertFalse(edit.username.isEnabled())
+        edit.role.setCurrentIndex(edit.role.findData("Clinician"))
+        edit.active.setChecked(True)
+        edit.accept()
+        tab.refresh()
+        mine = next(r for r in tab.table.rows if r["username"] == "um-ui")
+        self.assertEqual((mine["role"], mine["status"]), ("Clinician", "Active"))
+
+        # clean up and leave the shared test database with working accounts for the other suites
+        conn = db.get_connection()
+        try:
+            with conn:
+                conn.execute("DELETE FROM portal_users WHERE username LIKE 'um-%'")
+                conn.execute("DELETE FROM portal_sessions")
+                conn.execute("UPDATE portal_users SET is_active = 1")
+        finally:
+            conn.close()
 
     def test_04_window_state_saved_and_restored(self) -> None:
         self.win.resize(1111, 777)

@@ -27,6 +27,7 @@ def main() -> int:
     from native_ui.main_window import MainWindow
 
     security_auth.CURRENT_ACTOR.set("local-admin")
+    security_auth.CURRENT_ROLE.set("Admin")
     app = QApplication([])
     app.setStyleSheet(theme.QSS)
     win = MainWindow()

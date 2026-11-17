@@ -22,8 +22,22 @@ logger = logging.getLogger("sgh.security")
 CURRENT_ACTOR: contextvars.ContextVar[str] = contextvars.ContextVar("sgh_current_actor", default="system")
 
 
+# Role of whoever is acting. Default "none": nothing privileged happens unless a caller (the desktop app,
+# the web middleware, a test) says who is acting.
+CURRENT_ROLE: contextvars.ContextVar[str] = contextvars.ContextVar("sgh_current_role", default="none")
+
+
 def get_current_actor() -> str:
     return CURRENT_ACTOR.get() or "system"
+
+
+def is_admin() -> bool:
+    return CURRENT_ROLE.get() == "Admin"
+
+
+def require_admin() -> None:
+    if not is_admin():
+        raise PermissionError("Only an administrator can manage user accounts.")
 
 ROLES = ("Admin", "Coordinator", "Clinician", "Read-only")
 MAX_FAILED_ATTEMPTS = 5
@@ -436,3 +450,114 @@ def log_http_mutation(username: str, role: str, method: str, path: str, status_c
             conn.close()
     except sqlite3.Error as exc:
         logger.warning("Failed to record security audit log: %s", exc)
+
+
+# ---------------------------------------------------------------------------------------------
+# User administration (Admin only)
+# ---------------------------------------------------------------------------------------------
+def _audit_user(conn: sqlite3.Connection, username: str, action: str, note: str, new: dict | None = None) -> None:
+    try:
+        db_core.log_audit_event(conn, "user", username, action, new_value=new or {}, note=note)
+    except Exception as exc:  # the account change itself must not fail because the log did
+        logger.warning("user audit failed: %s", exc)
+
+
+def list_users() -> list[dict[str, Any]]:
+    """All accounts (never the password hash)."""
+    require_admin()
+    ensure_auth_tables()
+    conn = db_core.get_connection()
+    try:
+        rows = conn.execute(
+            "SELECT id, username, full_name, role, is_active, must_change_password, locked_until, created_at "
+            "FROM portal_users ORDER BY username COLLATE NOCASE").fetchall()
+        now = time.time()
+        return [{**dict(r), "is_active": bool(r["is_active"]), "must_change_password": bool(r["must_change_password"]),
+                 "locked": float(r["locked_until"] or 0) > now} for r in rows]
+    finally:
+        conn.close()
+
+
+def _active_admin_count(conn: sqlite3.Connection, excluding: str = "") -> int:
+    return int(conn.execute(
+        "SELECT COUNT(*) FROM portal_users WHERE role = 'Admin' AND is_active = 1 AND username <> ?",
+        (excluding,)).fetchone()[0])
+
+
+def create_user(username: str, full_name: str, role: str, password: str) -> dict[str, Any]:
+    """Adds an account. The person must choose their own password at first sign-in."""
+    require_admin()
+    ensure_auth_tables()
+    uname = _normalize_username(username)
+    err = _validate_username(uname)
+    if err:
+        raise ValueError(err)
+    if role not in ROLES:
+        raise ValueError("Choose a valid role.")
+    err = validate_password_strength(password, uname)
+    if err:
+        raise ValueError(err)
+    fname = (full_name or "").strip()[:80] or uname
+    conn = db_core.get_connection()
+    try:
+        with conn:
+            if conn.execute("SELECT 1 FROM portal_users WHERE username = ?", (uname,)).fetchone():
+                raise ValueError("That username is already taken.")
+            conn.execute(
+                "INSERT INTO portal_users (username, full_name, role, password_hash, must_change_password, created_at) "
+                "VALUES (?, ?, ?, ?, 1, ?)", (uname, fname, role, hash_password(password), time.time()))
+            _audit_user(conn, uname, "create", f"User {uname} created with role {role}", {"role": role})
+        return {"username": uname, "full_name": fname, "role": role}
+    finally:
+        conn.close()
+
+
+def update_user(username: str, full_name: str | None = None, role: str | None = None,
+                is_active: bool | None = None, new_password: str | None = None) -> dict[str, Any]:
+    """Changes an account. The last active Admin can be neither demoted nor deactivated."""
+    require_admin()
+    ensure_auth_tables()
+    uname = _normalize_username(username)
+    conn = db_core.get_connection()
+    try:
+        with conn:
+            row = conn.execute("SELECT username, role, is_active FROM portal_users WHERE username = ?", (uname,)).fetchone()
+            if not row:
+                raise ValueError("User not found.")
+            sets, params, changes = [], [], {}
+            if full_name is not None:
+                sets.append("full_name = ?")
+                params.append(full_name.strip()[:80] or uname)
+                changes["full_name"] = full_name.strip()[:80]
+            will_be_admin = (role if role is not None else row["role"]) == "Admin"
+            will_be_active = bool(is_active) if is_active is not None else bool(row["is_active"])
+            if role is not None:
+                if role not in ROLES:
+                    raise ValueError("Choose a valid role.")
+                sets.append("role = ?")
+                params.append(role)
+                changes["role"] = role
+            if is_active is not None:
+                sets.append("is_active = ?")
+                params.append(1 if is_active else 0)
+                changes["is_active"] = bool(is_active)
+            if row["role"] == "Admin" and bool(row["is_active"]) and not (will_be_admin and will_be_active):
+                if _active_admin_count(conn, excluding=uname) == 0:
+                    raise ValueError("At least one active administrator must remain.")
+            if new_password:
+                err = validate_password_strength(new_password, uname)
+                if err:
+                    raise ValueError(err)
+                sets += ["password_hash = ?", "must_change_password = 1", "failed_attempts = 0", "locked_until = 0"]
+                params.append(hash_password(new_password))
+                changes["password_reset"] = True
+            if not sets:
+                return {"username": uname, "changed": False}
+            conn.execute(f"UPDATE portal_users SET {', '.join(sets)} WHERE username = ?", [*params, uname])
+            if new_password or is_active is False or role is not None:
+                conn.execute("DELETE FROM portal_sessions WHERE username = ?", (uname,))  # sign them out everywhere
+            _audit_user(conn, uname, "update", f"User {uname} updated: {', '.join(changes)}",
+                        {k: v for k, v in changes.items() if k != "password_reset"} | ({"password_reset": True} if new_password else {}))
+        return {"username": uname, "changed": True}
+    finally:
+        conn.close()

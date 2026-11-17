@@ -45,6 +45,7 @@ def main() -> int:
     # Sign-in is switched off during development (see security_auth.LOGIN_REQUIRED); every
     # action is attributed to the local administrator in the audit trail.
     security_auth.CURRENT_ACTOR.set(security_auth.LOCAL_SESSION["username"])
+    security_auth.CURRENT_ROLE.set(security_auth.LOCAL_SESSION["role"])  # the local administrator
 
     from native_ui import i18n, theme
     from native_ui.main_window import APP_TITLE, MainWindow

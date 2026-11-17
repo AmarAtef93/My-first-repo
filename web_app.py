@@ -2507,9 +2507,11 @@ class SecurityAndSessionMiddleware(BaseHTTPMiddleware):
                 ))
 
         tok_ctx = security_auth.CURRENT_ACTOR.set(actor_username)
+        role_ctx = security_auth.CURRENT_ROLE.set(actor_role)
         try:
             response = await call_next(request)
         finally:
+            security_auth.CURRENT_ROLE.reset(role_ctx)
             security_auth.CURRENT_ACTOR.reset(tok_ctx)
         if path.startswith("/api/") and request.method.upper() not in ("GET", "HEAD", "OPTIONS"):
             security_auth.log_http_mutation(actor_username, actor_role, request.method, path, response.status_code)

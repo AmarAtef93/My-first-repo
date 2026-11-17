@@ -2,6 +2,15 @@
 
 ## [Unreleased] — branch `hardening/phase1`
 
+### Native app — second improvement batch
+- **Side panel** collapses to an icon rail (menu button or Ctrl+B), with labels as tooltips; the choice is remembered between launches.
+- **Not Done** is its own screen (per-service tabs, reasons summary, period/category/search filters, Reopen, Excel export) and the Dashboard shows not-done KPIs and a breakdown.
+- **Revenue report** is much richer: totals, by service / payment method / clinician / patient, trend, not-done value, chart, service filter.
+- **Settings > Users** (administrators only): add users, edit name/role, reset passwords, deactivate; the last active administrator is protected; every change is audited and sessions are cut on role/password/deactivation changes.
+- **Requests**: patients are found by hospital PIN, name (English or Arabic) or mobile; **Staff directory** has department/service filters; text alignment follows the reading direction.
+- **Route map** is interactive: mouse-wheel zoom, drag to pan, "Fit map", click a numbered stop to select it, double-click to remove it, hover tooltips, adaptive scale bar; the OSRM request can no longer outlive the program or leave stale results.
+- **Data**: imported `HC 16-10 to 31-10.xlsx` (93 new visits, 0 duplicates, 0 receipt conflicts; automatic `pre_import` backup taken first). Live database now holds 342 visits (2026-07-30 to 2026-11-15).
+
 ### Security — default credentials and distributed data (Phase 1, item 4)
 - Removed the hard-coded default passwords for `admin`, `coordinator`, `clinician` and `viewer`. A fresh install now has no accounts and shows a one-time "Create administrator" screen (`/api/auth/setup-status`, `/api/auth/setup`); setup is refused once an Admin exists.
 - Accounts still using one of the previously published default passwords are forced to choose a new one at next sign-in; every other API call returns 403 until they do (`/api/auth/change-password`). Changing a password revokes the user's other sessions.

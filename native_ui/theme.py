@@ -53,3 +53,8 @@ QTabBar::tab:selected {{ color: {PRIMARY}; border-bottom: 2px solid {PRIMARY}; f
 QStatusBar {{ background: {SURFACE}; border-top: 1px solid {BORDER}; color: {MUTED}; }}
 QToolTip {{ background: {SIDEBAR}; color: #ffffff; border: none; padding: 4px 8px; }}
 """
+
+
+def qss(rtl: bool = False) -> str:
+    """Application stylesheet; sidebar text aligns to the right in right-to-left mode."""
+    return QSS.replace("text-align: left;", "text-align: right;") if rtl else QSS

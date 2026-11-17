@@ -6,13 +6,13 @@ import json
 import os
 from typing import Any
 
-from PySide6.QtCore import Qt, QTimer
+from PySide6.QtCore import QLocale, Qt, QTimer
 from PySide6.QtGui import QAction, QIcon, QKeySequence
 from PySide6.QtWidgets import (
-    QButtonGroup, QHBoxLayout, QLabel, QMainWindow, QPushButton, QStackedWidget, QVBoxLayout, QWidget,
+    QApplication, QButtonGroup, QHBoxLayout, QLabel, QMainWindow, QPushButton, QStackedWidget, QVBoxLayout, QWidget,
 )
 
-from . import data
+from . import data, i18n, theme
 from .screens.arrangement import ArrangementScreen
 from .screens.completed import CompletedScreen
 from .screens.dashboard import DashboardScreen
@@ -25,9 +25,12 @@ APP_TITLE = "Home Care Portal — Saudi German Hospital"
 
 
 class MainWindow(QMainWindow):
-    def __init__(self, state_path: str | None = None, icon_path: str | None = None) -> None:
+    def __init__(self, state_path: str | None = None, icon_path: str | None = None,
+                 prefs_path: str | None = None) -> None:
+        i18n.install_hooks()  # before any widget exists, so every text setter is tracked
         super().__init__()
         self.state_path = state_path
+        self.prefs_path = prefs_path
         self.setWindowTitle(APP_TITLE)
         if icon_path and os.path.exists(icon_path):
             self.setWindowIcon(QIcon(icon_path))
@@ -57,10 +60,10 @@ class MainWindow(QMainWindow):
         sl.setSpacing(0)
         brand = QLabel("Home Care Portal")
         brand.setObjectName("brand")
-        brand.setContentsMargins(16, 0, 0, 0)
+        brand.setContentsMargins(16, 0, 16, 0)
         sub = QLabel("Saudi German Hospital Alexandria")
         sub.setObjectName("brandSub")
-        sub.setContentsMargins(16, 0, 0, 14)
+        sub.setContentsMargins(16, 0, 16, 14)
         sl.addWidget(brand)
         sl.addWidget(sub)
 
@@ -89,6 +92,11 @@ class MainWindow(QMainWindow):
         sl.addStretch(1)
         for b in bottom_buttons:
             sl.addWidget(b)
+        self.lang_btn = QPushButton("العربية")
+        self.lang_btn.setObjectName("nav")
+        self.lang_btn.setCursor(Qt.PointingHandCursor)
+        self.lang_btn.clicked.connect(self.toggle_language)
+        sl.addWidget(self.lang_btn)
         foot = QLabel("Local administrator")
         foot.setObjectName("navFoot")
         sl.addWidget(foot)
@@ -116,6 +124,9 @@ class MainWindow(QMainWindow):
         self.restore_state()
         self.show_screen(0)
         self.refresh_badges()
+        if i18n.is_rtl():
+            self._apply_direction()
+            i18n.apply(self)
 
     # ---- navigation -----------------------------------------------------------------------
     def show_screen(self, index: int) -> None:
@@ -123,6 +134,28 @@ class MainWindow(QMainWindow):
         self.stack.setCurrentIndex(index)
         self.nav[self.screens[index][0]].setChecked(True)
         self.screens[index][2].refresh()
+        i18n.apply(self)
+
+    # ---- language -------------------------------------------------------------------------
+    def _apply_direction(self) -> None:
+        rtl = i18n.is_rtl()
+        app = QApplication.instance()
+        app.setLayoutDirection(Qt.RightToLeft if rtl else Qt.LeftToRight)
+        app.setStyleSheet(theme.qss(rtl))
+        # Arabic month/day names in date pickers, but Western digits like the rest of the app.
+        QLocale.setDefault(QLocale("ar_AE") if rtl else QLocale("en_US"))
+        self.lang_btn.setText("English" if rtl else "العربية")
+
+    def set_language(self, lang: str, persist: bool = True) -> None:
+        i18n.set_language(lang)
+        self._apply_direction()
+        if persist and self.prefs_path:
+            i18n.save_pref(self.prefs_path, i18n.LANG)
+        self.refresh_all()
+        self.statusBar().showMessage("Ready")
+
+    def toggle_language(self) -> None:
+        self.set_language("en" if i18n.is_rtl() else "ar")
 
     def open_screen(self, key: str, search: str = "") -> None:
         """Jump to a screen, optionally pre-filling its search box (used by Dashboard click-through)."""
@@ -136,6 +169,7 @@ class MainWindow(QMainWindow):
     def refresh_all(self) -> None:
         self.screens[self.stack.currentIndex()][2].refresh()
         self.refresh_badges()
+        i18n.apply(self)
 
     def refresh_badges(self) -> None:
         c = data.counts()

@@ -12,7 +12,7 @@ import sys
 import traceback
 
 import app_launcher as launcher  # shared helpers only; its web window code is not used here
-from app_paths import BUNDLE_DIR, WINDOW_STATE_PATH
+from app_paths import BUNDLE_DIR, DATA_DIR, WINDOW_STATE_PATH
 
 
 def _show_fatal(title: str, text: str) -> None:
@@ -46,17 +46,20 @@ def main() -> int:
     # action is attributed to the local administrator in the audit trail.
     security_auth.CURRENT_ACTOR.set(security_auth.LOCAL_SESSION["username"])
 
-    from native_ui import theme
+    from native_ui import i18n, theme
     from native_ui.main_window import APP_TITLE, MainWindow
+
+    prefs_path = os.path.join(DATA_DIR, "ui_prefs.json")
+    i18n.set_language(i18n.load_pref(prefs_path))
 
     app = QApplication(sys.argv)
     app.setApplicationName("Home Care Portal")
     app.setOrganizationName("Saudi German Hospital")
     app.setFont(QFont("Segoe UI", 10))
-    app.setStyleSheet(theme.QSS)
+    app.setStyleSheet(theme.qss(i18n.is_rtl()))
 
     icon = os.path.join(BUNDLE_DIR, "app_icon.ico")
-    win = MainWindow(state_path=WINDOW_STATE_PATH, icon_path=icon)
+    win = MainWindow(state_path=WINDOW_STATE_PATH, icon_path=icon, prefs_path=prefs_path)
     win.setWindowTitle(APP_TITLE)
     win.show()
     launcher.log("Native window shown.")

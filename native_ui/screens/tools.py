@@ -18,7 +18,7 @@ from PySide6.QtWidgets import (
 import db
 import db_core
 from app_paths import BACKUPS_DIR, DATA_DIR, DB_PATH
-from .. import APP_VERSION, data
+from .. import APP_VERSION, data, i18n
 from ..widgets import Column, DataTable, card, confirm, info, title_row, warn
 from .base import Screen
 
@@ -118,7 +118,8 @@ class BackupsTab(QWidget):
     def _backup_now(self, ask_passphrase: bool = False) -> None:
         passphrase = None
         if ask_passphrase:
-            text, ok = QInputDialog.getText(self, "Backup passphrase", "Passphrase (remember it, it cannot be recovered):",
+            text, ok = QInputDialog.getText(self, i18n.tr("Backup passphrase"),
+                                            i18n.tr("Passphrase (remember it, it cannot be recovered):"),
                                             QLineEdit.Password)
             if not ok or not text.strip():
                 return
@@ -144,7 +145,7 @@ class BackupsTab(QWidget):
         res = db.restore_database(row["filename"])
         err = str(res.get("error") or "").lower()
         if not res.get("ok") and row["encrypted"] and any(w in err for w in ("passphrase", "decrypt", "key", "tag")):
-            text, ok = QInputDialog.getText(self, "Backup passphrase", "This backup needs its passphrase:",
+            text, ok = QInputDialog.getText(self, i18n.tr("Backup passphrase"), i18n.tr("This backup needs its passphrase:"),
                                             QLineEdit.Password)
             if not ok:
                 return
@@ -208,9 +209,9 @@ class ReceiptsTab(QWidget):
         if not row:
             warn(self, "Nothing selected", "Select a visit first.")
             return
-        text, ok = QInputDialog.getText(self, f"Receipt for visit #{row['id']}",
-                                        f"{row.get('patient_name', '')}  ·  {str(row.get('visit_date') or '')[:10]}\n"
-                                        "Receipt number:", QLineEdit.Normal, row.get("receipt_number") or "")
+        prompt = i18n.tr(f"{row.get('patient_name', '')}  ·  {str(row.get('visit_date') or '')[:10]}\nReceipt number:")
+        text, ok = QInputDialog.getText(self, i18n.tr(f"Receipt for visit #{row['id']}"), prompt,
+                                        QLineEdit.Normal, row.get("receipt_number") or "")
         if not ok:
             return
         try:
@@ -267,8 +268,8 @@ class QualityTab(QWidget):
             return
         from .reports import export_dir
         path, _ = QFileDialog.getSaveFileName(
-            self, "Export issues", os.path.join(export_dir(), f"data_quality_{datetime.date.today().isoformat()}.csv"),
-            "CSV (*.csv)")
+            self, i18n.tr("Export issues"), os.path.join(export_dir(), f"data_quality_{datetime.date.today().isoformat()}.csv"),
+            i18n.tr("CSV (*.csv)"))
         if not path:
             return
         with open(path, "w", newline="", encoding="utf-8-sig") as fh:
@@ -391,8 +392,8 @@ class AuditTab(QWidget):
             return
         from .reports import export_dir
         path, _ = QFileDialog.getSaveFileName(
-            self, "Export audit log", os.path.join(export_dir(), f"audit_log_{datetime.date.today().isoformat()}.csv"),
-            "CSV (*.csv)")
+            self, i18n.tr("Export audit log"), os.path.join(export_dir(), f"audit_log_{datetime.date.today().isoformat()}.csv"),
+            i18n.tr("CSV (*.csv)"))
         if not path:
             return
         with open(path, "w", newline="", encoding="utf-8-sig") as fh:
@@ -423,6 +424,7 @@ class ImportTab(QWidget):
         choose.clicked.connect(self._choose)
         self.file_label = QLabel("No file chosen")
         self.file_label.setObjectName("muted")
+        self.file_label.setProperty("is_data", True)  # shows a file name once chosen
         self.add_btn = QPushButton("Add verified visits")
         self.add_btn.setEnabled(False)
         self.add_btn.clicked.connect(self._commit)
@@ -458,7 +460,8 @@ class ImportTab(QWidget):
 
     def _choose(self) -> None:
         start = os.path.expanduser("~")
-        path, _ = QFileDialog.getOpenFileName(self, "Choose Excel workbook", start, "Excel workbook (*.xlsx)")
+        path, _ = QFileDialog.getOpenFileName(self, i18n.tr("Choose Excel workbook"), start,
+                                                  i18n.tr("Excel workbook (*.xlsx)"))
         if not path:
             return
         self.path = path

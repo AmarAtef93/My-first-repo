@@ -66,6 +66,7 @@ class RequestsScreen(Screen):
         form.addRow("Channel", row)
 
         self.patient = QComboBox()
+        self.patient.setProperty("is_data", True)  # patient list, not interface text
         self.patient.setEditable(True)
         self.patient.setInsertPolicy(QComboBox.NoInsert)
         self.patient.lineEdit().setPlaceholderText("Type PIN or patient name")

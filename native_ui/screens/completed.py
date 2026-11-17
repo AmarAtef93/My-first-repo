@@ -10,7 +10,7 @@ from PySide6.QtWidgets import (
 )
 
 import db
-from .. import data
+from .. import data, i18n
 from ..widgets import Column, DataTable, card, info, title_row, warn
 from .base import Screen
 
@@ -108,7 +108,8 @@ class CompletedScreen(Screen):
         # File name carries no patient data (just the view and the date).
         import datetime
         suggested = os.path.join(docs, f"homecare_{self.kind.currentData()}_{datetime.date.today().isoformat()}.xlsx")
-        path, _ = QFileDialog.getSaveFileName(self, "Export to Excel", suggested, "Excel workbook (*.xlsx)")
+        path, _ = QFileDialog.getSaveFileName(self, i18n.tr("Export to Excel"), suggested,
+                                                  i18n.tr("Excel workbook (*.xlsx)"))
         if not path:
             return
         try:

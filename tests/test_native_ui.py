@@ -382,6 +382,55 @@ class NativeUiTests(unittest.TestCase):
         self.assertIn("Nothing new", imp.summary.text())
         self.assertFalse(imp.add_btn.isEnabled())
 
+    def test_04f_language_toggle_arabic_english_rtl_lossless_and_complete(self) -> None:
+        import re
+        from PySide6.QtCore import Qt
+        from native_ui import i18n
+        sys.path.insert(0, os.path.join(ROOT, "scripts"))
+        import i18n_audit
+
+        original_login = security_auth.LOGIN_REQUIRED  # other suites in this process may turn sign-in on
+        self.addCleanup(lambda: setattr(security_auth, "LOGIN_REQUIRED", original_login))
+        security_auth.LOGIN_REQUIRED = False
+        self.addCleanup(lambda: self.win.set_language("en", persist=False))
+        self.win.set_language("en", persist=False)
+        i18n_audit.walk_everything(self.win, _APP)  # warm-up: tab titles/counts settle after their first refresh
+        norm = lambda texts: {re.sub(r"\d", "#", t) for t in texts}  # clock times and counts differ run to run
+        english_before = norm(i18n_audit.walk_everything(self.win, _APP))
+
+        # translation rules
+        self.assertEqual(i18n.translate("Overdue (3)", "ar"), "متأخرة (3)")
+        self.assertEqual(i18n.translate("Physician Visits", "ar"), "زيارات الأطباء")
+        self.assertEqual(i18n.translate("Mona Abdelsatar Mohamed", "ar"), "Mona Abdelsatar Mohamed")  # data is never touched
+        self.assertEqual(i18n.translate("REQ-WA-030", "ar"), "REQ-WA-030")
+        self.assertEqual(i18n.translate("Dashboard", "en"), "Dashboard")
+
+        self.win.set_language("ar", persist=False)
+        self.assertEqual(_APP.layoutDirection(), Qt.RightToLeft)
+        self.assertEqual(self.win.nav["dashboard"].text(), "لوحة المعلومات")
+        self.assertEqual(self.win.lang_btn.text(), "English")
+        arabic_seen = i18n_audit.walk_everything(self.win, _APP)
+        self.assertEqual(i18n_audit.untranslated(arabic_seen), [], "English text left on screen in Arabic mode")
+
+        # Dialog messages and combo items follow the language too
+        with _Quiet() as q:
+            self._screen("requests")._submit(to_arrangement=False)
+            self.assertTrue(any("المريض مطلوب" in m for m in q.shown), q.shown)
+
+        self.win.set_language("en", persist=False)
+        self.assertEqual(_APP.layoutDirection(), Qt.LeftToRight)
+        self.assertEqual(self.win.lang_btn.text(), "العربية")
+        english_after = norm(i18n_audit.walk_everything(self.win, _APP))
+        self.assertEqual(english_after, english_before, "switching Arabic -> English did not restore the original text")
+
+        # persisted preference
+        pref = os.path.join(_TMP, "ui_prefs_test.json")
+        i18n.save_pref(pref, "ar")
+        self.assertEqual(i18n.load_pref(pref), "ar")
+        with open(pref, "w", encoding="utf-8") as fh:
+            fh.write("not json")
+        self.assertEqual(i18n.load_pref(pref), "en")
+
     def test_05_no_web_stack_in_native_entry(self) -> None:
         # The native entry point must not import the web server or webview.
         import ast

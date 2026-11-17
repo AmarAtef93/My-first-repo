@@ -6,6 +6,7 @@ from typing import Any, Callable, Sequence
 
 from PySide6.QtCore import Qt
 from PySide6.QtGui import QColor
+from . import i18n
 from PySide6.QtWidgets import (
     QAbstractItemView, QFrame, QHBoxLayout, QHeaderView, QLabel, QMessageBox, QStackedLayout,
     QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget,
@@ -76,6 +77,7 @@ class DataTable(QWidget):
             for c, col in enumerate(self.columns):
                 raw = row.get(col.key)
                 text = col.fmt(raw, row) if col.fmt else ("" if raw is None else str(raw))
+                text = i18n.tr(text)  # domain words (Cash, Urgent, ...) only; names and numbers pass through
                 numeric = raw if isinstance(raw, (int, float)) and not isinstance(raw, bool) else None
                 item = _SortItem(text, numeric)
                 if col.align == "right":
@@ -138,16 +140,16 @@ def title_row(text: str, *right_widgets: QWidget) -> QHBoxLayout:
 
 
 def info(parent: QWidget, title: str, text: str) -> None:
-    QMessageBox.information(parent, title, text)
+    QMessageBox.information(parent, i18n.tr(title), i18n.tr(text))
 
 
 def warn(parent: QWidget, title: str, text: str) -> None:
-    QMessageBox.warning(parent, title, text)
+    QMessageBox.warning(parent, i18n.tr(title), i18n.tr(text))
 
 
 def confirm(parent: QWidget, title: str, text: str, yes: str = "Confirm") -> bool:
-    box = QMessageBox(QMessageBox.Question, title, text, QMessageBox.NoButton, parent)
-    ok = box.addButton(yes, QMessageBox.AcceptRole)
-    box.addButton("Cancel", QMessageBox.RejectRole)
+    box = QMessageBox(QMessageBox.Question, i18n.tr(title), i18n.tr(text), QMessageBox.NoButton, parent)
+    ok = box.addButton(i18n.tr(yes), QMessageBox.AcceptRole)
+    box.addButton(i18n.tr("Cancel"), QMessageBox.RejectRole)
     box.exec()
     return box.clickedButton() is ok

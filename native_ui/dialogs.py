@@ -12,7 +12,7 @@ from PySide6.QtWidgets import (
 )
 
 import db
-from . import data
+from . import data, i18n
 from .widgets import warn
 
 
@@ -39,6 +39,7 @@ def staff_combo(service_type: str = "", include_blank: bool = True) -> QComboBox
     comp.setCaseSensitivity(Qt.CaseInsensitive)
     comp.setFilterMode(Qt.MatchContains)
     combo.setCompleter(comp)
+    combo.setProperty("is_data", True)  # items are staff names, not interface text
     return combo
 
 
@@ -81,6 +82,7 @@ class PatientDialog(QDialog):
         lay.addLayout(form)
         lay.addWidget(_buttons(self))
         self.pin.setFocus()
+        i18n.apply(self)
 
     def accept(self) -> None:  # noqa: D102
         pin, name = self.pin.text().strip(), self.name.text().strip()
@@ -111,7 +113,9 @@ class EditRequestDialog(QDialog):
         self.setWindowTitle(f"Edit {req['id']}")
         self.setMinimumWidth(460)
         form = QFormLayout()
-        form.addRow("Patient", QLabel(f"{req.get('patient_name') or ''}  ({req.get('patient_pin')})"))
+        who = QLabel(f"{req.get('patient_name') or ''}  ({req.get('patient_pin')})")
+        who.setProperty("is_data", True)  # a person's name, not interface text
+        form.addRow("Patient", who)
         form.addRow("Service", QLabel(data.service_name(req.get("service_type", ""))))
         self.staff = staff_combo(req.get("service_type", ""))
         idx = self.staff.findData(str(req.get("assigned_staff_id") or ""))
@@ -142,6 +146,7 @@ class EditRequestDialog(QDialog):
         lay = QVBoxLayout(self)
         lay.addLayout(form)
         lay.addWidget(_buttons(self))
+        i18n.apply(self)
 
     def values(self) -> dict[str, Any]:
         out: dict[str, Any] = {
@@ -185,6 +190,7 @@ def ask_choice(parent: QWidget, title: str, label: str, options: list[tuple[str,
     combo.setCompleter(comp)
     lay.addWidget(combo)
     lay.addWidget(_buttons(dlg, "OK"))
+    i18n.apply(dlg)
     if dlg.exec() != QDialog.Accepted:
         return None
     return combo.currentData()
@@ -199,6 +205,7 @@ def ask_date(parent: QWidget, title: str) -> str | None:
     de.setDisplayFormat("yyyy-MM-dd")
     lay.addWidget(de)
     lay.addWidget(_buttons(dlg, "OK"))
+    i18n.apply(dlg)
     if dlg.exec() != QDialog.Accepted:
         return None
     return de.date().toString("yyyy-MM-dd")

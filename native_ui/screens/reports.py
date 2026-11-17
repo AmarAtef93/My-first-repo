@@ -15,7 +15,7 @@ from PySide6.QtWidgets import (
     QVBoxLayout, QWidget,
 )
 
-from .. import data, reporting
+from .. import data, reporting, i18n
 from ..widgets import Column, DataTable, card, title_row, warn
 from .base import Screen
 
@@ -120,7 +120,8 @@ class ReportTab(QWidget):
         # File names never contain patient names or PINs.
         name = f"{self.file_stem}_{datetime.datetime.now():%Y%m%d_%H%M}.{ext}"
         flt = "Excel workbook (*.xlsx)" if ext == "xlsx" else "PDF document (*.pdf)"
-        path, _ = QFileDialog.getSaveFileName(self, f"Export {ext.upper()}", os.path.join(export_dir(), name), flt)
+        path, _ = QFileDialog.getSaveFileName(self, i18n.tr(f"Export {ext.upper()}"),
+                                              os.path.join(export_dir(), name), i18n.tr(flt))
         if not path:
             return
         try:
@@ -172,6 +173,7 @@ class ReportsScreen(Screen):
 
         # Statement
         self.pat = QComboBox()
+        self.pat.setProperty("is_data", True)  # patient list, not interface text
         self.pat.setEditable(True)
         self.pat.setInsertPolicy(QComboBox.NoInsert)
         self.pat.setMinimumWidth(320)

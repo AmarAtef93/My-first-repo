@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import datetime
 
-from PySide6.QtCore import Signal
+from PySide6.QtCore import QDate, QLocale, Signal
 from PySide6.QtWidgets import QHBoxLayout, QLabel, QPushButton, QTabWidget, QVBoxLayout
 
 import db_core
@@ -161,7 +161,8 @@ class DashboardScreen(Screen):
         self.tabs.setTabText(2, f"Unpaid ({len(unpaid_all)})")
         self.today_title.setText(f"Today's schedule  ·  {len(schedule)}")
         self.today.set_rows(schedule)
-        self.rev_title.setText(f"{today.strftime('%B %Y')} by service")
+        month_label = QLocale().toString(QDate(today.year, today.month, 1), "MMMM yyyy")  # follows UI language
+        self.rev_title.setText(f"{month_label} by service")
         self.revenue.set_rows(month["by_service"])
         self.updated.setText(f"Updated {datetime.datetime.now().strftime('%H:%M')}")
 

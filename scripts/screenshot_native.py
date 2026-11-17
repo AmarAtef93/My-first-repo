@@ -32,6 +32,8 @@ def main() -> int:
     win = MainWindow()
     win.resize(1400, 860)
     win.show()
+    if os.environ.get("SGH_UI_LANG") == "ar":
+        win.set_language("ar", persist=False)
     for i, (key, _label, _screen) in enumerate(win.screens):
         if wanted and key not in wanted:
             continue

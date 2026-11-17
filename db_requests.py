@@ -479,11 +479,13 @@ def list_requests(
             LOWER(r.id) LIKE ? OR
             LOWER(r.patient_pin) LIKE ? OR
             LOWER(COALESCE(p.name, '')) LIKE ? OR
+            LOWER(COALESCE(p.name_ar, '')) LIKE ? OR
+            REPLACE(REPLACE(COALESCE(p.phone, ''), ' ', ''), '-', '') LIKE REPLACE(REPLACE(?, ' ', ''), '-', '') OR
             LOWER(COALESCE(s.name, '')) LIKE ? OR
             LOWER(COALESCE(r.receipt_number, '')) LIKE ? OR
             LOWER(COALESCE(r.notes, '')) LIKE ?
         )"""
-        params.extend([kw, kw, kw, kw, kw, kw])
+        params.extend([kw, kw, kw, kw, kw, kw, kw, kw])
 
     q += " ORDER BY r.created_at DESC LIMIT ?"
     params.append(max(1, int(limit)))

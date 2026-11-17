@@ -68,5 +68,6 @@ QToolTip {{ background: {SIDEBAR}; color: #ffffff; border: none; padding: 4px 8p
 
 
 def qss(rtl: bool = False) -> str:
-    """Application stylesheet; sidebar text aligns to the right in right-to-left mode."""
-    return QSS.replace("text-align: left;", "text-align: right;") if rtl else QSS
+    """Application stylesheet. Identical in both directions on purpose: re-applying a stylesheet re-polishes every
+    widget (seconds on a full window), and nothing in it needs to change for right-to-left."""
+    return QSS

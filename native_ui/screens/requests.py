@@ -77,7 +77,7 @@ class RequestsScreen(Screen):
         self.patient.setProperty("is_data", True)  # patient list, not interface text
         self.patient.setEditable(True)
         self.patient.setInsertPolicy(QComboBox.NoInsert)
-        self.patient.lineEdit().setPlaceholderText("Type PIN or patient name")
+        self.patient.lineEdit().setPlaceholderText("Type PIN, patient name or mobile")
         new_pat = QPushButton("New patient")
         new_pat.clicked.connect(self._new_patient)
         prow = QHBoxLayout()
@@ -173,7 +173,7 @@ class RequestsScreen(Screen):
         top.addWidget(self._heading("Queue (awaiting arrangement)"))
         top.addStretch(1)
         self.q_search = QLineEdit()
-        self.q_search.setPlaceholderText("Filter queue")
+        self.q_search.setPlaceholderText("Filter by PIN, name or mobile")
         self.q_search.setMaximumWidth(220)
         self.q_search.textChanged.connect(self._load_queue)
         top.addWidget(self.q_search)
@@ -226,18 +226,30 @@ class RequestsScreen(Screen):
         self.k_arr.value_label.setText(str(counts["arranging"]))
 
     def _reload_patients(self, keep: bool = False) -> None:
+        """Fill the picker. Each entry shows name, PIN and mobile, so typing any of them finds the patient."""
         current = self.patient.currentText() if keep else ""
         self.patient.blockSignals(True)
         self.patient.clear()
-        for p in data.patients():
-            self.patient.addItem(f"{p['pin']} — {p['name']}", p["pin"])
+        self._patient_rows = data.patients()
+        for p in self._patient_rows:
+            bits = [p["name"], p["pin"], p.get("phone") or ""]
+            self.patient.addItem("  ·  ".join(b for b in bits if b), p["pin"])
+            # searchable text also covers the Arabic name; the completer matches on the display text
+            if p.get("name_ar"):
+                self.patient.setItemData(self.patient.count() - 1, p["name_ar"], Qt.UserRole + 1)
         comp = QCompleter(self.patient.model(), self.patient)
         comp.setCaseSensitivity(Qt.CaseInsensitive)
         comp.setFilterMode(Qt.MatchContains)
+        comp.activated[str].connect(self._completer_picked)
         self.patient.setCompleter(comp)
         self.patient.setCurrentIndex(-1)
         self.patient.setEditText(current)
         self.patient.blockSignals(False)
+
+    def _completer_picked(self, text: str) -> None:
+        i = self.patient.findText(text)
+        if i >= 0:
+            self.patient.setCurrentIndex(i)
 
     def _set_urgent_only(self, on: bool) -> None:
         self.urgent_only = on
@@ -314,16 +326,31 @@ class RequestsScreen(Screen):
         self._building = False
 
     # ---- actions ------------------------------------------------------------------------
-    def _patient_pin(self) -> str:
+    @staticmethod
+    def _norm(text: str) -> str:
+        from .. import search as _search
+        return _search.normalize(text)
+
+    def find_patient(self, text: str) -> str:
+        """PIN for what is typed: a picked entry, or an exact PIN / mobile / full name. '' when ambiguous or unknown."""
+        text = (text or "").strip()
         idx = self.patient.currentIndex()
-        text = self.patient.currentText().strip()
         if idx >= 0 and self.patient.itemText(idx) == text:
             return str(self.patient.itemData(idx))
-        head = text.split("—")[0].strip()
-        for i in range(self.patient.count()):
-            if str(self.patient.itemData(i)) == head:
-                return head
-        return ""
+        if not text:
+            return ""
+        digits = "".join(ch for ch in text if ch.isdigit())
+        needle = self._norm(text)
+        hits = []
+        for p in getattr(self, "_patient_rows", []):
+            phone = "".join(ch for ch in (p.get("phone") or "") if ch.isdigit())
+            if text.casefold() == str(p["pin"]).casefold() or (len(digits) >= 7 and digits == phone) \
+                    or needle in (self._norm(p["name"]), self._norm(p.get("name_ar", ""))):
+                hits.append(p["pin"])
+        return hits[0] if len(set(hits)) == 1 else ""
+
+    def _patient_pin(self) -> str:
+        return self.find_patient(self.patient.currentText())
 
     def _submit(self, to_arrangement: bool) -> None:
         pin = self._patient_pin()

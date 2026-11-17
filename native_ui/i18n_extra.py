@@ -89,7 +89,8 @@ EXTRA: dict[str, str] = {
     "Billed in period (EGP)": "المفوتر في الفترة (ج.م)", "Unpaid in period (EGP)": "غير المسدد في الفترة (ج.م)",
     "By clinician": "حسب الأخصائي", "By payment": "حسب طريقة الدفع", "Paid": "المسدد", "Breakdown": "التفاصيل",
     "No visits in this period.": "لا توجد زيارات في هذه الفترة.",
-    "Admin": "مسؤول", "Phone *": "الهاتف *", "Leave empty if the patient has no PIN yet": "اتركه فارغًا إن لم يكن للمريض رقم طبي بعد",
+    "Admin": "مسؤول", "All departments": "كل الأقسام", "No staff records match.": "لا توجد سجلات مطابقة.", "Type PIN, patient name or mobile": "اكتب الرقم الطبي أو اسم المريض أو رقم الموبايل",
+    "Filter by PIN, name or mobile": "تصفية بالرقم الطبي أو الاسم أو الموبايل", "Phone *": "الهاتف *", "Leave empty if the patient has no PIN yet": "اتركه فارغًا إن لم يكن للمريض رقم طبي بعد",
     "A hospital PIN is not needed to register a patient, but it is required before a visit can be marked Done.":
         "لا حاجة للرقم الطبي لتسجيل المريض، لكنه مطلوب قبل تحديد أي زيارة كمكتملة.",
     "Name and phone are required.": "الاسم والهاتف مطلوبان.", "Phone number": "رقم الهاتف",

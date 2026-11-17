@@ -285,28 +285,41 @@ class QualityTab(QWidget):
 
 # ---------------------------------------------------------------------------------------------
 class StaffTab(QWidget):
+    """Staff directory: search plus department and service filters, with a count per department."""
+
     def __init__(self, owner: Screen) -> None:
         super().__init__()
+        self._all: list[dict] = []
         lay = QVBoxLayout(self)
         lay.setContentsMargins(0, 10, 0, 0)
         bar = QHBoxLayout()
         self.search = QLineEdit()
         self.search.setPlaceholderText("Search by name, ID, position or department")
         self.search.textChanged.connect(self._filter)
+        self.dept = QComboBox()
+        self.dept.setProperty("is_data", True)  # department names come from the staff records
+        self.dept.currentIndexChanged.connect(self._filter)
+        self.service = QComboBox()
+        self.service.addItem("All services", "")
+        for key, name in data.services():
+            self.service.addItem(name, key)
+        self.service.currentIndexChanged.connect(self._filter)
         self.count = QLabel("")
         self.count.setObjectName("muted")
         bar.addWidget(self.search, 1)
+        bar.addWidget(self.dept)
+        bar.addWidget(self.service)
         bar.addWidget(self.count)
         lay.addLayout(bar)
         self.table = DataTable([
             Column("id", "ID", 90),
             Column("name", "Name", stretch=True),
-            Column("position", "Position", 200),
-            Column("department", "Department", 180),
-            Column("service_type", "Service", 110, fmt=lambda v, r: data.service_name(v) if v else ""),
-        ], "No staff records.")
+            Column("position", "Position", 230),
+            Column("department", "Department", 200),
+            Column("service_type", "Service", 150, fmt=lambda v, r: data.service_name(v) if v else "—"),
+        ], "No staff records match.")
+        self.table.table.verticalHeader().setDefaultSectionSize(34)
         lay.addWidget(self.table, 1)
-        self._all: list[dict] = []
 
     def refresh(self) -> None:
         conn = db.get_connection()
@@ -316,12 +329,25 @@ class StaffTab(QWidget):
                 "COALESCE(service_type,'') AS service_type FROM hc_staff_master ORDER BY name COLLATE NOCASE")]
         finally:
             conn.close()
+        keep = self.dept.currentData()
+        self.dept.blockSignals(True)
+        self.dept.clear()
+        self.dept.addItem("All departments", "")
+        counts: dict[str, int] = {}
+        for r in self._all:
+            counts[r["department"] or "—"] = counts.get(r["department"] or "—", 0) + 1
+        for d, n in sorted(counts.items(), key=lambda kv: kv[0].casefold()):
+            self.dept.addItem(f"{d}  ({n})", d if d != "—" else "—")
+        self.dept.setCurrentIndex(max(0, self.dept.findData(keep)))
+        self.dept.blockSignals(False)
         self._filter()
 
     def _filter(self) -> None:
         needle = self.search.text().strip().casefold()
-        rows = [r for r in self._all if not needle or needle in
-                f"{r['id']} {r['name']} {r['position']} {r['department']}".casefold()]
+        dept, svc = self.dept.currentData() or "", self.service.currentData() or ""
+        rows = [r for r in self._all
+                if (not needle or needle in f"{r['id']} {r['name']} {r['position']} {r['department']}".casefold())
+                and (not dept or (r["department"] or "—") == dept) and (not svc or r["service_type"] == svc)]
         self.table.set_rows(rows)
         self.count.setText(f"{len(rows)} of {len(self._all)}")
 

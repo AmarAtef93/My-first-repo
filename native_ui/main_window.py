@@ -210,7 +210,9 @@ class MainWindow(QMainWindow):
         rtl = i18n.is_rtl()
         app = QApplication.instance()
         app.setLayoutDirection(Qt.RightToLeft if rtl else Qt.LeftToRight)
-        app.setStyleSheet(theme.qss(rtl))
+        sheet = theme.qss(rtl)
+        if app.styleSheet() != sheet:  # skip the expensive re-polish when nothing changed
+            app.setStyleSheet(sheet)
         # Arabic month/day names in date pickers, but Western digits like the rest of the app.
         QLocale.setDefault(QLocale("ar_AE") if rtl else QLocale("en_US"))
         self.lang_btn.setText("English" if rtl else "العربية")

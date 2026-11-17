@@ -64,6 +64,11 @@ class DataTable(QWidget):
             else:
                 hdr.setSectionResizeMode(i, QHeaderView.Interactive)
                 self.table.setColumnWidth(i, c.width or 110)
+        hdr.setDefaultAlignment(Qt.AlignLeading | Qt.AlignVCenter)
+        for i, c in enumerate(self.columns):  # header text lines up with its column
+            hi = self.table.horizontalHeaderItem(i)
+            if hi is not None:
+                hi.setTextAlignment(self._alignment(c))
         self.empty = QLabel(empty_text)
         self.empty.setObjectName("muted")
         self.empty.setAlignment(Qt.AlignCenter)
@@ -72,6 +77,15 @@ class DataTable(QWidget):
         self._stack = stack
         stack.addWidget(self.table)
         stack.addWidget(self.empty)
+
+    @staticmethod
+    def _alignment(col: "Column"):
+        """Leading/trailing instead of left/right, so Arabic (right-to-left) mirrors automatically."""
+        if col.align == "right":
+            return Qt.AlignTrailing | Qt.AlignVCenter
+        if col.align == "center":
+            return Qt.AlignHCenter | Qt.AlignVCenter
+        return Qt.AlignLeading | Qt.AlignVCenter
 
     def set_rows(self, rows: list[dict], row_color: Callable[[dict], str | None] | None = None) -> None:
         self.rows = rows
@@ -85,12 +99,7 @@ class DataTable(QWidget):
                 text = i18n.tr(text)  # domain words (Cash, Urgent, ...) only; names and numbers pass through
                 numeric = raw if isinstance(raw, (int, float)) and not isinstance(raw, bool) else None
                 item = _SortItem(text, numeric)
-                if col.align == "right":
-                    item.setTextAlignment(Qt.AlignRight | Qt.AlignVCenter)
-                elif col.align == "center":
-                    item.setTextAlignment(Qt.AlignCenter)
-                else:
-                    item.setTextAlignment(Qt.AlignLeft | Qt.AlignVCenter)
+                item.setTextAlignment(self._alignment(col))
                 if c == 0:
                     item.setData(Qt.UserRole, r)  # index into self.rows, stable across sorting
                 if color:

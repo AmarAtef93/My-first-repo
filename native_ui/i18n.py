@@ -407,6 +407,19 @@ def install_hooks() -> None:
 
     QTabBar.addTab = add_tab  # type: ignore[method-assign]
 
+    # Pages in a QTabWidget set their titles through the widget, not the bar: track those as well.
+    from PySide6.QtWidgets import QTabWidget
+    orig_tw_add = QTabWidget.addTab
+
+    def tw_add_tab(self, widget, *args):
+        text = args[-1]
+        idx = orig_tw_add(self, widget, *args[:-1], tr(text))
+        self.tabBar().setTabData(idx, json.dumps({"src": text, "last": tr(text)}))
+        return idx
+
+    QTabWidget.addTab = tw_add_tab  # type: ignore[method-assign]
+    QTabWidget.setTabText = lambda self, index, text: self.tabBar().setTabText(index, text)  # type: ignore[method-assign]
+
 
 def _retranslate_attr(w: Any, getter, setter) -> None:
     cur = getter(w)

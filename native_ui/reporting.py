@@ -17,7 +17,7 @@ from typing import Any
 import hc_report_exporter
 import reports_queries
 from app_paths import BUNDLE_DIR
-from . import data
+from . import data, i18n
 
 # column kinds: text | money | int | date
 Col = tuple[str, str, str]  # (key, title, kind)
@@ -47,6 +47,23 @@ class Report:
 
     def is_empty(self) -> bool:
         return not any(s.rows for s in self.sections)
+
+
+def localized(report: Report) -> Report:
+    """A copy of the report with its words in the current language (names and numbers pass through unchanged)."""
+    tr = i18n.tr
+
+    def cell(v: Any) -> Any:
+        return tr(v) if isinstance(v, str) else v
+
+    secs = []
+    for sec in report.sections:
+        secs.append(Section(tr(sec.heading) if sec.heading else "", [(k, tr(t), kind) for k, t, kind in sec.columns],
+                            [{k: cell(v) for k, v in row.items()} for row in sec.rows],
+                            {k: cell(v) for k, v in sec.totals.items()} if sec.totals else None))
+    return Report(report.key, tr(report.title), tr(report.subtitle) if report.subtitle else "",
+                  [(tr(a), tr(str(b))) for a, b in report.meta], secs, report.landscape,
+                  tr(report.footer) if report.footer else "", report.chart)
 
 
 def logo_path() -> str:
@@ -222,8 +239,11 @@ def write_xlsx(report: Report, path: str) -> None:
     from openpyxl import Workbook
     from openpyxl.styles import Alignment, Font, PatternFill
 
+    if i18n.is_rtl():
+        report = localized(report)
     wb = Workbook()
     ws = wb.active
+    ws.sheet_view.rightToLeft = i18n.is_rtl()
     ws.title = report.title[:31]
     head_fill = PatternFill("solid", fgColor="EAF0F8")
     row = 1
@@ -291,13 +311,18 @@ def _column_widths(columns: list[Col]) -> list[int]:
 
 def to_html(report: Report, with_logo: bool = True) -> str:
     esc = html.escape
-    parts = ["<html><body style='font-family:Segoe UI, Tahoma, sans-serif; font-size:8.5pt; color:#1b2638;'>"]
+    rtl = i18n.is_rtl()
+    if rtl:
+        report = localized(report)
+    lead, trail = ("right", "left") if rtl else ("left", "right")
+    printed = i18n.tr("Printed")
+    parts = [f"<html><body dir='{'rtl' if rtl else 'ltr'}' style='font-family:Segoe UI, Tahoma, sans-serif; font-size:8.5pt; color:#1b2638;'>"]
     logo = "<img src='sgh_logo' width='46' height='46'>" if (with_logo and logo_path()) else ""
     parts.append(
         f"<table width='100%'><tr><td width='60'>{logo}</td>"
-        f"<td><span style='font-size:13pt; font-weight:600;'>{esc(HOSPITAL)}</span><br>"
-        f"<span style='color:#64748b;'>{esc(DEPARTMENT)}</span></td>"
-        f"<td align='right' style='color:#64748b;'>Printed {datetime.datetime.now():%Y-%m-%d %H:%M}</td></tr></table>")
+        f"<td><span style='font-size:13pt; font-weight:600;'>{esc(i18n.tr(HOSPITAL))}</span><br>"
+        f"<span style='color:#64748b;'>{esc(i18n.tr(DEPARTMENT))}</span></td>"
+        f"<td align='{trail}' style='color:#64748b;'>{esc(printed)} {datetime.datetime.now():%Y-%m-%d %H:%M}</td></tr></table>")
     parts.append("<hr>")
     parts.append(f"<p style='font-size:15pt; font-weight:600; margin:6px 0 2px 0;'>{esc(report.title)}</p>")
     if report.subtitle:
@@ -311,19 +336,19 @@ def to_html(report: Report, with_logo: bool = True) -> str:
         if sec.heading:
             parts.append(f"<p style='font-size:11pt; font-weight:600; margin:10px 0 4px 0;'>{esc(sec.heading)}</p>")
         if not sec.rows:
-            parts.append("<p style='color:#64748b;'>No data.</p>")
+            parts.append(f"<p style='color:#64748b;'>{esc(i18n.tr('No data.'))}</p>")
             continue
         parts.append("<table width='100%' border='1' cellspacing='0' cellpadding='3' "
                      "style='border-color:#d9e1ec; border-collapse:collapse;'>")
         widths = _column_widths(sec.columns)
         parts.append("<tr style='background-color:#eaf0f8;'>" + "".join(
-            f"<th width='{w}%' align='{'right' if k == 'money' else 'left'}'>{esc(t)}</th>"
+            f"<th width='{w}%' align='{trail if k == 'money' else lead}'>{esc(t)}</th>"
             for (_key, t, k), w in zip(sec.columns, widths)) + "</tr>")
         body = list(sec.rows) + ([sec.totals] if sec.totals else [])
         for i, r in enumerate(body):
             bold = sec.totals is not None and i == len(body) - 1
             cells = "".join(
-                f"<td align='{'right' if k == 'money' else 'left'}'>"
+                f"<td align='{trail if k == 'money' else lead}'{' style=white-space:nowrap;' if k in ('money', 'int') else ''}>"
                 f"{'<b>' if bold else ''}{esc(fmt(r.get(key), k))}{'</b>' if bold else ''}</td>"
                 for key, _t, k in sec.columns)
             parts.append(f"<tr>{cells}</tr>")

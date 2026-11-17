@@ -81,9 +81,15 @@ Screen load times (copy of live data, offscreen): all screens 0.1–0.6 s; Setti
 2. Audit log viewer: filter by user/action and export; log every login failure once sign-in is on.
 3. Remove the old web UI/server from the installer if it is no longer used (smaller attack surface, smaller exe).
 
-## 5. Not covered by this run
-- Real mouse/keyboard use on a physical screen (checks were offscreen renders and signal-level clicks).
-- Printing to a real printer and PDF visual review on paper.
-- OSRM routing with live internet (tested with the offline fallback and a stub).
-- A fresh installation on a second PC, and Windows high-DPI scaling.
-- Load tests with more than a few thousand visits.
+## 5. Follow-up run: the five items first listed as "not covered"
+
+| Item | What was done | Result |
+|---|---|---|
+| Load test (more than a few thousand visits) | Synthetic copy of the live DB with **5,000** and **25,000** extra done visits (plus 1,250 patients) | Found a real scaling bug: opening *Completed Visits* took **2.8 s at 5k and 19 s at 25k** (one full-table query per listed request to flag duplicate receipts). **Fixed** (one scan, in-memory lookup): now **0.44 s at 25k**. Dashboard 0.2 s, Patients 0.4 s, search index 0.4 s, details panel ≤ 0.13 s, window start 1.7 s |
+| OSRM with live internet | Real requests to the public OSRM service from this PC | Works: hub→Miami 29.5 km (0.43 s, 864 road points), hub→Smouha 22.3 km (0.36 s). The offline corridor model is 8–14 % longer (32.1 / 25.5 km), which is acceptable as a fallback |
+| PDF visual review | Rendered the revenue PDF to images (English and Arabic) | **Found and fixed:** Arabic UI produced an *English* PDF/Excel. Exports now translate titles, headings, columns and labels, lay out right-to-left, and set Excel sheets right-to-left. Also fixed bold totals wrapping inside narrow money columns. Paper printing not checked |
+| High-DPI | Rendered Dashboard and Arrangement at 125 %, 150 % and 200 % scale | Layout stays intact and crisp. **Finding:** the window cannot be smaller than **1384 × 759** logical px (Dashboard KPI row 1144 px + side panel), so a 1080p screen at 150 % (1280 × 720 logical) would crop it. Recommended: let screens scroll, or let KPI cards wrap |
+| Fresh install on a second PC | Built exe started against an empty data folder in English and Arabic (smoke test, exit 0) | An actual install/uninstall on another machine is still to do; I did not run the installer on this PC because it writes to Program Files and the registry |
+| Real mouse/keyboard on a physical screen | Not possible from this session (renders and synthetic events only) | Please do a 10-minute hands-on pass: collapse/hover the side panel, click names/receipts to open the details panel, drag/zoom the route map |
+
+Still not covered: printing to a physical printer, more than 25k visits, Windows narrator/screen-reader use.

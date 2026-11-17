@@ -90,6 +90,7 @@ EXTRA: dict[str, str] = {
     "By clinician": "حسب الأخصائي", "By payment": "حسب طريقة الدفع", "Paid": "المسدد", "Breakdown": "التفاصيل",
     "No visits in this period.": "لا توجد زيارات في هذه الفترة.",
     "Admin": "مسؤول",
+    "No data.": "لا توجد بيانات.", "Printed": "تاريخ الطباعة", "Unassigned Home Care Nurse (Pending Roster)": "ممرض رعاية منزلية غير معيّن (بانتظار الجدول)",
     "Hospital PIN": "رقم المريض بالمستشفى",
     "Mobile": "الموبايل",
     "First visit": "أول زيارة",

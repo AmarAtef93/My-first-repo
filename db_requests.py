@@ -496,21 +496,31 @@ def list_requests(
 
     # Pre-check duplicate receipts and resolve additional staff for quick badges
     staff_lookup: dict[str, dict[str, str]] = {}
+    # One scan of the visits instead of one query per listed request (was O(rows x visits)).
+    visits_by_receipt: dict[str, list[dict[str, Any]]] = {}
+    visit_by_id: dict[int, dict[str, Any]] = {}
+    if res:
+        for row in conn.execute(
+            "SELECT id, patient_pin, doctor_id, service_type, service_name, LOWER(TRIM(receipt_number)) AS rn "
+            "FROM clinical_visits WHERE TRIM(COALESCE(receipt_number, '')) <> ''"
+        ):
+            d = dict(row)
+            visit_by_id[d["id"]] = d
+            visits_by_receipt.setdefault(d.pop("rn"), []).append(d)
     for r in res:
         rcpt = str(r.get("receipt_number") or "").strip()
         if rcpt and "inpatient" not in rcpt.lower():
             vid = r.get("visit_id") or 0
-            dups = [dict(d) for d in conn.execute(
-                "SELECT id, patient_pin, doctor_id, service_type, service_name FROM clinical_visits WHERE LOWER(TRIM(receipt_number)) = LOWER(TRIM(?)) AND id != ?",
-                (rcpt, vid)
-            ).fetchall()]
+            dups = [d for d in visits_by_receipt.get(rcpt.lower(), []) if d["id"] != vid]
             if vid and dups:
-                tv = conn.execute(
-                    "SELECT id, patient_pin, doctor_id, service_type, service_name FROM clinical_visits WHERE id = ?",
-                    (vid,),
-                ).fetchone()
-                if tv:
-                    tv_dict = dict(tv)
+                tv_dict = visit_by_id.get(vid)
+                if tv_dict is None:
+                    tv = conn.execute(
+                        "SELECT id, patient_pin, doctor_id, service_type, service_name FROM clinical_visits WHERE id = ?",
+                        (vid,),
+                    ).fetchone()
+                    tv_dict = dict(tv) if tv else None
+                if tv_dict:
                     dups = [d for d in dups if is_receipt_conflict(tv_dict, d)]
             r["is_duplicate_receipt"] = bool(dups)
         else:

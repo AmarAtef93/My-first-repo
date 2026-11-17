@@ -119,37 +119,95 @@ def card() -> QFrame:
     return f
 
 
-def kpi(value: str, label: str, accent: str = "", icon: str = "") -> QFrame:
-    """Metric card. With `accent`/`icon` it gets the coloured left edge and tinted icon tile of the old design."""
-    from . import icons
-    f = QFrame()
-    f.setObjectName("kpiCard")
-    if accent:
-        f.setStyleSheet(f"QFrame#kpiCard {{ border-left: 4px solid {accent}; }}")
-    row = QHBoxLayout(f)
-    row.setContentsMargins(14, 12, 14, 12)
-    row.setSpacing(12)
-    if icon:
-        tile = QLabel()
-        tile.setObjectName("kpiTile")
-        tile.setFixedSize(42, 42)
-        tile.setAlignment(Qt.AlignCenter)
-        c = QColor(accent or "#0369a1")
-        tile.setStyleSheet(f"QLabel#kpiTile {{ background: rgba({c.red()},{c.green()},{c.blue()},0.13); border-radius: 10px; }}")
-        tile.setPixmap(icons.pixmap(icon, 22, accent or "#0369a1"))
-        row.addWidget(tile)
-    col = QVBoxLayout()
-    col.setSpacing(0)
-    v = QLabel(value)
-    v.setObjectName("kpiValue")
-    lab = QLabel(label)
-    lab.setObjectName("kpiLabel")
-    lab.setWordWrap(True)
-    col.addWidget(v)
-    col.addWidget(lab)
-    row.addLayout(col, 1)
-    f.value_label = v  # type: ignore[attr-defined]
-    return f
+class KpiCard(QFrame):
+    """Metric card. With `accent`/`icon` it has the coloured edge and tinted tile of the old design.
+
+    Give it a target with `set_action(callback, hint)` and it becomes clickable: hand cursor, hover
+    highlight, tooltip, Enter/Space from the keyboard.
+    """
+
+    from PySide6.QtCore import Signal as _Signal
+    clicked = _Signal()
+
+    def __init__(self, value: str, label: str, accent: str = "", icon: str = "") -> None:
+        super().__init__()
+        from . import icons
+        self.accent = accent or "#0369a1"
+        self.icon_name = icon
+        self._action_set = False
+        self.setObjectName("kpiCard")
+        self.setAttribute(Qt.WA_Hover, True)
+        self._restyle(False)
+        row = QHBoxLayout(self)
+        row.setContentsMargins(14, 12, 14, 12)
+        row.setSpacing(12)
+        self.tile = None
+        if icon:
+            self.tile = QLabel()
+            self.tile.setObjectName("kpiTile")
+            self.tile.setFixedSize(42, 42)
+            self.tile.setAlignment(Qt.AlignCenter)
+            self.tile.setAttribute(Qt.WA_TransparentForMouseEvents)
+            self._tile_style(0.13)
+            self.tile.setPixmap(icons.pixmap(icon, 22, self.accent))
+            row.addWidget(self.tile)
+        col = QVBoxLayout()
+        col.setSpacing(0)
+        self.value_label = QLabel(value)
+        self.value_label.setObjectName("kpiValue")
+        self.value_label.setAttribute(Qt.WA_TransparentForMouseEvents)
+        lab = QLabel(label)
+        lab.setObjectName("kpiLabel")
+        lab.setWordWrap(True)
+        lab.setAttribute(Qt.WA_TransparentForMouseEvents)
+        col.addWidget(self.value_label)
+        col.addWidget(lab)
+        row.addLayout(col, 1)
+
+    def _tile_style(self, alpha: float) -> None:
+        if self.tile is not None:
+            c = QColor(self.accent)
+            self.tile.setStyleSheet(f"QLabel#kpiTile {{ background: rgba({c.red()},{c.green()},{c.blue()},{alpha}); border-radius: 10px; }}")
+
+    def _restyle(self, hot: bool) -> None:
+        edge = f"border-left: 4px solid {self.accent};"
+        if hot and self._action_set:
+            self.setStyleSheet(f"QFrame#kpiCard {{ {edge} border-color: {self.accent}; background: #f8fbff; }}")
+        else:
+            self.setStyleSheet(f"QFrame#kpiCard {{ {edge} }}")
+
+    def set_action(self, callback, hint: str) -> None:
+        from . import i18n
+        self._action_set = True
+        self.clicked.connect(callback)
+        self.setCursor(Qt.PointingHandCursor)
+        self.setToolTip(i18n.tr(hint))
+        self.setFocusPolicy(Qt.StrongFocus)
+
+    def enterEvent(self, ev) -> None:  # noqa: N802
+        self._restyle(True)
+        self._tile_style(0.26 if self._action_set else 0.13)
+        super().enterEvent(ev)
+
+    def leaveEvent(self, ev) -> None:  # noqa: N802
+        self._restyle(False)
+        self._tile_style(0.13)
+        super().leaveEvent(ev)
+
+    def mouseReleaseEvent(self, ev) -> None:  # noqa: N802
+        if self._action_set and ev.button() == Qt.LeftButton and self.rect().contains(ev.position().toPoint()):
+            self.clicked.emit()
+        super().mouseReleaseEvent(ev)
+
+    def keyPressEvent(self, ev) -> None:  # noqa: N802
+        if self._action_set and ev.key() in (Qt.Key_Return, Qt.Key_Enter, Qt.Key_Space):
+            self.clicked.emit()
+            return
+        super().keyPressEvent(ev)
+
+
+def kpi(value: str, label: str, accent: str = "", icon: str = "") -> KpiCard:
+    return KpiCard(value, label, accent, icon)
 
 
 def title_row(text: str, *right_widgets: QWidget) -> QHBoxLayout:
@@ -179,19 +237,57 @@ def confirm(parent: QWidget, title: str, text: str, yes: str = "Confirm") -> boo
     return box.clickedButton() is ok
 
 
+
 class BarChart(QWidget):
-    """Small native bar chart (no libraries): value axis, sparse x labels, hover tooltip."""
+    """Native bar chart: hover highlight with value, click to drill down, animated changes.
+
+    Points are (axis label, value, tooltip). `bar_clicked(index)` fires on a click; `selected` marks a bar.
+    """
+
+    from PySide6.QtCore import Signal as _Signal
+    bar_clicked = _Signal(int)
 
     def __init__(self, parent=None) -> None:
         super().__init__(parent)
+        from PySide6.QtCore import QVariantAnimation
         self.setMinimumHeight(150)
         self.setMouseTracking(True)
         self.points: list[tuple[str, float, str]] = []   # (axis label, value, tooltip text)
         self.empty_text = "No data for this selection."
-        self._geom: list[tuple[float, float]] = []       # x start / width per bar
+        self.value_format = "{:g}"                        # how a bar's value is printed above it
+        self.selected: int | None = None
+        self.clickable = True
+        self._hover: int | None = None
+        self._shown: list[float] = []                     # heights currently drawn (animated toward the values)
+        self._from: list[float] = []
+        self._geom: list[tuple[float, float]] = []        # x start / width per bar
+        self._anim = QVariantAnimation(self)
+        self._anim.setDuration(380)
+        self._anim.setStartValue(0.0)
+        self._anim.setEndValue(1.0)
+        self._anim.valueChanged.connect(self._tick)
 
-    def set_points(self, points: list[tuple[str, float, str]]) -> None:
+    # ---- data ---------------------------------------------------------------------------
+    def set_points(self, points: list[tuple[str, float, str]], animate: bool = True) -> None:
+        old = list(self._shown)
         self.points = points
+        self._hover = None
+        if self.selected is not None and self.selected >= len(points):
+            self.selected = None
+        targets = [float(v) for _l, v, _t in points]
+        self._from = [old[i] if i < len(old) else 0.0 for i in range(len(targets))]
+        if animate and targets:
+            self._anim.stop()
+            self._anim.start()
+        else:
+            self._shown = targets
+        self._tick(0.0 if animate and targets else 1.0)
+
+    def _tick(self, t) -> None:
+        t = float(t)
+        targets = [float(v) for _l, v, _tt in self.points]
+        ease = 1 - (1 - t) ** 3
+        self._shown = [f + (g - f) * ease for f, g in zip(self._from or [0.0] * len(targets), targets)]
         self.update()
 
     @staticmethod
@@ -205,6 +301,7 @@ class BarChart(QWidget):
                 return m * mag
         return 10 * mag
 
+    # ---- painting -----------------------------------------------------------------------
     def paintEvent(self, _ev) -> None:  # noqa: N802
         import math
         from PySide6.QtCore import QRectF
@@ -212,14 +309,14 @@ class BarChart(QWidget):
 
         p = QPainter(self)
         p.setRenderHint(QPainter.Antialiasing)
-        left, right, top, bottom = 38, 8, 8, 22
+        left, right, top, bottom = 44, 8, 18, 22
         area = QRectF(left, top, max(10, self.width() - left - right), max(10, self.height() - top - bottom))
         small = QFont(self.font())
         small.setPointSize(8)
         p.setFont(small)
         self._geom = []
         if not self.points or max(v for _l, v, _t in self.points) <= 0:
-            p.setPen(QColor("#64748b"))
+            p.setPen(QColor("#475569"))
             from . import i18n
             p.drawText(self.rect(), Qt.AlignCenter, i18n.tr(self.empty_text))
             p.end()
@@ -229,33 +326,61 @@ class BarChart(QWidget):
         for i in range(5):
             y = area.bottom() - area.height() * i / 4
             p.drawLine(int(area.left()), int(y), int(area.right()), int(y))
-            p.setPen(QColor("#64748b"))
-            label = f"{peak * i / 4:g}"
-            p.drawText(QRectF(0, y - 8, left - 6, 16), Qt.AlignRight | Qt.AlignVCenter, label)
+            p.setPen(QColor("#475569"))
+            p.drawText(QRectF(0, y - 8, left - 6, 16), Qt.AlignRight | Qt.AlignVCenter, f"{peak * i / 4:g}")
             p.setPen(QPen(QColor("#e2e8f0"), 1))
         n = len(self.points)
         slot = area.width() / n
         bar_w = max(2.0, min(34.0, slot * 0.7))
-        p.setPen(Qt.NoPen)
-        p.setBrush(QColor("#0b6ea8"))
         widest = max(p.fontMetrics().horizontalAdvance(lab) for lab, _v, _t in self.points) + 10
         step = max(1, int(math.ceil(widest / max(1.0, slot))))
         for i, (lab, val, _tip) in enumerate(self.points):
             x = area.left() + slot * i + (slot - bar_w) / 2
-            h = area.height() * (val / peak)
+            shown = self._shown[i] if i < len(self._shown) else val
+            h = area.height() * (shown / peak)
             self._geom.append((x, bar_w))
-            if val > 0:
-                p.drawRoundedRect(QRectF(x, area.bottom() - h, bar_w, h), 2, 2)
+            hot = i == self._hover
+            chosen = i == self.selected
+            if shown > 0 or chosen:
+                p.setPen(QPen(QColor("#b45309"), 2) if chosen else Qt.NoPen)
+                p.setBrush(QColor("#0284c7" if hot else ("#b45309" if chosen else "#0369a1")))
+                p.drawRoundedRect(QRectF(x, area.bottom() - max(h, 2), bar_w, max(h, 2)), 2, 2)
+            if hot and val > 0:  # value label above the hovered bar
+                p.setPen(QColor("#0f172a"))
+                text = self.value_format.format(val)
+                p.drawText(QRectF(x + bar_w / 2 - 40, area.bottom() - h - 17, 80, 14), Qt.AlignCenter, text)
             if i % step == 0 or i == n - 1:
-                p.setPen(QColor("#64748b"))
+                p.setPen(QColor("#0f172a" if hot or chosen else "#475569"))
                 p.drawText(QRectF(x + bar_w / 2 - widest / 2, area.bottom() + 3, widest, 16), Qt.AlignCenter, lab)
-                p.setPen(Qt.NoPen)
         p.end()
 
+    # ---- mouse --------------------------------------------------------------------------
+    def _index_at(self, x: float) -> int | None:
+        for i, (bx, bw) in enumerate(self._geom):
+            slot_pad = 3
+            if bx - slot_pad <= x <= bx + bw + slot_pad:
+                return i
+        return None
+
     def mouseMoveEvent(self, ev) -> None:  # noqa: N802
-        x = ev.position().x()
-        for (bx, bw), (_l, _v, tip) in zip(self._geom, self.points):
-            if bx - 2 <= x <= bx + bw + 2:
-                self.setToolTip(tip)
-                return
-        self.setToolTip("")
+        i = self._index_at(ev.position().x())
+        if i != self._hover:
+            self._hover = i
+            self.update()
+        if i is not None:
+            self.setToolTip(self.points[i][2])
+            self.setCursor(Qt.PointingHandCursor if self.clickable else Qt.ArrowCursor)
+        else:
+            self.setToolTip("")
+            self.setCursor(Qt.ArrowCursor)
+
+    def leaveEvent(self, _ev) -> None:  # noqa: N802
+        self._hover = None
+        self.update()
+
+    def mouseReleaseEvent(self, ev) -> None:  # noqa: N802
+        if ev.button() != Qt.LeftButton or not self.clickable:
+            return
+        i = self._index_at(ev.position().x())
+        if i is not None:
+            self.bar_clicked.emit(i)

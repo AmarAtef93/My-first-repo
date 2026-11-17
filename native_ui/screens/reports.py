@@ -231,6 +231,18 @@ class ReportsScreen(Screen):
         self.pat.blockSignals(False)
         self._current().refresh()
 
+    def show_search(self, text: str) -> None:
+        """Jump from the Dashboard: "revenue|from|to" or "unpaid" (empty dates mean all time)."""
+        parts = text.split("|")
+        if parts[0] == "revenue":
+            a = QDate.fromString(parts[1], "yyyy-MM-dd") if len(parts) > 1 and parts[1] else QDate(2000, 1, 1)
+            b = QDate.fromString(parts[2], "yyyy-MM-dd") if len(parts) > 2 and parts[2] else QDate.currentDate()
+            self.rev_from.setDate(a)
+            self.rev_to.setDate(b)
+            self.tabs.setCurrentWidget(self.t_rev)
+        elif parts[0] == "unpaid":
+            self.tabs.setCurrentWidget(self.t_unpaid)
+
     def open_statement(self, pin: str) -> None:
         """Used by other screens: show a patient's statement."""
         i = self.pat.findData(pin)

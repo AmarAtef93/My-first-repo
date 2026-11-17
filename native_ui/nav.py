@@ -46,6 +46,15 @@ class NavButton(QPushButton):
         weight = "600" if checked else "400"
         self.text_label.setStyleSheet(f"color:{'#ffffff' if checked else '#e2e8f0'}; font-weight:{weight}; background:transparent;")
 
+    def enterEvent(self, ev) -> None:  # noqa: N802
+        if not self.isChecked():
+            self.icon_label.setPixmap(icons.pixmap(self.icon_name, 20, "#7dd3fc"))
+        super().enterEvent(ev)
+
+    def leaveEvent(self, ev) -> None:  # noqa: N802
+        self._restyle(self.isChecked())
+        super().leaveEvent(ev)
+
     def text(self) -> str:  # noqa: D102
         return self.text_label.text()
 

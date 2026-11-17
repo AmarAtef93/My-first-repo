@@ -15,9 +15,9 @@ from __future__ import annotations
 
 import datetime
 
-from PySide6.QtCore import QDate, QLocale, Qt, Signal
+from PySide6.QtCore import QDate, QLocale, Qt, QTimer, Signal
 from PySide6.QtWidgets import (
-    QComboBox, QCompleter, QDateEdit, QHBoxLayout, QLabel, QPushButton, QTabWidget, QVBoxLayout,
+    QButtonGroup, QComboBox, QCompleter, QDateEdit, QHBoxLayout, QLabel, QPushButton, QTabWidget, QVBoxLayout,
 )
 
 import db_core
@@ -61,6 +61,9 @@ class DashboardScreen(Screen):
     def __init__(self) -> None:
         super().__init__()
         self._loading = False
+        self._metric = "visits"            # what the chart shows: visits | amount
+        self._trend: dict = {"bucket": "day", "points": []}
+        self._range_stack: list[tuple[str, str, str]] = []   # filters to return to after drilling into a bar
         root = QVBoxLayout(self)
         root.setContentsMargins(20, 16, 20, 12)
         self.updated = QLabel("")
@@ -93,6 +96,35 @@ class DashboardScreen(Screen):
         root.addLayout(body, 1)
         self._load_clinicians()
         self._sync_custom()
+        self._wire_cards()
+        # keep the numbers live: refresh once a minute while the Dashboard is on screen
+        self.timer = QTimer(self)
+        self.timer.setInterval(60_000)
+        self.timer.timeout.connect(self._auto_refresh)
+        self.timer.start()
+
+    def _auto_refresh(self) -> None:
+        if self.isVisible():
+            self.refresh()
+
+    def _wire_cards(self) -> None:
+        """Every metric card opens what it counts."""
+        self.k_pending.set_action(lambda: self.navigate.emit("requests", ""), "Open Requests")
+        self.k_arr.set_action(lambda: self.navigate.emit("arrangement", ""), "Open Arrangement")
+        self.k_overdue.set_action(self._focus_overdue, "Show the overdue visits")
+        self.k_done.set_action(lambda: self.navigate.emit("completed", ""), "Open Completed Visits")
+        self.k_rev.set_action(self._open_revenue, "Open the revenue report for this period")
+        self.k_unpaid.set_action(lambda: self.navigate.emit("reports", "unpaid"), "Open unpaid balances")
+
+    def _focus_overdue(self) -> None:
+        self.tabs.setCurrentIndex(0)
+        self.overdue.table.setFocus()
+        if self.overdue.rows:
+            self.overdue.table.selectRow(0)
+
+    def _open_revenue(self) -> None:
+        f = self.current_filters()
+        self.navigate.emit("reports", f"revenue|{f['date_from']}|{f['date_to']}")
 
     # ---- filters ------------------------------------------------------------------------
     def _filter_bar(self):
@@ -172,6 +204,8 @@ class DashboardScreen(Screen):
     def _filters_changed(self, *_: object) -> None:
         self._sync_custom()
         if not self._loading:
+            self._range_stack.clear()  # a manual change ends any drill-down trail
+            self._sync_back()
             self.refresh()
 
     def reset_filters(self) -> None:
@@ -181,6 +215,59 @@ class DashboardScreen(Screen):
         self.clinician.setCurrentIndex(0)
         self._loading = False
         self._filters_changed()
+
+    # ---- drill-down: click a bar to zoom into its day / week / month -------------------------
+    def _bucket_range(self, key: str, bucket: str) -> tuple[str, str]:
+        d = datetime.date.fromisoformat(key if bucket != "month" else key + "-01")
+        if bucket == "day":
+            return d.isoformat(), d.isoformat()
+        if bucket == "week":
+            return d.isoformat(), (d + datetime.timedelta(days=6)).isoformat()
+        nxt = (d.replace(day=28) + datetime.timedelta(days=4)).replace(day=1)
+        return d.isoformat(), (nxt - datetime.timedelta(days=1)).isoformat()
+
+    def drill_into(self, index: int) -> None:
+        pts = self._trend.get("points", [])
+        if not (0 <= index < len(pts)):
+            return
+        d0, d1 = self._bucket_range(pts[index]["key"], self._trend["bucket"])
+        cur = self.current_filters()
+        if (d0, d1) == (cur["date_from"], cur["date_to"]):
+            return
+        self._range_stack.append((self.period.currentData(), self.d_from.date().toString("yyyy-MM-dd"),
+                                  self.d_to.date().toString("yyyy-MM-dd")))
+        self._set_custom(d0, d1)
+
+    def _set_custom(self, d0: str, d1: str) -> None:
+        self._loading = True
+        self.period.setCurrentIndex(self.period.findData("custom"))
+        self.d_from.setDate(QDate.fromString(d0, "yyyy-MM-dd"))
+        self.d_to.setDate(QDate.fromString(d1, "yyyy-MM-dd"))
+        self._loading = False
+        self._sync_custom()
+        self._sync_back()
+        self.refresh()
+
+    def go_back(self) -> None:
+        if not self._range_stack:
+            return
+        key, a, b = self._range_stack.pop()
+        self._loading = True
+        self.period.setCurrentIndex(self.period.findData(key))
+        self.d_from.setDate(QDate.fromString(a, "yyyy-MM-dd"))
+        self.d_to.setDate(QDate.fromString(b, "yyyy-MM-dd"))
+        self._loading = False
+        self._sync_custom()
+        self._sync_back()
+        self.refresh()
+
+    def _sync_back(self) -> None:
+        self.back_btn.setVisible(bool(self._range_stack))
+
+    def set_metric(self, metric: str) -> None:
+        self._metric = metric
+        (self.chip_visits if metric == "visits" else self.chip_amount).setChecked(True)
+        self._draw_trend(self._trend)
 
     def current_filters(self) -> dict:
         custom = (self.d_from.date().toString("yyyy-MM-dd"), self.d_to.date().toString("yyyy-MM-dd"))
@@ -199,11 +286,34 @@ class DashboardScreen(Screen):
         box = card()
         lay = QVBoxLayout(box)
         lay.setContentsMargins(14, 10, 14, 10)
+        head = QHBoxLayout()
         self.trend_title = self._heading("Visits over time")
-        lay.addWidget(self.trend_title)
+        head.addWidget(self.trend_title)
+        head.addStretch(1)
+        self.back_btn = QPushButton("Back")
+        self.back_btn.setToolTip("Return to the previous range")
+        self.back_btn.clicked.connect(self.go_back)
+        self.back_btn.hide()
+        head.addWidget(self.back_btn)
+        self.chip_visits = QPushButton("Visits")
+        self.chip_amount = QPushButton("Billed (EGP)")
+        group = QButtonGroup(self)
+        group.setExclusive(True)
+        for chip, metric in ((self.chip_visits, "visits"), (self.chip_amount, "amount")):
+            chip.setObjectName("chip")
+            chip.setCheckable(True)
+            group.addButton(chip)
+            chip.clicked.connect(lambda _=False, m=metric: self.set_metric(m))
+            head.addWidget(chip)
+        self.chip_visits.setChecked(True)
+        lay.addLayout(head)
         self.chart = BarChart()
         self.chart.empty_text = "No visits in this period."
+        self.chart.bar_clicked.connect(self.drill_into)
         lay.addWidget(self.chart, 1)
+        hint = QLabel("Click a bar to zoom into that period")
+        hint.setObjectName("muted")
+        lay.addWidget(hint)
         return box
 
     def _alerts_card(self):
@@ -334,7 +444,9 @@ class DashboardScreen(Screen):
         self.updated.setText(f"Updated {datetime.datetime.now().strftime('%H:%M')}")
 
     def _draw_trend(self, trend: dict) -> None:
+        self._trend = trend
         bucket = trend["bucket"]
+        money = self._metric == "amount"
         loc = QLocale()
         pts = []
         for p in trend["points"]:
@@ -348,9 +460,12 @@ class DashboardScreen(Screen):
                 label = loc.toString(qd, "d MMM")
                 when = (f"{d} →" if bucket == "week" else d)
             tip = f"{when}\n{p['visits']} visit(s)  ·  {data.money(p['amount'])} EGP"
-            pts.append((label, float(p["visits"]), i18n.tr(tip)))
+            pts.append((label, float(p["amount"] if money else p["visits"]), i18n.tr(tip)))
+        self.chart.value_format = "{:,.0f}" if money else "{:g}"
+        self.chart.clickable = bucket != "day" or len(pts) > 1
         self.chart.set_points(pts)
-        names = {"day": "Visits per day", "week": "Visits per week", "month": "Visits per month"}
+        names = ({"day": "Billed per day (EGP)", "week": "Billed per week (EGP)", "month": "Billed per month (EGP)"} if money else
+                 {"day": "Visits per day", "week": "Visits per week", "month": "Visits per month"})
         self.trend_title.setText(names.get(bucket, "Visits over time"))
 
     def _scope_text(self, f: dict) -> None:

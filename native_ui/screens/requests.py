@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from PySide6.QtCore import QDate, Qt
+from PySide6.QtCore import QDate, Qt, Signal
 from PySide6.QtWidgets import (
     QAbstractItemView, QComboBox, QCompleter, QDateEdit, QDoubleSpinBox, QFormLayout, QHBoxLayout, QHeaderView,
     QLabel, QLineEdit, QPushButton, QSpinBox, QSplitter, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget,
@@ -18,8 +18,11 @@ _TARIFF_COLS = ["", "Code", "Service", "Price (EGP)", "Qty", "Total"]
 
 
 class RequestsScreen(Screen):
+    navigate = Signal(str, str)
+
     def __init__(self) -> None:
         super().__init__()
+        self.urgent_only = False
         self._tariff: list[dict] = []
         self._building = False
 
@@ -35,6 +38,11 @@ class RequestsScreen(Screen):
         for k in (self.k_pending, self.k_urgent, self.k_value, self.k_arr):
             kpis.addWidget(k)
         root.addLayout(kpis)
+        self.k_pending.set_action(lambda: (self.q_search.clear(), self._set_urgent_only(False), self.queue.table.setFocus()),
+                                  "Show every pending request")
+        self.k_urgent.set_action(lambda: self._set_urgent_only(not self.urgent_only),
+                                 "Show only urgent requests (click again to show all)")
+        self.k_arr.set_action(lambda: self.navigate.emit("arrangement", ""), "Open Arrangement")
 
         split = QSplitter(Qt.Horizontal)
         split.addWidget(self._build_form())
@@ -231,9 +239,17 @@ class RequestsScreen(Screen):
         self.patient.setEditText(current)
         self.patient.blockSignals(False)
 
+    def _set_urgent_only(self, on: bool) -> None:
+        self.urgent_only = on
+        self.k_urgent.setStyleSheet("QFrame#kpiCard { border-left: 4px solid #b91c1c; background: #fef2f2; }" if on
+                                    else "QFrame#kpiCard { border-left: 4px solid #b91c1c; }")
+        self._load_queue()
+
     def _load_queue(self) -> None:
-        self.queue.set_rows(data.requests("new", search=self.q_search.text().strip()),
-                            row_color=lambda r: "#c0392b" if r.get("priority") == "urgent" else None)
+        rows = data.requests("new", search=self.q_search.text().strip())
+        if self.urgent_only:
+            rows = [r for r in rows if r.get("priority") == "urgent"]
+        self.queue.set_rows(rows, row_color=lambda r: "#c0392b" if r.get("priority") == "urgent" else None)
 
     def _load_tariff(self) -> None:
         self._tariff = data.prelist(self.service.currentData() or "physio")

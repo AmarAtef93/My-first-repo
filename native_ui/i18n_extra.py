@@ -89,7 +89,14 @@ EXTRA: dict[str, str] = {
     "Billed in period (EGP)": "المفوتر في الفترة (ج.م)", "Unpaid in period (EGP)": "غير المسدد في الفترة (ج.م)",
     "By clinician": "حسب الأخصائي", "By payment": "حسب طريقة الدفع", "Paid": "المسدد", "Breakdown": "التفاصيل",
     "No visits in this period.": "لا توجد زيارات في هذه الفترة.",
-    "Admin": "مسؤول",
+    "Admin": "مسؤول", "Back": "رجوع", "Return to the previous range": "العودة إلى النطاق السابق",
+    "Click a bar to zoom into that period": "انقر على عمود للتكبير على تلك الفترة",
+    "Billed per day (EGP)": "المفوتر يوميًا (ج.م)", "Billed per week (EGP)": "المفوتر أسبوعيًا (ج.م)",
+    "Billed per month (EGP)": "المفوتر شهريًا (ج.م)", "Billed (EGP)": "المفوتر (ج.م)",
+    "Open Requests": "فتح الطلبات", "Open Arrangement": "فتح الجدولة", "Show the overdue visits": "عرض الزيارات المتأخرة",
+    "Open Completed Visits": "فتح الزيارات المكتملة", "Open the revenue report for this period": "فتح تقرير الإيرادات لهذه الفترة",
+    "Open unpaid balances": "فتح الأرصدة غير المسددة", "Show every pending request": "عرض كل الطلبات المعلقة",
+    "Show only urgent requests (click again to show all)": "عرض الطلبات العاجلة فقط (انقر مرة أخرى لعرض الكل)",
     # reports
     "Visit route plan": "خطة مسار الزيارات", "Planning estimate, not live traffic.": "تقدير تخطيطي وليس حركة مرور مباشرة.",
 }

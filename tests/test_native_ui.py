@@ -305,6 +305,135 @@ class NativeUiTests(unittest.TestCase):
         self.assertEqual(dash.k_done.value_label.text(), str(v90))
         dash.period.setCurrentIndex(dash.period.findData("all"))
 
+    def test_03e_interactive_chart_cards_hover_drilldown_and_live_refresh(self) -> None:
+        from PySide6.QtCore import QEvent, QPoint, QPointF, Qt
+        from PySide6.QtGui import QEnterEvent
+        from PySide6.QtTest import QTest
+        from native_ui.nav import NavButton
+
+        dash = self._screen("dashboard")
+        self.win.show_screen(self.win.screens.index(next(x for x in self.win.screens if x[0] == "dashboard")))
+        dash.reset_filters()
+        dash.period.setCurrentIndex(dash.period.findData("all"))
+        _APP.processEvents()
+
+        def sql_visits(d0, d1):
+            conn = db.get_connection()
+            try:
+                return conn.execute("SELECT COUNT(*) FROM clinical_visits WHERE visit_date >= ? AND visit_date <= ?",
+                                    (d0, d1)).fetchone()[0]
+            finally:
+                conn.close()
+
+        # ---- chart animates toward its values, then holds them
+        dash.chart.grab()
+        QTest.qWait(500)
+        self.assertEqual([round(v, 4) for v in dash.chart._shown], [round(p[1], 4) for p in dash.chart.points])
+
+        # ---- hover highlights a bar and shows its value / tooltip
+        dash.chart.resize(900, 260)
+        dash.chart.grab()
+        idx = next(i for i, p in enumerate(dash.chart.points) if p[1] > 0)
+        bx, bw = dash.chart._geom[idx]
+        QTest.mouseMove(dash.chart, QPoint(int(bx + bw / 2), 100))
+        self.assertEqual(dash.chart._hover, idx)
+        self.assertIn("visit(s)", dash.chart.toolTip())
+        dash.chart.grab()
+        dash.chart.leaveEvent(None)
+        self.assertIsNone(dash.chart._hover)
+
+        # ---- click a bar: the whole dashboard zooms into that period; Back returns
+        bucket = dash._trend["bucket"]
+        key = dash._trend["points"][idx]["key"]
+        d0, d1 = dash._bucket_range(key, bucket)
+        QTest.mouseClick(dash.chart, Qt.LeftButton, Qt.NoModifier, QPoint(int(bx + bw / 2), 100))
+        self.assertEqual(dash.period.currentData(), "custom")
+        self.assertEqual((dash.d_from.date().toString("yyyy-MM-dd"), dash.d_to.date().toString("yyyy-MM-dd")), (d0, d1))
+        self.assertEqual(dash.k_done.value_label.text(), str(sql_visits(d0, d1)))
+        self.assertFalse(dash.back_btn.isHidden())
+        self.assertEqual(dash._trend["bucket"], "day")  # a week/month bar opens its days
+        dash.go_back()
+        self.assertEqual(dash.period.currentData(), "all")
+        self.assertTrue(dash.back_btn.isHidden())
+        # bucket ranges
+        self.assertEqual(dash._bucket_range("2026-09-07", "week"), ("2026-09-07", "2026-09-13"))
+        self.assertEqual(dash._bucket_range("2026-02", "month"), ("2026-02-01", "2026-02-28"))
+        self.assertEqual(dash._bucket_range("2026-12", "month"), ("2026-12-01", "2026-12-31"))
+        # a manual filter change ends the trail
+        dash.drill_into(idx)
+        self.assertFalse(dash.back_btn.isHidden())
+        dash.service.setCurrentIndex(1)
+        self.assertTrue(dash.back_btn.isHidden())
+        dash.reset_filters()
+        dash.period.setCurrentIndex(dash.period.findData("all"))
+
+        # ---- metric toggle: same bars, billed amounts
+        before = [p[1] for p in dash.chart.points]
+        dash.chip_amount.click()
+        amounts = [p[1] for p in dash.chart.points]
+        self.assertNotEqual(before, amounts)
+        self.assertAlmostEqual(sum(amounts), sum(p["amount"] for p in dash._trend["points"]), places=2)
+        self.assertIn("Billed", dash.trend_title.text())
+        dash.chip_visits.click()
+        self.assertEqual([p[1] for p in dash.chart.points], before)
+
+        # ---- cards: each opens what it counts
+        sent = []
+        dash.navigate.connect(lambda k, t: sent.append((k, t)))
+        for card_, expect in ((dash.k_pending, ("requests", "")), (dash.k_arr, ("arrangement", "")),
+                              (dash.k_done, ("completed", "")), (dash.k_unpaid, ("reports", "unpaid"))):
+            self.assertTrue(card_._action_set)
+            self.assertEqual(card_.cursor().shape(), Qt.PointingHandCursor)
+            self.assertTrue(card_.toolTip())
+            QTest.mouseClick(card_, Qt.LeftButton, Qt.NoModifier, QPoint(10, 10))
+            self.assertEqual(sent[-1], expect)
+        QTest.mouseClick(dash.k_rev, Qt.LeftButton, Qt.NoModifier, QPoint(10, 10))
+        self.assertEqual(sent[-1][0], "reports")
+        self.assertTrue(sent[-1][1].startswith("revenue|"))
+        dash.tabs.setCurrentIndex(2)
+        QTest.mouseClick(dash.k_overdue, Qt.LeftButton, Qt.NoModifier, QPoint(10, 10))
+        self.assertEqual(dash.tabs.currentIndex(), 0)
+        # the window routes them: revenue report opens on the card's period
+        self.win.open_screen("reports", "revenue|2026-09-01|2026-09-30")
+        rep = self._screen("reports")
+        self.assertEqual(self.win.stack.currentWidget(), rep)
+        self.assertIs(rep.tabs.currentWidget(), rep.t_rev)
+        self.assertEqual((rep.rev_from.date().toString("yyyy-MM-dd"), rep.rev_to.date().toString("yyyy-MM-dd")),
+                         ("2026-09-01", "2026-09-30"))
+        self.win.open_screen("reports", "unpaid")
+        self.assertIs(rep.tabs.currentWidget(), rep.t_unpaid)
+
+        # requests cards
+        req = self._screen("requests")
+        got = []
+        req.navigate.connect(lambda k, t: got.append((k, t)))
+        QTest.mouseClick(req.k_arr, Qt.LeftButton, Qt.NoModifier, QPoint(10, 10))
+        self.assertEqual(got[-1], ("arrangement", ""))
+        QTest.mouseClick(req.k_urgent, Qt.LeftButton, Qt.NoModifier, QPoint(10, 10))
+        self.assertTrue(req.urgent_only)
+        self.assertTrue(all(r.get("priority") == "urgent" for r in req.queue.rows))
+        QTest.mouseClick(req.k_urgent, Qt.LeftButton, Qt.NoModifier, QPoint(10, 10))
+        self.assertFalse(req.urgent_only)
+
+        # sidebar icons react to the pointer
+        nav = self.win.nav["patients"]
+        self.assertIsInstance(nav, NavButton)
+        nav.setChecked(False)
+        enter = QEnterEvent(QPointF(5, 5), QPointF(5, 5), QPointF(5, 5))
+        nav.enterEvent(enter)
+        self.assertFalse(nav.icon_label.pixmap().isNull())
+        nav.leaveEvent(QEvent(QEvent.Leave))
+        self.win.show_screen(self.win.screens.index(next(x for x in self.win.screens if x[0] == "dashboard")))
+
+        # ---- live: timers exist and a tick refreshes the visible dashboard
+        self.assertTrue(dash.timer.isActive())
+        self.assertEqual(dash.timer.interval(), 60_000)
+        self.assertTrue(self.win._badge_timer.isActive())
+        dash.k_done.value_label.setText("stale")
+        dash._auto_refresh()
+        self.assertNotEqual(dash.k_done.value_label.text(), "stale")
+        dash.reset_filters()
+
     def test_04_window_state_saved_and_restored(self) -> None:
         self.win.resize(1111, 777)
         self.win.save_state()

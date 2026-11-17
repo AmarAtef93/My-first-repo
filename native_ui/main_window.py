@@ -188,6 +188,10 @@ class MainWindow(QMainWindow):
         self.restore_state()
         self.show_screen(0)
         self.refresh_badges()
+        self._badge_timer = QTimer(self)  # sidebar counts follow changes made elsewhere (e.g. another window)
+        self._badge_timer.setInterval(60_000)
+        self._badge_timer.timeout.connect(self.refresh_badges)
+        self._badge_timer.start()
         if i18n.is_rtl():
             self._apply_direction()
             i18n.apply(self)

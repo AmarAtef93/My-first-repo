@@ -1,0 +1,316 @@
+"""Report building and rendering (Excel, PDF, print) shared by the Reports screen.
+
+Reports are plain data (`Report` / `Section`); the same object renders to a table on screen,
+an .xlsx workbook (openpyxl) and a PDF/print page (Qt rich text). Numbers come from the shared
+queries in reports_queries.py and the existing patient-statement computation, so every output
+agrees with the Dashboard and the other screens.
+"""
+
+from __future__ import annotations
+
+import datetime
+import html
+import os
+from dataclasses import dataclass, field
+from typing import Any
+
+import hc_report_exporter
+import reports_queries
+from app_paths import BUNDLE_DIR
+from . import data
+
+# column kinds: text | money | int | date
+Col = tuple[str, str, str]  # (key, title, kind)
+
+HOSPITAL = "Saudi German Hospital — Alexandria"
+DEPARTMENT = "Home Care Department"
+
+
+@dataclass
+class Section:
+    heading: str
+    columns: list[Col]
+    rows: list[dict[str, Any]]
+    totals: dict[str, Any] | None = None  # same keys as columns; shown as the last row
+
+
+@dataclass
+class Report:
+    key: str
+    title: str
+    subtitle: str = ""
+    meta: list[tuple[str, str]] = field(default_factory=list)  # label/value block under the title
+    sections: list[Section] = field(default_factory=list)
+    landscape: bool = True
+    footer: str = ""
+
+    def is_empty(self) -> bool:
+        return not any(s.rows for s in self.sections)
+
+
+def logo_path() -> str:
+    for base in (os.path.join(BUNDLE_DIR, "native_ui", "assets"), os.path.join(os.path.dirname(__file__), "assets")):
+        p = os.path.join(base, "sgh_heart.png")
+        if os.path.exists(p):
+            return p
+    return ""
+
+
+def fmt(value: Any, kind: str) -> str:
+    if value is None or value == "":
+        return ""
+    if kind == "money":
+        return data.money(value)
+    if kind == "int":
+        try:
+            return str(int(value))
+        except (TypeError, ValueError):
+            return str(value)
+    if kind == "date":
+        return str(value)[:10]
+    return str(value)
+
+
+# ---- report builders ---------------------------------------------------------------------------
+def daily_schedule(date_iso: str) -> Report:
+    rows = reports_queries.get_daily_schedule(date_str=date_iso)
+    out = []
+    for r in rows:
+        sched = str(r.get("scheduled_at") or "")
+        out.append({
+            "clinician": r.get("staff_name") or "Unassigned",
+            "time": sched[11:16] if len(sched) > 10 else "",
+            "patient": r.get("patient_name") or r.get("patient_pin") or "",
+            "district": r.get("district") or "",
+            "service": data.service_name(r.get("service_type") or ""),
+            "priority": str(r.get("priority") or "").title(),
+            "request": r.get("request_id") or "",
+        })
+    out.sort(key=lambda x: (x["clinician"] == "Unassigned", x["clinician"].casefold(), x["time"]))
+    cols: list[Col] = [("clinician", "Clinician", "text"), ("time", "Time", "text"), ("patient", "Patient", "text"),
+                       ("district", "District", "text"), ("service", "Service", "text"),
+                       ("priority", "Priority", "text"), ("request", "Request", "text")]
+    return Report("daily_schedule", "Daily schedule", f"Visits on {date_iso}  ·  {len(out)} scheduled",
+                  sections=[Section("", cols, out)])
+
+
+def revenue(date_from: str, date_to: str) -> Report:
+    rev = reports_queries.get_revenue_summary(date_from=date_from, date_to=date_to)
+    t = rev["totals"]
+    by_service = [{"service": data.service_name(r["service_type"]), "visits": r["visits"],
+                   "billed": r["total_amount"], "paid": r["total_paid"], "unpaid": r["total_remaining"]}
+                  for r in rev["by_service"]]
+    by_pay = [{"method": r["payment_method"], "visits": r["visits"], "paid": r["total_paid"]}
+              for r in rev["by_payment_method"]]
+    svc_cols: list[Col] = [("service", "Service", "text"), ("visits", "Visits", "int"), ("billed", "Billed (EGP)", "money"),
+                           ("paid", "Paid (EGP)", "money"), ("unpaid", "Unpaid (EGP)", "money")]
+    pay_cols: list[Col] = [("method", "Payment method", "text"), ("visits", "Visits", "int"), ("paid", "Paid (EGP)", "money")]
+    totals_svc = {"service": "Total", "visits": t.get("total_visits") or 0, "billed": t.get("total_amount") or 0,
+                  "paid": t.get("total_paid") or 0, "unpaid": t.get("total_remaining") or 0}
+    return Report(
+        "revenue", "Revenue summary", f"Visits dated {date_from or 'start'} to {date_to or 'today'}",
+        sections=[Section("By service", svc_cols, by_service, totals_svc),
+                  Section("By payment method", pay_cols, by_pay,
+                          {"method": "Total", "visits": t.get("total_visits") or 0, "paid": t.get("total_paid") or 0})],
+        landscape=False)
+
+
+def unpaid() -> Report:
+    rows = reports_queries.get_unpaid_balances()
+    out = [{"patient": r.get("patient_name") or r.get("patient_pin") or "", "pin": r.get("patient_pin"),
+            "date": r.get("visit_date"), "service": data.service_name(r.get("service_type") or ""),
+            "receipt": r.get("receipt_number") or "", "amount": r.get("amount"),
+            "paid": r.get("amount_paid"), "remaining": r.get("remaining_amount")} for r in rows]
+    cols: list[Col] = [("patient", "Patient", "text"), ("pin", "PIN", "text"), ("date", "Visit date", "date"),
+                       ("service", "Service", "text"), ("receipt", "Receipt #", "text"),
+                       ("amount", "Amount (EGP)", "money"), ("paid", "Paid (EGP)", "money"),
+                       ("remaining", "Balance (EGP)", "money")]
+    total = round(sum(float(r["remaining"] or 0) for r in out), 2)
+    return Report("unpaid", "Unpaid balances", f"{len(out)} visit(s) with a remaining balance",
+                  sections=[Section("", cols, out, {"patient": "Total", "remaining": total} if out else None)])
+
+
+def patient_statement(pin: str) -> Report:
+    st = hc_report_exporter.compute_patient_statement(pin)
+    pat = st.get("patient", {})
+    s = st.get("summary", {})
+    visits = sorted(st.get("visits", []), key=lambda v: (str(v.get("visit_date") or ""), v.get("id") or 0))
+    rows = [{"date": v.get("visit_date"), "service": v.get("smart_name") or v.get("service_name") or "",
+             "clinician": v.get("doctor_name") or "", "receipt": v.get("receipt_number") or "",
+             "amount": v.get("amount"),
+             "paid": v.get("amount_paid") if v.get("amount_paid") is not None else v.get("amount"),
+             "remaining": v.get("remaining_amount") or 0} for v in visits]
+    cols: list[Col] = [("date", "Date", "date"), ("service", "Service", "text"), ("clinician", "Clinician", "text"),
+                       ("receipt", "Receipt #", "text"), ("amount", "Amount (EGP)", "money"),
+                       ("paid", "Paid (EGP)", "money"), ("remaining", "Balance (EGP)", "money")]
+    meta = [("Patient", pat.get("name", "")), ("PIN", pat.get("pin", "")), ("Phone", pat.get("phone", "")),
+            ("District", pat.get("district", "")), ("Statement date", datetime.date.today().isoformat()),
+            ("Status", s.get("payment_status", ""))]
+    meta = [(k, v) for k, v in meta if v]
+    sections = [Section("Visits", cols, rows,
+                        {"service": "Total", "amount": s.get("total_tariff"), "paid": s.get("total_paid"),
+                         "remaining": s.get("total_remaining")} if rows else None)]
+    pk = (s.get("package_info") or {})
+    if pk.get("packages_breakdown"):
+        pcols: list[Col] = [("package", "Package", "text"), ("done", "Done", "int"), ("total", "Sessions", "int"),
+                            ("left", "Remaining", "int")]
+        prow = [{"package": b.get("service_name"), "done": b.get("done"), "total": b.get("total"),
+                 "left": b.get("remaining")} for b in pk["packages_breakdown"]]
+        sections.append(Section("Packages", pcols, prow))
+    return Report("statement", "Patient statement", "", meta=meta, sections=sections, landscape=False,
+                  footer="This statement lists visits recorded by the Home Care Department.")
+
+
+# ---- rendering ---------------------------------------------------------------------------------
+def write_xlsx(report: Report, path: str) -> None:
+    from openpyxl import Workbook
+    from openpyxl.styles import Alignment, Font, PatternFill
+
+    wb = Workbook()
+    ws = wb.active
+    ws.title = report.title[:31]
+    head_fill = PatternFill("solid", fgColor="EAF0F8")
+    row = 1
+    ws.cell(row=row, column=1, value=f"{HOSPITAL} — {DEPARTMENT}").font = Font(bold=True, size=12)
+    row += 1
+    ws.cell(row=row, column=1, value=report.title).font = Font(bold=True, size=14)
+    row += 1
+    if report.subtitle:
+        ws.cell(row=row, column=1, value=report.subtitle)
+        row += 1
+    for label, value in report.meta:
+        ws.cell(row=row, column=1, value=label).font = Font(bold=True)
+        ws.cell(row=row, column=2, value=value)
+        row += 1
+    row += 1
+    widths: dict[int, int] = {}
+    for sec in report.sections:
+        if sec.heading:
+            ws.cell(row=row, column=1, value=sec.heading).font = Font(bold=True, size=11)
+            row += 1
+        for c, (_k, title, _kind) in enumerate(sec.columns, start=1):
+            cell = ws.cell(row=row, column=c, value=title)
+            cell.font = Font(bold=True)
+            cell.fill = head_fill
+            widths[c] = max(widths.get(c, 8), len(title) + 2)
+        row += 1
+        body = list(sec.rows) + ([sec.totals] if sec.totals else [])
+        for i, r in enumerate(body):
+            is_total = sec.totals is not None and i == len(body) - 1
+            for c, (key, _t, kind) in enumerate(sec.columns, start=1):
+                raw = r.get(key)
+                if kind == "money" and raw not in (None, ""):
+                    value: Any = round(float(raw), 2)
+                elif kind == "int" and raw not in (None, ""):
+                    value = int(raw)
+                elif kind == "date":
+                    value = str(raw or "")[:10]
+                else:
+                    value = "" if raw is None else str(raw)
+                cell = ws.cell(row=row, column=c, value=value)
+                if kind == "money":
+                    cell.number_format = "#,##0.00"
+                    cell.alignment = Alignment(horizontal="right")
+                if is_total:
+                    cell.font = Font(bold=True)
+                widths[c] = max(widths.get(c, 8), min(48, len(str(value)) + 2))
+            row += 1
+        row += 1
+    for c, w in widths.items():
+        ws.column_dimensions[ws.cell(row=1, column=c).column_letter].width = w
+    ws.sheet_view.showGridLines = True
+    wb.save(path)
+
+
+def _column_widths(columns: list[Col]) -> list[int]:
+    """Percent widths: fixed for numbers/dates, the rest shared (descriptive columns get double)."""
+    fixed = {"money": 12, "int": 7, "date": 12}
+    used = sum(fixed.get(k, 0) for _key, _t, k in columns)
+    wide = {"Service", "Patient", "Package"}
+    weights = [0 if k in fixed else (2 if t in wide else 1) for _key, t, k in columns]
+    total_w = sum(weights) or 1
+    left = max(10, 100 - used)
+    return [fixed[k] if k in fixed else max(6, round(left * w / total_w)) for (_key, _t, k), w in zip(columns, weights)]
+
+
+def to_html(report: Report, with_logo: bool = True) -> str:
+    esc = html.escape
+    parts = ["<html><body style='font-family:Segoe UI, Tahoma, sans-serif; font-size:8.5pt; color:#1b2638;'>"]
+    logo = "<img src='sgh_logo' width='46' height='46'>" if (with_logo and logo_path()) else ""
+    parts.append(
+        f"<table width='100%'><tr><td width='60'>{logo}</td>"
+        f"<td><span style='font-size:13pt; font-weight:600;'>{esc(HOSPITAL)}</span><br>"
+        f"<span style='color:#64748b;'>{esc(DEPARTMENT)}</span></td>"
+        f"<td align='right' style='color:#64748b;'>Printed {datetime.datetime.now():%Y-%m-%d %H:%M}</td></tr></table>")
+    parts.append("<hr>")
+    parts.append(f"<p style='font-size:15pt; font-weight:600; margin:6px 0 2px 0;'>{esc(report.title)}</p>")
+    if report.subtitle:
+        parts.append(f"<p style='color:#64748b; margin:0 0 8px 0;'>{esc(report.subtitle)}</p>")
+    if report.meta:
+        parts.append("<table cellspacing='0' cellpadding='3'>")
+        for label, value in report.meta:
+            parts.append(f"<tr><td style='color:#64748b;'>{esc(label)}</td><td><b>{esc(str(value))}</b></td></tr>")
+        parts.append("</table><br>")
+    for sec in report.sections:
+        if sec.heading:
+            parts.append(f"<p style='font-size:11pt; font-weight:600; margin:10px 0 4px 0;'>{esc(sec.heading)}</p>")
+        if not sec.rows:
+            parts.append("<p style='color:#64748b;'>No data.</p>")
+            continue
+        parts.append("<table width='100%' border='1' cellspacing='0' cellpadding='3' "
+                     "style='border-color:#d9e1ec; border-collapse:collapse;'>")
+        widths = _column_widths(sec.columns)
+        parts.append("<tr style='background-color:#eaf0f8;'>" + "".join(
+            f"<th width='{w}%' align='{'right' if k == 'money' else 'left'}'>{esc(t)}</th>"
+            for (_key, t, k), w in zip(sec.columns, widths)) + "</tr>")
+        body = list(sec.rows) + ([sec.totals] if sec.totals else [])
+        for i, r in enumerate(body):
+            bold = sec.totals is not None and i == len(body) - 1
+            cells = "".join(
+                f"<td align='{'right' if k == 'money' else 'left'}'>"
+                f"{'<b>' if bold else ''}{esc(fmt(r.get(key), k))}{'</b>' if bold else ''}</td>"
+                for key, _t, k in sec.columns)
+            parts.append(f"<tr>{cells}</tr>")
+        parts.append("</table>")
+    if report.footer:
+        parts.append(f"<p style='color:#64748b; margin-top:14px;'>{esc(report.footer)}</p>")
+    parts.append("</body></html>")
+    return "".join(parts)
+
+
+def _document(report: Report):
+    from PySide6.QtCore import QUrl
+    from PySide6.QtGui import QImage, QTextDocument
+
+    doc = QTextDocument()
+    lp = logo_path()
+    if lp:
+        doc.addResource(QTextDocument.ImageResource, QUrl("sgh_logo"), QImage(lp))
+    doc.setHtml(to_html(report))
+    return doc
+
+
+def write_pdf(report: Report, path: str) -> None:
+    from PySide6.QtCore import QMarginsF
+    from PySide6.QtGui import QPageLayout, QPageSize, QPdfWriter
+
+    writer = QPdfWriter(path)
+    writer.setPageSize(QPageSize(QPageSize.A4))
+    writer.setPageOrientation(QPageLayout.Landscape if report.landscape else QPageLayout.Portrait)
+    writer.setPageMargins(QMarginsF(14, 12, 14, 12), QPageLayout.Millimeter)
+    writer.setTitle(f"{report.title}")
+    doc = _document(report)
+    doc.print_(writer)
+
+
+def print_report(report: Report, parent=None) -> bool:
+    from PySide6.QtGui import QPageLayout
+    from PySide6.QtPrintSupport import QPrintDialog, QPrinter
+
+    printer = QPrinter(QPrinter.HighResolution)
+    printer.setPageOrientation(QPageLayout.Landscape if report.landscape else QPageLayout.Portrait)
+    dlg = QPrintDialog(printer, parent)
+    if dlg.exec() != QPrintDialog.Accepted:
+        return False
+    _document(report).print_(printer)
+    return True

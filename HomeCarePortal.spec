@@ -12,6 +12,7 @@ datas = [
     ('data/sample_process.json', 'data'),
     ('data/sgh_staff_master.json', 'data'),
     ('app_icon.ico', '.'),
+    ('native_ui/assets', 'native_ui/assets'),
 ]
 
 hiddenimports = ['argon2', '_argon2_cffi_bindings', 'openpyxl']

@@ -17,6 +17,7 @@ from .screens.arrangement import ArrangementScreen
 from .screens.completed import CompletedScreen
 from .screens.dashboard import DashboardScreen
 from .screens.patients import PatientsScreen
+from .screens.reports import ReportsScreen
 from .screens.requests import RequestsScreen
 
 APP_TITLE = "Home Care Portal — Saudi German Hospital"
@@ -37,6 +38,7 @@ class MainWindow(QMainWindow):
             ("arrangement", "Arrangement", ArrangementScreen()),
             ("completed", "Completed Visits", CompletedScreen()),
             ("patients", "Patients", PatientsScreen()),
+            ("reports", "Reports", ReportsScreen()),
         ]
 
         central = QWidget()
@@ -134,6 +136,7 @@ class MainWindow(QMainWindow):
             "requests": f"Requests  ({c['new']})" if c["new"] else "Requests",
             "arrangement": f"Arrangement  ({c['arranging']})" if c["arranging"] else "Arrangement",
             "completed": "Completed Visits",
+            "reports": "Reports",
             "patients": f"Patients  ({c['patients']})" if c["patients"] else "Patients",
         }
         for key, text in labels.items():

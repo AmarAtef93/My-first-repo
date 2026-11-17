@@ -67,7 +67,7 @@ class NativeUiTests(unittest.TestCase):
             self.win.show_screen(i)
             self.assertTrue(self.win.nav[key].isChecked(), label)
         self.assertEqual([k for k, _l, _s in self.win.screens],
-                         ["dashboard", "requests", "arrangement", "completed", "patients"])
+                         ["dashboard", "requests", "arrangement", "completed", "patients", "reports"])
 
     def test_02_request_lifecycle_through_the_ui(self) -> None:
         req_screen = self._screen("requests")
@@ -150,6 +150,55 @@ class NativeUiTests(unittest.TestCase):
         self.assertEqual(self.win.stack.currentWidget(), self._screen("patients"))
         self.assertEqual([p["pin"] for p in self._screen("patients").table.rows], [self.pin])
         self._screen("patients").search.setText("")
+
+    def test_03c_reports_build_export_and_match_shared_queries(self) -> None:
+        import datetime
+        import reports_queries
+        from native_ui import reporting
+        from openpyxl import load_workbook
+
+        # Revenue numbers equal the shared query; totals row equals the sum of the rows.
+        first = datetime.date.today().replace(day=1).isoformat()
+        rev = reporting.revenue(first, datetime.date.today().isoformat())
+        shared = reports_queries.get_revenue_summary(date_from=first, date_to=datetime.date.today().isoformat())
+        svc = rev.sections[0]
+        self.assertEqual(svc.totals["visits"], shared["totals"]["total_visits"] or 0)
+        self.assertAlmostEqual(sum(float(r["billed"] or 0) for r in svc.rows), float(shared["totals"]["total_amount"] or 0), places=2)
+
+        # Statement for a patient with visits: PDF + Excel are written, names stay out of the file name.
+        conn = db.get_connection()
+        try:
+            pin = conn.execute("SELECT patient_pin FROM clinical_visits GROUP BY patient_pin "
+                               "ORDER BY COUNT(*) DESC LIMIT 1").fetchone()[0]
+        finally:
+            conn.close()
+        stmt = reporting.patient_statement(pin)
+        self.assertFalse(stmt.is_empty())
+        out = tempfile.mkdtemp(prefix="sgh_hc_rep_")
+        self.addCleanup(lambda: shutil.rmtree(out, ignore_errors=True))
+        pdf, xlsx = os.path.join(out, "s.pdf"), os.path.join(out, "s.xlsx")
+        reporting.write_pdf(stmt, pdf)
+        reporting.write_xlsx(stmt, xlsx)
+        with open(pdf, "rb") as fh:
+            self.assertEqual(fh.read(5), b"%PDF-")
+        self.assertGreater(os.path.getsize(pdf), 2000)
+        ws = load_workbook(xlsx).active
+        flat = [str(c.value) for row in ws.iter_rows() for c in row if c.value is not None]
+        self.assertIn("Patient statement", flat)
+        visits_total = sum(float(r["amount"] or 0) for r in stmt.sections[0].rows)
+        self.assertAlmostEqual(visits_total, float(stmt.sections[0].totals["amount"]), places=1)
+        self.assertIn("sgh_logo", reporting.to_html(stmt))
+
+        # The screen renders every tab without errors and disables export when there is nothing to export.
+        scr = self._screen("reports")
+        for i in range(scr.tabs.count()):
+            scr.tabs.setCurrentIndex(i)
+            scr.refresh()
+        empty = scr.t_stmt
+        scr.pat.setCurrentIndex(-1)
+        scr.pat.setEditText("")
+        empty.refresh()
+        self.assertFalse(empty.pdf.isEnabled())
 
     def test_04_window_state_saved_and_restored(self) -> None:
         self.win.resize(1111, 777)

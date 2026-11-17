@@ -71,7 +71,7 @@ class MergeDialog(QDialog):
         lay.addWidget(self.keep)
 
         self.table = DataTable([
-            Column("pin", "PIN", 110), Column("name", "Name", stretch=True), Column("name_ar", "Arabic name", 160),
+            Column("pin", "PIN", 110), Column("name", "Name", stretch=True, entity="patient"), Column("name_ar", "Arabic name", 160),
             Column("phone", "Phone", 120), Column("visits_count", "Visits", 60, "right"),
             Column("requests_count", "Requests", 80, "right"), Column("role", "Action", 160),
         ], "")
@@ -153,7 +153,7 @@ class PatientsScreen(Screen):
         lay.setContentsMargins(10, 10, 10, 10)
         self.table = DataTable([
             Column("pin", "PIN", 110),
-            Column("name", "Name", stretch=True),
+            Column("name", "Name", stretch=True, entity="patient"),
             Column("name_ar", "Arabic name", 190),
             Column("phone", "Phone", 120),
             Column("district", "District", 110),

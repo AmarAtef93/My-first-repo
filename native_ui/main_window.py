@@ -14,6 +14,8 @@ from PySide6.QtWidgets import (
 )
 
 from . import data, i18n, icons, reporting, search, theme
+from .details import DetailPanel
+from .widgets import BUS
 from .nav import NavButton
 from .palette import Palette
 from .screens.arrangement import ArrangementScreen
@@ -182,7 +184,17 @@ class MainWindow(QMainWindow):
         cl.setContentsMargins(0, 0, 0, 0)
         cl.setSpacing(0)
         cl.addWidget(topbar)
-        cl.addWidget(self.stack, 1)
+        body = QHBoxLayout()
+        body.setSpacing(0)
+        body.addWidget(self.stack, 1)
+        self.details = DetailPanel()     # patient / clinician / service / receipt / request details (click any of them)
+        body.addWidget(self.details)
+        cl.addLayout(body, 1)
+        BUS.entity_requested.connect(self.details.show_entity)
+        esc = QAction(self)
+        esc.setShortcut(QKeySequence("Esc"))
+        esc.triggered.connect(lambda: self.details.close_panel() if self.details.isVisible() else None)
+        self.addAction(esc)
 
         # the panel floats over a spacer: hovering a collapsed panel opens it over the page without moving anything
         self.side_holder = QWidget()
@@ -348,6 +360,7 @@ class MainWindow(QMainWindow):
         if persist and self.prefs_path:
             i18n.save_pref(self.prefs_path, i18n.LANG)
         self.refresh_all()
+        self.details.reload()
         self.statusBar().showMessage("Ready")
 
     def toggle_language(self) -> None:

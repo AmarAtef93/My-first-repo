@@ -48,13 +48,13 @@ class CompletedScreen(Screen):
         lay.setContentsMargins(10, 10, 10, 10)
         self.table = DataTable([
             Column("id", "Request", 110),
-            Column("scheduled_at", "Visit date", 110, fmt=lambda v, r: str(v or "")[:10] or "—"),
+            Column("scheduled_at", "Visit date", 100, fmt=lambda v, r: str(v or "")[:10] or "—"),
             Column("patient_name", "Patient", stretch=True),
-            Column("service_type", "Service", 170, fmt=lambda v, r: data.service_name(v)),
+            Column("service_type", "Service", 150, fmt=lambda v, r: data.service_name(v)),
             Column("staff_name", "Clinician", stretch=True, fmt=lambda v, r: v or "—"),
-            Column("receipt_number", "Receipt #", 160, fmt=lambda v, r: v or "—"),
-            Column("payment_method", "Payment", 100),
-            Column("total_amount", "Amount", 110, "right", fmt=lambda v, r: data.money(v)),
+            Column("receipt_number", "Receipt #", 140, fmt=lambda v, r: v or "—"),
+            Column("payment_method", "Payment", 80),
+            Column("total_amount", "Amount", 90, "right", fmt=lambda v, r: data.money(v)),
         ], "No visits to show.")
         lay.addWidget(self.table)
         root.addWidget(box, 1)

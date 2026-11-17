@@ -314,7 +314,7 @@ class StaffTab(QWidget):
         lay.addLayout(bar)
         self.table = DataTable([
             Column("id", "ID", 90),
-            Column("name", "Name", stretch=True),
+            Column("name", "Name", stretch=True, entity="clinician"),
             Column("position", "Position", 230),
             Column("department", "Department", 200),
             Column("service_type", "Service", 150, fmt=lambda v, r: data.service_name(v) if v else "—"),

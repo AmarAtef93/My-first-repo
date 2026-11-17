@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Any, Callable, Sequence
 
-from PySide6.QtCore import Qt
+from PySide6.QtCore import QObject, Qt, Signal
 from PySide6.QtGui import QColor
 from . import i18n
 from PySide6.QtWidgets import (
@@ -13,10 +13,28 @@ from PySide6.QtWidgets import (
 )
 
 
+class _Bus(QObject):
+    """Any table anywhere tells the main window "show me details of this patient / clinician / ..."."""
+    entity_requested = Signal(str, str, object)   # kind, value, the clicked row
+
+
+BUS = _Bus()
+
+# column key -> what a click on it opens in the details side panel
+ENTITY_BY_KEY = {
+    "patient_name": "patient", "patient_pin": "patient", "pin": "patient",
+    "staff_name": "clinician", "assigned_staff_id": "clinician", "doctor_id": "clinician",
+    "service_type": "service", "service_name": "service",
+    "receipt_number": "receipt", "request_id": "request", "id": "request",
+}
+
+
 class Column:
     def __init__(self, key: str, title: str, width: int = 0, align: str = "left",
-                 fmt: Callable[[Any, dict], str] | None = None, stretch: bool = False):
+                 fmt: Callable[[Any, dict], str] | None = None, stretch: bool = False, entity: str | None = None):
         self.key, self.title, self.width, self.align, self.fmt, self.stretch = key, title, width, align, fmt, stretch
+        # entity: "patient" | "clinician" | "service" | "receipt" | "request" | "" (none); None = decide from the key
+        self.entity = entity if entity is not None else ENTITY_BY_KEY.get(key, "")
 
 
 class _SortItem(QTableWidgetItem):
@@ -69,6 +87,9 @@ class DataTable(QWidget):
             hi = self.table.horizontalHeaderItem(i)
             if hi is not None:
                 hi.setTextAlignment(self._alignment(c))
+        self.table.setMouseTracking(True)
+        self.table.cellEntered.connect(self._hover_cell)
+        self.table.cellClicked.connect(self._cell_clicked)
         self.empty = QLabel(empty_text)
         self.empty.setObjectName("muted")
         self.empty.setAlignment(Qt.AlignCenter)
@@ -77,6 +98,41 @@ class DataTable(QWidget):
         self._stack = stack
         stack.addWidget(self.table)
         stack.addWidget(self.empty)
+
+    def _entity_of(self, c: int, row: dict | None) -> tuple[str, str]:
+        col = self.columns[c]
+        kind = col.entity
+        if not kind or row is None:
+            return "", ""
+        raw = row.get(col.key)
+        if kind == "clinician" and col.key == "name":
+            raw = row.get("id")  # the staff directory lists the person by name; the id is the key
+        if kind == "patient" and col.key == "name":
+            raw = row.get("pin") or raw
+        if raw is None or str(raw).strip() in ("", "—"):
+            if kind == "clinician":      # unassigned: nothing to show
+                return "", ""
+            return "", ""
+        if col.key == "id" and not str(raw).startswith("REQ"):
+            return "", ""
+        return kind, str(raw)
+
+    def _row_at(self, r: int) -> dict | None:
+        item = self.table.item(r, 0)
+        if item is None:
+            return None
+        idx = item.data(Qt.UserRole)
+        return self.rows[idx] if isinstance(idx, int) and 0 <= idx < len(self.rows) else None
+
+    def _hover_cell(self, r: int, c: int) -> None:
+        kind, _v = self._entity_of(c, self._row_at(r))
+        self.table.viewport().setCursor(Qt.PointingHandCursor if kind else Qt.ArrowCursor)
+
+    def _cell_clicked(self, r: int, c: int) -> None:
+        row = self._row_at(r)
+        kind, value = self._entity_of(c, row)
+        if kind:
+            BUS.entity_requested.emit(kind, value, row)
 
     @staticmethod
     def _alignment(col: "Column"):
@@ -102,6 +158,8 @@ class DataTable(QWidget):
                 item.setTextAlignment(self._alignment(col))
                 if c == 0:
                     item.setData(Qt.UserRole, r)  # index into self.rows, stable across sorting
+                if col.entity:
+                    item.setToolTip(i18n.tr("Click to see details"))
                 if color:
                     item.setForeground(QColor(color))
                 self.table.setItem(r, c, item)

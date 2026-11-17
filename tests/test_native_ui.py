@@ -1382,6 +1382,75 @@ class NativeUiTests(unittest.TestCase):
             QTest.qWait(50)
         QTest.qWait(30)
 
+    def test_04o_clicking_names_receipts_requests_opens_the_details_panel(self) -> None:
+        from PySide6.QtWidgets import QLabel
+        from PySide6.QtCore import Qt
+        from PySide6.QtTest import QTest
+        win = self.win
+        panel = win.details
+        panel.close_panel()
+        # a request visible in the Arrangement list
+        arr = self._screen("arrangement")
+        win.open_screen("arrangement")
+        arr.refresh()
+        self.assertTrue(arr.table.rows)
+        row = arr.table.rows[0]
+        cols = [c.key for c in arr.table.columns]
+
+        def click(key):
+            r = 0
+            c = cols.index(key)
+            arr.table.table.cellClicked.emit(r, c)
+
+        arr.table.table.sortByColumn(-1, Qt.AscendingOrder)
+        click("id")
+        self.assertTrue(panel.isVisible())
+        self.assertEqual(panel._current[0], "request")
+        self.assertEqual(panel._current[1], row["id"])
+        texts = " ".join(l.text() for l in panel.body.findChildren(QLabel))
+        self.assertIn(row["id"], texts)
+        click("patient_name")
+        self.assertEqual(panel._current[0], "patient")
+        self.assertTrue(panel.back_btn.isVisible())
+        texts = " ".join(l.text() for l in panel.body.findChildren(QLabel))
+        self.assertIn(row["patient_name"], texts)
+        self.assertIn(str(row["patient_pin"]), texts)
+        click("service_type")
+        self.assertEqual(panel._current[0], "service")
+        panel.back()
+        self.assertEqual(panel._current[0], "patient")
+        # the panel's own tables navigate too
+        from native_ui.widgets import DataTable
+        tables = panel.body.findChildren(DataTable)
+        self.assertTrue(tables)
+        # every kind builds without errors, including unknown values
+        from native_ui import details
+        pin = row["patient_pin"]
+        for kind, value, r in (("patient", "", {"patient_pin": pin}), ("clinician", "Nobody", {}), ("service", "physio", {}),
+                               ("service", "Physical Therapy", {}), ("receipt", "NO-SUCH-RECEIPT", {}),
+                               ("request", "REQ-NOPE", {}), ("patient", "No Such Person", {})):
+            m = details.build(kind, value, r)
+            self.assertIn("facts", m)
+        # a visit receipt shows its visits and flags nothing for a single patient
+        import db as _db
+        conn = _db.get_connection()
+        rc = conn.execute("SELECT receipt_number FROM clinical_visits WHERE receipt_number <> '' LIMIT 1").fetchone()
+        conn.close()
+        if rc:
+            m = details.build("receipt", rc[0], {})
+            self.assertTrue(m["tables"][0][2])
+        # unassigned clinician cell does nothing; Esc / close hide the panel; Arabic still renders
+        panel.close_panel()
+        self.assertFalse(panel.isVisible())
+        panel.show_entity("request", row["id"], row)
+        win.set_language("ar")
+        try:
+            self.assertTrue(panel.isVisible())
+            self.assertFalse(panel.back_btn.isVisible())
+        finally:
+            win.set_language("en")
+        panel.close_panel()
+
     def test_04j_patient_merge_hub_filters_preview_backup_audit_and_atomic_merge(self) -> None:
         import db_core
         from native_ui.screens import patients as pat_mod

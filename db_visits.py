@@ -8,7 +8,7 @@ import sqlite3
 import time
 from typing import Any
 
-from db_core import get_connection, log_audit_event, sync_visit_to_request, is_receipt_conflict, VALIDATED_SEED_PATH, DATA_DIR, BUNDLE_DIR, BASE_DIR, BACKUPS_DIR, DB_PATH
+from db_core import backup_database, get_connection, log_audit_event, sync_visit_to_request, is_receipt_conflict, VALIDATED_SEED_PATH, DATA_DIR, BUNDLE_DIR, BASE_DIR, BACKUPS_DIR, DB_PATH
 
 # ---------------- HOME CARE MULTI-SERVICE CLINICAL VISITS ENGINE (ALL 8 SERVICES) ----------------
 
@@ -1591,11 +1591,56 @@ def validate_or_import_excel_file(
             "action": "Skipped during import to prevent database duplication",
         })
 
+    # Receipt rule (shared with marking a visit Done): a receipt may cover several services of the
+    # SAME patient, but a number already used by a different patient is a conflict. Such rows are
+    # left out of the import and reported, never silently added.
+    existing_receipt_owner: dict[str, set[str]] = {}
+    for r in existing_rows:
+        rc = str(r["receipt_number"] or "").strip().lower()
+        if rc and "inpatient" not in rc:
+            existing_receipt_owner.setdefault(rc, set()).add(str(r["patient_pin"]))
+    file_receipt_owner: dict[str, str] = {}
+    accepted: list[dict[str, Any]] = []
+    receipt_conflicts = 0
+    for v in new_visits:
+        rc = str(v.get("receipt_number") or "").strip().lower()
+        pin = str(v["patient_pin"])
+        if rc and "inpatient" not in rc:
+            owners = existing_receipt_owner.get(rc, set()) | ({file_receipt_owner[rc]} if rc in file_receipt_owner else set())
+            if owners and owners != {pin}:
+                receipt_conflicts += 1
+                audit["issues"].append({
+                    "severity": "error",
+                    "category": "Receipt Used By Another Patient",
+                    "file": display_name,
+                    "location": f"Patient {pin} on {v.get('visit_date')}",
+                    "detail": f"Receipt '{v.get('receipt_number')}' already belongs to a different patient.",
+                    "action": "Excluded from import; correct the receipt number in the workbook",
+                })
+                continue
+            file_receipt_owner.setdefault(rc, pin)
+        accepted.append(v)
+    new_visits = accepted
+    blank_receipts = sum(1 for v in new_visits if not str(v.get("receipt_number") or "").strip())
+    if blank_receipts:
+        audit["issues"].append({
+            "severity": "warning",
+            "category": "Visits Without Receipt Number",
+            "file": display_name,
+            "location": f"{blank_receipts} visit(s)",
+            "detail": f"{blank_receipts} visit(s) in this file have no receipt number.",
+            "action": "Imported as-is; they will appear in Tools > Receipt cleanup for manual correction",
+        })
+
     audit["summary"]["already_in_db"] = already_in_db
     audit["summary"]["new_visits_ready"] = len(new_visits)
+    audit["summary"]["receipt_conflicts"] = receipt_conflicts
 
     committed_count = 0
+    backup_name = ""
     if commit and new_visits:
+        # Fail closed: no backup, no import.
+        backup_name = backup_database(reason="pre_import")["filename"]
         now = time.time()
         with conn:
             for p in audit.get("patients", []):
@@ -1609,33 +1654,30 @@ def validate_or_import_excel_file(
                         "INSERT OR IGNORE INTO clinical_staff (id, name, service_type, role_title) VALUES (?, ?, ?, ?)",
                         (str(d["id"]), str(d["name"]), str(d["service_type"]), str(d.get("role_title") or "Clinician")),
                     )
-            conn.executemany(
-                """INSERT INTO clinical_visits
-                   (patient_pin, doctor_id, visit_date, next_visit_date, notes, created_at, service_type, receipt_number, service_code, service_name, amount, payment_method, amount_paid, remaining_amount, duty_status)
-                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
-                [
+            for v in new_visits:
+                if str(v.get("service_type")) not in HOMECARE_SERVICES:
+                    continue
+                cur = conn.execute(
+                    """INSERT INTO clinical_visits
+                       (patient_pin, doctor_id, visit_date, next_visit_date, notes, created_at, service_type, receipt_number, service_code, service_name, amount, payment_method, amount_paid, remaining_amount, duty_status)
+                       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
                     (
-                        str(v["patient_pin"]),
-                        str(v["doctor_id"]),
-                        str(v["visit_date"]),
-                        str(v["next_visit_date"]),
-                        str(v.get("notes") or ""),
-                        now,
-                        str(v["service_type"]),
-                        str(v.get("receipt_number") or ""),
-                        str(v.get("service_code") or ""),
-                        str(v.get("service_name") or ""),
-                        float(v.get("amount") or 0),
+                        str(v["patient_pin"]), str(v["doctor_id"]), str(v["visit_date"]), str(v["next_visit_date"]),
+                        str(v.get("notes") or ""), now, str(v["service_type"]), str(v.get("receipt_number") or ""),
+                        str(v.get("service_code") or ""), str(v.get("service_name") or ""), float(v.get("amount") or 0),
                         str(v.get("payment_method") or "Cash"),
                         float(v.get("amount_paid") if v.get("amount_paid") is not None else (v.get("amount") or 0)),
-                        float(v.get("remaining_amount") or 0),
-                        str(v.get("duty_status") or "On Duty"),
-                    )
-                    for v in new_visits
-                    if str(v.get("service_type")) in HOMECARE_SERVICES
-                ],
+                        float(v.get("remaining_amount") or 0), str(v.get("duty_status") or "On Duty"),
+                    ),
+                )
+                # Link to the request workflow so imported visits show up in Completed Visits/Reports.
+                sync_visit_to_request(conn, cur.lastrowid)
+                committed_count += 1
+            log_audit_event(
+                conn, "import", display_name, "excel_import",
+                new_value={"visits_added": committed_count, "pre_import_backup": backup_name},
+                note=f"Excel import of {display_name}: {committed_count} visit(s) added",
             )
-            committed_count = len(new_visits)
 
     st = service_type if (service_type in HOMECARE_SERVICES or service_type == "all") else "physio"
     updated_data = get_physio_data(service_type=st, conn=conn) if commit else None
@@ -1645,6 +1687,7 @@ def validate_or_import_excel_file(
         "status": "success",
         "committed": bool(commit),
         "committed_count": committed_count,
+        "backup": backup_name,
         "filename": display_name,
         "summary": audit["summary"],
         "issues": audit["issues"],

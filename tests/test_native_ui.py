@@ -313,6 +313,75 @@ class NativeUiTests(unittest.TestCase):
         self.assertTrue({first["filename"], second["filename"]} <= names)
         self.assertEqual(tools_mod.backup_reason(second["filename"]), "collide")
 
+    def test_04e_excel_import_dry_run_then_commit_with_backup_and_conflict_guard(self) -> None:
+        from openpyxl import Workbook
+        from PySide6.QtWidgets import QFileDialog
+        from native_ui.screens import tools as tools_mod
+
+        t = self._screen("tools")
+        conn = db.get_connection()
+        try:
+            staff = conn.execute("SELECT id, name, position FROM hc_staff_master WHERE service_type='nursing' LIMIT 1").fetchone()
+            taken = conn.execute("SELECT receipt_number, patient_pin FROM clinical_visits WHERE "
+                                 "TRIM(COALESCE(receipt_number,''))<>'' AND LOWER(receipt_number) NOT LIKE '%inpatient%' "
+                                 "LIMIT 1").fetchone()
+        finally:
+            conn.close()
+        wb = Workbook()
+        ws = wb.active
+        ws.title = "Nursing"
+        ws.append(["Pin", "Ptatient Name", "Date", "Receipt Number", "Service Code", "Service Name", "Amount",
+                   "Nurse Name", "ID", "Postion", "Working Hours"])
+        def row(pin, name, date, rcpt):
+            return [pin, name, date, rcpt, "EGHOC-0089", "HOME CARE SHORT NURSE CARE (2HRS)", "1090",
+                    staff["name"], staff["id"], staff["position"], "2"]
+        ws.append(row("30099101", "Import Ui One", "2026-11-10", "UI-IMP-1"))
+        ws.append(row("30099101", "Import Ui One", "2026-11-11", "UI-IMP-2"))
+        ws.append(row("30099102", "Import Ui Two", "not-a-date", "UI-IMP-3"))
+        ws.append(row("30099103", "Import Ui Three", "2026-11-12", taken["receipt_number"]))  # belongs to someone else
+        out = tempfile.mkdtemp(prefix="sgh_hc_imp_")
+        self.addCleanup(lambda: shutil.rmtree(out, ignore_errors=True))
+        xlsx = os.path.join(out, "visits.xlsx")
+        wb.save(xlsx)
+
+        orig_confirm, orig_open = tools_mod.confirm, QFileDialog.getOpenFileName
+        self.addCleanup(lambda: setattr(tools_mod, "confirm", orig_confirm))
+        self.addCleanup(lambda: setattr(QFileDialog, "getOpenFileName", orig_open))
+        tools_mod.confirm = lambda *a, **k: True
+        QFileDialog.getOpenFileName = staticmethod(lambda *a, **k: (xlsx, "xlsx"))
+
+        visits_before = len(db.get_connection().execute("SELECT id FROM clinical_visits").fetchall())
+        backups_before = len(db.list_database_backups())
+        imp = t.importer
+        with _Quiet() as q:
+            imp._choose()  # dry run: nothing may be written
+            self.assertEqual(len(db.get_connection().execute("SELECT id FROM clinical_visits").fetchall()), visits_before)
+            cats = {i["category"] for i in imp.issues.rows}
+            self.assertIn("Invalid Date", cats)
+            self.assertIn("Receipt Used By Another Patient", cats)
+            self.assertEqual({v["receipt_number"] for v in imp.preview.rows}, {"UI-IMP-1", "UI-IMP-2"})
+            self.assertTrue(imp.add_btn.isEnabled())
+            self.assertIn("2 new visit(s)", imp.summary.text())
+
+            imp._commit()
+            self.assertTrue(any("Import complete" in m for m in q.shown), q.shown)
+        self.assertEqual(len(db.get_connection().execute("SELECT id FROM clinical_visits").fetchall()), visits_before + 2)
+        self.assertEqual(len(db.list_database_backups()), backups_before + 1)
+        self.assertTrue(any("pre import" == tools_mod.backup_reason(b["filename"]) for b in db.list_database_backups()))
+        # Imported visits are linked into the request workflow, so Completed Visits and Reports see them.
+        completed = self._screen("completed")
+        completed.search.setText("UI-IMP-1")
+        completed.refresh()
+        self.assertEqual(len(completed.table.rows), 1)
+        self.assertEqual(completed.table.rows[0]["status"], "done")
+        completed.search.setText("")
+        import db_core as _core
+        events = _core.query_audit_events(record_type="import", limit=5)
+        self.assertTrue(any(e["action"] == "excel_import" for e in events))
+        # Re-checking the same file adds nothing (no duplicates) and the button is disabled.
+        self.assertIn("Nothing new", imp.summary.text())
+        self.assertFalse(imp.add_btn.isEnabled())
+
     def test_05_no_web_stack_in_native_entry(self) -> None:
         # The native entry point must not import the web server or webview.
         import ast

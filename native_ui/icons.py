@@ -70,6 +70,9 @@ def _draw(name: str, p: QPainter, s: float, color: QColor) -> None:
     elif name == "alert":
         path = QPainterPath(pt(12, 4)); path.lineTo(pt(21, 19.5)); path.lineTo(pt(3, 19.5)); path.closeSubpath(); p.drawPath(path)
         p.drawLine(pt(12, 10), pt(12, 14.5)); p.drawPoint(pt(12, 17))
+    elif name == "cancel":
+        p.drawEllipse(pt(12, 12), 8.5 * u, 8.5 * u)
+        p.drawLine(pt(8.8, 8.8), pt(15.2, 15.2)); p.drawLine(pt(15.2, 8.8), pt(8.8, 15.2))
     elif name == "chart":
         p.drawLine(pt(4, 20), pt(20, 20))
         for x, h in ((6, 6), (11, 10), (16, 14)):
@@ -81,7 +84,7 @@ def _draw(name: str, p: QPainter, s: float, color: QColor) -> None:
         p.drawEllipse(pt(12, 12), 7 * u, 7 * u)
 
 
-NAMES = ("dashboard", "requests", "calendar", "check", "people", "report", "gear", "search", "globe", "bell",
+NAMES = ("cancel", "dashboard", "requests", "calendar", "check", "people", "report", "gear", "search", "globe", "bell",
          "coin", "clock", "alert", "chart", "user")
 
 

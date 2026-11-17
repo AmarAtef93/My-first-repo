@@ -19,6 +19,7 @@ from .palette import Palette
 from .screens.arrangement import ArrangementScreen
 from .screens.completed import CompletedScreen
 from .screens.dashboard import DashboardScreen
+from .screens.notdone import NotDoneScreen
 from .screens.patients import PatientsScreen
 from .screens.reports import ReportsScreen
 from .screens.requests import RequestsScreen
@@ -44,6 +45,7 @@ class MainWindow(QMainWindow):
             ("requests", "Requests", RequestsScreen()),
             ("arrangement", "Arrangement", ArrangementScreen()),
             ("completed", "Completed Visits", CompletedScreen()),
+            ("notdone", "Not Done", NotDoneScreen()),
             ("patients", "Patients", PatientsScreen()),
             ("reports", "Reports", ReportsScreen()),
             ("tools", "Settings && Tools", ToolsScreen()),
@@ -91,7 +93,7 @@ class MainWindow(QMainWindow):
         sl.addLayout(brand_row)
 
         icon_for = {"dashboard": "dashboard", "requests": "requests", "arrangement": "calendar",
-                    "completed": "check", "patients": "people", "reports": "report", "tools": "gear"}
+                    "completed": "check", "notdone": "cancel", "patients": "people", "reports": "report", "tools": "gear"}
         top_buttons: list[NavButton] = []
         bottom_buttons: list[NavButton] = []
         self.stack = QStackedWidget()
@@ -273,8 +275,9 @@ class MainWindow(QMainWindow):
             elif status == "arranging":
                 self.open_screen("arrangement", rid)
             else:
-                self._screen_obj("completed").show_search(rid, "not_done" if status == "not_done" else "done")
-                self.show_screen(self._screen_index("completed"))
+                target = "notdone" if status == "not_done" else "completed"
+                self._screen_obj(target).show_search(rid)
+                self.show_screen(self._screen_index(target))
         elif hit.kind == "staff":
             self._screen_obj("tools").show_staff(t["name"])
             self.show_screen(self._screen_index("tools"))

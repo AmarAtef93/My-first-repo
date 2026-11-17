@@ -383,3 +383,43 @@ def list_visit_clinicians(conn: sqlite3.Connection | None = None) -> list[dict[s
     finally:
         if owns:
             conn.close()
+
+
+def get_not_done_summary(conn: sqlite3.Connection | None = None, date_from: str = "", date_to: str = "",
+                         service_type: str = "", staff_id: str = "") -> dict[str, Any]:
+    """Not-done requests in a period (by requested date): total, value, and a breakdown by reason and service."""
+    owns = conn is None
+    if owns:
+        conn = db_core.get_connection()
+    try:
+        where, params = "WHERE r.status = 'not_done'", []
+        if date_from:
+            where += " AND substr(r.received_at, 1, 10) >= ?"
+            params.append(date_from)
+        if date_to:
+            where += " AND substr(r.received_at, 1, 10) <= ?"
+            params.append(date_to)
+        if service_type:
+            where += " AND r.service_type = ?"
+            params.append(service_type)
+        if staff_id:
+            where += " AND r.assigned_staff_id = ?"
+            params.append(str(staff_id))
+        total = conn.execute(
+            f"SELECT COUNT(*), ROUND(COALESCE(SUM(r.total_amount), 0), 2) FROM hc_requests r {where}", params).fetchone()
+        by_reason = [dict(x) for x in conn.execute(f"""
+            SELECT COALESCE(NULLIF(TRIM(r.not_done_reason), ''), 'Not recorded') AS reason,
+                   COALESCE(c.category, '') AS category, COUNT(*) AS count,
+                   ROUND(COALESCE(SUM(r.total_amount), 0), 2) AS amount
+            FROM hc_requests r LEFT JOIN hc_not_done_reasons c ON c.reason_text = r.not_done_reason
+            {where} GROUP BY reason ORDER BY count DESC, reason""", params).fetchall()]
+        by_service = [dict(x) for x in conn.execute(f"""
+            SELECT r.service_type, COUNT(*) AS count FROM hc_requests r {where}
+            GROUP BY r.service_type ORDER BY count DESC""", params).fetchall()]
+        n = int(total[0] or 0)
+        for g in by_reason:
+            g["share"] = round(100.0 * g["count"] / n, 1) if n else 0.0
+        return {"count": n, "amount": float(total[1] or 0), "by_reason": by_reason, "by_service": by_service}
+    finally:
+        if owns:
+            conn.close()

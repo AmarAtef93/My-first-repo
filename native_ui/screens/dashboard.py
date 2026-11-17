@@ -80,7 +80,8 @@ class DashboardScreen(Screen):
         self.k_done = kpi("0", "Visits in period", "#15803d", "check")
         self.k_rev = kpi("0.00", "Billed in period (EGP)", "#0f766e", "coin")
         self.k_unpaid = kpi("0.00", "Unpaid in period (EGP)", "#b45309", "clock")
-        for k in (self.k_pending, self.k_arr, self.k_overdue, self.k_done, self.k_rev, self.k_unpaid):
+        self.k_notdone = kpi("0", "Not done in period", "#475569", "cancel")
+        for k in (self.k_pending, self.k_arr, self.k_overdue, self.k_done, self.k_rev, self.k_unpaid, self.k_notdone):
             row.addWidget(k)
         root.addLayout(row)
 
@@ -115,6 +116,7 @@ class DashboardScreen(Screen):
         self.k_done.set_action(lambda: self.navigate.emit("completed", ""), "Open Completed Visits")
         self.k_rev.set_action(self._open_revenue, "Open the revenue report for this period")
         self.k_unpaid.set_action(lambda: self.navigate.emit("reports", "unpaid"), "Open unpaid balances")
+        self.k_notdone.set_action(lambda: self.navigate.emit("notdone", ""), "Open Not Done")
 
     def _focus_overdue(self) -> None:
         self.tabs.setCurrentIndex(0)
@@ -392,7 +394,14 @@ class DashboardScreen(Screen):
         ], "No visits in this period.")
         self.break_tabs.addTab(self.revenue, "By service")
         self.break_tabs.addTab(self.by_clinician, "By clinician")
+        self.not_done = DataTable([
+            Column("reason", "Reason", stretch=True, fmt=lambda v, r: v),
+            Column("count", "Requests", 80, "right"),
+            Column("share", "Share", 70, "right", fmt=lambda v, r: f"{v:.0f}%"),
+        ], "Nothing was marked not done in this period.")
+        self.not_done.table.doubleClicked.connect(lambda *_: self.navigate.emit("notdone", ""))
         self.break_tabs.addTab(self.by_payment, "By payment")
+        self.break_tabs.addTab(self.not_done, "Not done")
         lay.addWidget(self.break_tabs, 1)
         return box
 
@@ -413,6 +422,7 @@ class DashboardScreen(Screen):
             trend = reports_queries.get_visit_trend(conn=conn, date_from=f["date_from"], date_to=f["date_to"], **q)
             clinicians = reports_queries.get_clinician_summary(conn=conn, date_from=f["date_from"],
                                                                date_to=f["date_to"], **q)
+            not_done = reports_queries.get_not_done_summary(conn=conn, date_from=f["date_from"], date_to=f["date_to"], **q)
         finally:
             conn.close()
 
@@ -438,6 +448,8 @@ class DashboardScreen(Screen):
         self.revenue.set_rows(summary["by_service"])
         self.by_clinician.set_rows(clinicians)
         self.by_payment.set_rows(summary["by_payment_method"])
+        self.not_done.set_rows(not_done["by_reason"])
+        self.k_notdone.value_label.setText(str(not_done["count"]))
         self.rev_title.setText(f"Breakdown  ·  {totals.get('total_visits') or 0} visit(s)")
         self._draw_trend(trend)
         self._scope_text(f)

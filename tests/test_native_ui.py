@@ -67,7 +67,7 @@ class NativeUiTests(unittest.TestCase):
             self.win.show_screen(i)
             self.assertTrue(self.win.nav[key].isChecked(), label)
         self.assertEqual([k for k, _l, _s in self.win.screens],
-                         ["dashboard", "requests", "arrangement", "completed", "patients", "reports", "tools"])
+                         ["dashboard", "requests", "arrangement", "completed", "notdone", "patients", "reports", "tools"])
 
     def test_02_request_lifecycle_through_the_ui(self) -> None:
         req_screen = self._screen("requests")
@@ -540,6 +540,77 @@ class NativeUiTests(unittest.TestCase):
         done = db.transition_request_status(req["id"], "done", payload)
         self.assertEqual(done["status"], "done")
         db.delete_request(req["id"])
+
+    def test_03g_not_done_screen_filters_reasons_reopen_and_dashboard_data(self) -> None:
+        import reports_queries
+        from native_ui.screens.notdone import NotDoneScreen
+
+        self.assertFalse(hasattr(self._screen("completed"), "kind"))  # not-done moved out of Completed Visits
+        db.add_physio_patient("ND-T1", "Not Done Patient", 5, "physio", "01055500011", "Smouha", "")
+        reqs = []
+        for reason in ("Price not accepted", "Patient cancelled", "Price not accepted"):
+            r = db.create_request({"patient_pin": "ND-T1", "service_type": "nursing",
+                                   "items": [{"service_code": "EGHOC-0089", "service_name": "Visit", "quantity": 1, "unit_price": 200}]})
+            db.transition_request_status(r["id"], "not_done", {"not_done_reason": reason})
+            reqs.append(r["id"])
+
+        scr = self._screen("notdone")
+        self.assertIsInstance(scr, NotDoneScreen)
+        scr.show_search("")
+        scr.refresh()
+        mine = [r for r in scr.table.rows if r["patient_pin"] == "ND-T1"]
+        self.assertEqual(len(mine), 3)
+        self.assertEqual({r["category"] for r in mine}, {"Financial", "Patient-side"})
+        # search by PIN, mobile and reason text
+        for needle in ("ND-T1", "0105550001", "Patient cancelled"):
+            scr.search.setText(needle)
+            self.assertTrue(any(r["patient_pin"] == "ND-T1" for r in scr.table.rows), needle)
+        scr.search.setText("ND-T1")
+        # reason summary: counts, shares and value add up
+        by = {g["reason"]: g for g in scr.reasons.rows}
+        self.assertEqual(by["Price not accepted"]["count"], 2)
+        self.assertAlmostEqual(by["Price not accepted"]["amount"], 400.0, places=2)
+        self.assertAlmostEqual(sum(g["share"] for g in scr.reasons.rows), 100.0, places=3)
+        self.assertEqual(scr.k_total.value_label.text(), "3")
+        self.assertEqual(scr.k_value.value_label.text(), data.money(600))
+        # filters
+        scr.category.setCurrentIndex(scr.category.findData("Financial"))
+        self.assertEqual({r["not_done_reason"] for r in scr.table.rows}, {"Price not accepted"})
+        scr.category.setCurrentIndex(0)
+        scr.tabs.setCurrentIndex(scr._tab_keys.index("physio"))
+        self.assertEqual(scr.table.rows, [])
+        scr.tabs.setCurrentIndex(scr._tab_keys.index("nursing"))
+        self.assertEqual(len(scr.table.rows), 3)
+        scr.tabs.setCurrentIndex(0)
+        scr.period.setCurrentIndex(scr.period.findData("30"))
+        self.assertEqual(len(scr.table.rows), 3)  # requested today
+        scr.period.setCurrentIndex(0)
+
+        # Dashboard shows the same data
+        dash = self._screen("dashboard")
+        dash.reset_filters()
+        dash.period.setCurrentIndex(dash.period.findData("all"))
+        shared = reports_queries.get_not_done_summary()
+        self.assertEqual(dash.k_notdone.value_label.text(), str(shared["count"]))
+        self.assertGreaterEqual(shared["count"], 3)
+        self.assertEqual({r["reason"] for r in dash.not_done.rows}, {g["reason"] for g in shared["by_reason"]})
+        dash.service.setCurrentIndex(dash.service.findData("physio"))
+        self.assertEqual(dash.k_notdone.value_label.text(), str(reports_queries.get_not_done_summary(service_type="physio")["count"]))
+        dash.reset_filters()
+
+        # palette / search routes a not-done request to its own screen
+        self.win.go_to(__import__("native_ui.search", fromlist=["x"]).Hit(
+            "request", reqs[0], "", {"request": reqs[0], "status": "not_done"}))
+        self.assertEqual(self.win.stack.currentWidget(), scr)
+        self.assertEqual([r["id"] for r in scr.table.rows], [reqs[0]])
+
+        # reopen sends it back to arrangement
+        scr.table.table.selectRow(0)
+        scr._reopen()
+        self.assertEqual(db.get_request(reqs[0])["status"], "arranging")
+        scr.show_search("")
+        for rid in reqs:
+            db.delete_request(rid)
 
     def test_04_window_state_saved_and_restored(self) -> None:
         self.win.resize(1111, 777)

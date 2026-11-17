@@ -13,6 +13,9 @@ import unittest
 _TEST_TMP_DIR = tempfile.mkdtemp(prefix="sgh_hc_test_")
 os.environ["HOMECARE_DATA_DIR"] = _TEST_TMP_DIR
 
+# The shipped build has sign-in switched off during development; the suite exercises the full login.
+os.environ["SGH_REQUIRE_LOGIN"] = "1"
+
 # Test-only account passwords (the app has no built-in defaults any more).
 TEST_PASSWORDS = {
     "SGH_ADMIN_PW": "TestAdmin#4821",
@@ -609,6 +612,31 @@ class SecurityHardeningTests(unittest.TestCase):
             conn.close()
         self.assertEqual(counts, {"clinical_patients": 1, "clinical_visits": 0, "hc_requests": 0})
         self.assertFalse(hasattr(db_visits, "INITIAL_HOMECARE_PATIENTS"))
+
+    def test_32_login_off_mode_gives_local_admin_and_login_on_restores_401(self) -> None:
+        original = security_auth.LOGIN_REQUIRED
+        self.addCleanup(lambda: setattr(security_auth, "LOGIN_REQUIRED", original))
+        security_auth.LOGIN_REQUIRED = False
+        r = self.client.get("/api/visits/data")
+        self.assertEqual(r.status_code, 200)
+        sess = self.client.get("/api/auth/session").json()
+        self.assertTrue(sess["authenticated"])
+        self.assertFalse(sess["login_required"])
+        self.assertEqual(sess["user"]["role"], "Admin")
+        self.assertFalse(security_auth.setup_required())
+        self.assertEqual(self.client.get("/api/auth/setup-status").json(), {"setup_required": False})
+        self.assertEqual(self.client.get("/api/audit-log").status_code, 200)
+        security_auth.LOGIN_REQUIRED = True
+        self.assertEqual(self.client.get("/api/visits/data").status_code, 401)
+
+    def test_33_shipped_default_is_login_off_via_single_switch(self) -> None:
+        import subprocess
+        env = {k: v for k, v in os.environ.items() if k != "SGH_REQUIRE_LOGIN"}
+        env["HOMECARE_DATA_DIR"] = tempfile.mkdtemp(prefix="sgh_hc_sw_")
+        self.addCleanup(lambda: shutil.rmtree(env["HOMECARE_DATA_DIR"], ignore_errors=True))
+        out = subprocess.run([sys.executable, "-c", "import security_auth as s;print(s.LOGIN_REQUIRED)"],
+                             cwd=ROOT, env=env, capture_output=True, text=True, check=True).stdout.strip()
+        self.assertEqual(out, "False")
 
     def test_28_static_assets_always_revalidated(self) -> None:
         r = self.client.get("/static/js/core/api_client.js")

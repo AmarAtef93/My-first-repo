@@ -601,9 +601,11 @@ async def auth_session_endpoint(request: Request) -> JSONResponse:
     # Tokens are accepted only in the header, never in the URL (URLs end up in logs/history).
     token = request.headers.get("X-SGH-Session-Token", "")
     session = security_auth.resolve_session(token)
+    if not session and not security_auth.LOGIN_REQUIRED:
+        session = dict(security_auth.LOCAL_SESSION)
     if not session:
         return JSONResponse({"authenticated": False}, status_code=401)
-    return JSONResponse({"authenticated": True, "user": session})
+    return JSONResponse({"authenticated": True, "login_required": security_auth.LOGIN_REQUIRED, "user": session})
 
 
 async def receipts_cleanup_list_endpoint(request: Request) -> JSONResponse:
@@ -2484,6 +2486,8 @@ class SecurityAndSessionMiddleware(BaseHTTPMiddleware):
             # Header only: a token in the query string would leak via logs and history.
             token = request.headers.get("X-SGH-Session-Token", "")
             session = security_auth.resolve_session(token)
+            if not session and not security_auth.LOGIN_REQUIRED:
+                session = dict(security_auth.LOCAL_SESSION)
             if not session:
                 return self._apply_security_headers(JSONResponse(
                     {"status": "error", "message": "Missing or invalid session token"},

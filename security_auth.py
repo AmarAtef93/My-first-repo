@@ -29,6 +29,16 @@ ROLES = ("Admin", "Coordinator", "Clinician", "Read-only")
 MAX_FAILED_ATTEMPTS = 5
 LOCKOUT_SECONDS = 300
 PBKDF2_ITERATIONS = 120_000
+# ---------------------------------------------------------------------------
+# DEVELOPMENT SWITCH — sign-in is OFF until the app is finished (owner's request,
+# 2026-11-17). While off, every request is treated as the built-in local Admin
+# "local-admin": no login screen, no first-run admin setup, no password rules.
+# Set SGH_REQUIRE_LOGIN=1 (or change the default below to "1") to turn the full
+# login, roles, lockout and audit attribution back on. ALL account code stays intact.
+# ---------------------------------------------------------------------------
+LOGIN_REQUIRED = os.environ.get("SGH_REQUIRE_LOGIN", "0").strip().lower() in ("1", "true", "yes", "on")
+LOCAL_SESSION = {"username": "local-admin", "role": "Admin", "must_change_password": False}
+
 MIN_PASSWORD_LENGTH = 10
 MAX_PASSWORD_LENGTH = 128
 USERNAME_MAX_LENGTH = 40
@@ -204,6 +214,8 @@ def ensure_auth_tables(conn: Optional[sqlite3.Connection] = None) -> None:
 
 def setup_required() -> bool:
     """True when no active Admin account exists, so first-run setup must run."""
+    if not LOGIN_REQUIRED:
+        return False
     ensure_auth_tables()
     conn = db_core.get_connection()
     try:

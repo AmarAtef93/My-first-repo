@@ -30,6 +30,11 @@
 - Verified with the built exe: fresh install = 1 demo patient, 0 visits; a copy of the live database is unchanged after startup (74 patients, 249 visits, 306 requests, totals identical).
 - Tests: 3 new regression tests (29–31); 31 total.
 
+### Sign-in temporarily switched OFF (owner's request, until the app is finished)
+- Single switch `LOGIN_REQUIRED` in `security_auth.py` (default off; `SGH_REQUIRE_LOGIN=1` turns it on). While off, every request runs as the built-in local Admin `local-admin`: no login screen, no first-run admin setup, no forced password change; the dead Sign Out button is hidden.
+- All account, role, lockout and argon2 code is unchanged and still covered by the tests (the suite runs with the switch on). **Re-enable before real deployment:** with sign-in off, anyone who can open the app has full Admin rights, and audit entries are attributed to `local-admin`.
+- Tests 32-33: login-off behaviour and shipped default.
+
 ### Installer
 - Installer version aligned with the exe (2.1.0; it still said 2.0.0).
 - Setup and uninstall now detect a running portal (`AppMutex` on the app's single-instance mutex, plus Restart Manager) instead of failing to replace an exe in use.

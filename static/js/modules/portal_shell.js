@@ -35,7 +35,12 @@ if (!window.__sghFetchWrapped) {
   };
 }
 
+let loginRequired = true;
+
 function updateUserBadge(user) {
+  // With sign-in switched off there is nothing to sign out of: hide the dead button.
+  const signOutBtn = document.getElementById('signOutBtn');
+  if (signOutBtn) signOutBtn.style.display = loginRequired ? '' : 'none';
   const badge = document.getElementById('sidebarUserBadge');
   const auditCard = document.getElementById('adminAuditLogCard');
   if (auditCard) {
@@ -415,15 +420,13 @@ async function initAuthGate() {
     }
   } catch (_) {}
 
-  const tok = getSessionToken();
-  if (!tok) {
-    showLoginOverlay('');
-    return;
-  }
+  // The session endpoint answers without a token when the server runs with sign-in
+  // switched off (development), so always ask it before showing the login form.
   try {
     const res = await apiFetch('/api/auth/session');
     if (res.ok) {
       const data = await res.json();
+      loginRequired = data.login_required !== false;
       setState({ currentUser: data.user });
       updateUserBadge(data.user);
       if (data.user && data.user.must_change_password) {

@@ -76,7 +76,7 @@
             <div id="sidebarUserName" style="font-size:13px; font-weight:600; color:#fff; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;"></div>
             <div id="sidebarUserRole" style="font-size:11px; color:var(--sidebar-muted);"></div>
           </div>
-          <button type="button" onclick="signOutPortal()" style="border:1px solid rgba(255,255,255,0.2); background:transparent; color:#e2e8f0; border-radius:4px; padding:4px 8px; font-size:12px; cursor:pointer;">Sign Out</button>
+          <button type="button" id="signOutBtn" onclick="signOutPortal()" style="border:1px solid rgba(255,255,255,0.2); background:transparent; color:#e2e8f0; border-radius:4px; padding:4px 8px; font-size:12px; cursor:pointer;">Sign Out</button>
         </div>
         <button type="button" class="nav-item mode-nav-btn" id="modeBtn-tools" onclick="switchMode('tools')">
           <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
@@ -1881,7 +1881,7 @@
   </div>
 
   <!-- Local Authentication Gate Overlay -->
-  <div id="loginOverlay" style="display:flex; position:fixed; inset:0; z-index:99999; background:rgba(15,23,42,0.88); backdrop-filter:blur(4px); align-items:center; justify-content:center; padding:24px;">
+  <div id="loginOverlay" style="display:none; position:fixed; inset:0; z-index:99999; background:rgba(15,23,42,0.88); backdrop-filter:blur(4px); align-items:center; justify-content:center; padding:24px;">
     <form id="loginForm" style="background:var(--surface); color:var(--text); border:1px solid var(--border); border-radius:14px; padding:28px 32px; width:100%; max-width:380px; box-shadow:0 20px 50px rgba(0,0,0,0.35);">
       <div style="display:flex; align-items:center; gap:10px; margin-bottom:16px;">
         <img src="/static/sgh_heart.png?v=2.4" alt="SGH Logo" style="width:36px; height:36px; object-fit:contain;" />
@@ -1931,7 +1931,7 @@
     </form>
   </div>
 
-  <script type="module" src="/static/js/modules/portal_shell.js?v=3.2"></script>
+  <script type="module" src="/static/js/modules/portal_shell.js?v=3.3"></script>
   <script src="/static/js/app_main.js?v=2.6"></script>
   <script src="/static/js/app_clinical.js?v=2.7"></script>
   <script src="/static/js/professional.js?v=2.4"></script>

@@ -9,7 +9,7 @@ from typing import Any
 from PySide6.QtCore import QLocale, Qt, QTimer
 from PySide6.QtGui import QAction, QIcon, QKeySequence, QPixmap
 from PySide6.QtWidgets import (
-    QApplication, QButtonGroup, QFrame, QHBoxLayout, QLabel, QMainWindow, QPushButton, QStackedWidget, QVBoxLayout,
+    QApplication, QButtonGroup, QFrame, QHBoxLayout, QLabel, QMainWindow, QPushButton, QScrollArea, QStackedWidget, QVBoxLayout,
     QWidget,
 )
 
@@ -30,6 +30,23 @@ from .screens.tools import ToolsScreen
 APP_TITLE = "Home Care Portal — Saudi German Hospital"
 
 
+class ScreenStack(QStackedWidget):
+    """Pages sit in scroll areas, so on a small or heavily scaled screen the window can shrink and the page scrolls
+    instead of forcing the whole window to be larger than the display. currentWidget() still returns the screen."""
+
+    def addWidget(self, screen: QWidget) -> int:  # noqa: N802
+        area = QScrollArea()
+        area.setWidgetResizable(True)
+        area.setFrameShape(QFrame.NoFrame)
+        area.setStyleSheet("QScrollArea { background: transparent; } QScrollArea > QWidget > QWidget { background: transparent; }")
+        area.setWidget(screen)
+        return super().addWidget(area)
+
+    def currentWidget(self) -> QWidget:  # noqa: N802
+        w = super().currentWidget()
+        return w.widget() if isinstance(w, QScrollArea) else w
+
+
 class MainWindow(QMainWindow):
     def __init__(self, state_path: str | None = None, icon_path: str | None = None,
                  prefs_path: str | None = None) -> None:
@@ -40,7 +57,7 @@ class MainWindow(QMainWindow):
         self.setWindowTitle(APP_TITLE)
         if icon_path and os.path.exists(icon_path):
             self.setWindowIcon(QIcon(icon_path))
-        self.setMinimumSize(1024, 680)
+        self.setMinimumSize(820, 520)
 
         self.screens: list[tuple[str, str, Any]] = [
             ("dashboard", "Dashboard", DashboardScreen()),
@@ -101,7 +118,7 @@ class MainWindow(QMainWindow):
                     "completed": "check", "notdone": "cancel", "patients": "people", "reports": "report", "tools": "gear"}
         top_buttons: list[NavButton] = []
         bottom_buttons: list[NavButton] = []
-        self.stack = QStackedWidget()
+        self.stack = ScreenStack()
         self.group = QButtonGroup(self)
         self.group.setExclusive(True)
         self.nav: dict[str, NavButton] = {}
@@ -339,8 +356,24 @@ class MainWindow(QMainWindow):
         self.menu_btn.setToolTip(i18n.tr("Expand the side panel (Ctrl+B)" if collapsed else "Collapse the side panel (Ctrl+B)"))
 
     def toggle_sidebar(self) -> None:
+        self._auto_collapsed = False          # the user decided: stop managing it automatically
         self.set_sidebar_collapsed(not self.sidebar_collapsed)
         self.save_state()
+
+    NARROW_WIDTH, WIDE_WIDTH = 1100, 1250
+
+    def resizeEvent(self, event) -> None:  # noqa: N802
+        """Small windows (or a 150 % scaled 1080p screen) get the icon rail automatically; it opens again when wide."""
+        super().resizeEvent(event)
+        if not hasattr(self, "side_holder"):
+            return
+        w = event.size().width()
+        if w < self.NARROW_WIDTH and not self.sidebar_collapsed:
+            self._auto_collapsed = True
+            self.set_sidebar_collapsed(True, animate=False)
+        elif w >= self.WIDE_WIDTH and self.sidebar_collapsed and getattr(self, "_auto_collapsed", False):
+            self._auto_collapsed = False
+            self.set_sidebar_collapsed(False, animate=False)
 
     # ---- language -------------------------------------------------------------------------
     def _apply_direction(self) -> None:
@@ -469,7 +502,7 @@ class MainWindow(QMainWindow):
         try:
             with open(self.state_path, "w", encoding="utf-8") as fh:
                 json.dump({"width": g.width(), "height": g.height(), "x": g.x(), "y": g.y(),
-                           "maximized": maximized, "sidebar_collapsed": bool(getattr(self, "sidebar_collapsed", False))}, fh)
+                           "maximized": maximized, "sidebar_collapsed": bool(getattr(self, "sidebar_collapsed", False)) and not getattr(self, "_auto_collapsed", False)}, fh)
         except OSError:
             pass
 

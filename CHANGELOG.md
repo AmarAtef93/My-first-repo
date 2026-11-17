@@ -9,6 +9,9 @@
 - **Settings > Users** (administrators only): add users, edit name/role, reset passwords, deactivate; the last active administrator is protected; every change is audited and sessions are cut on role/password/deactivation changes.
 - **Requests**: patients are found by hospital PIN, name (English or Arabic) or mobile; **Staff directory** has department/service filters; text alignment follows the reading direction.
 - **Route map** is interactive: mouse-wheel zoom, drag to pan, "Fit map", click a numbered stop to select it, double-click to remove it, hover tooltips, adaptive scale bar; the OSRM request can no longer outlive the program or leave stale results.
+- **Small screens**: pages scroll, the window can shrink to 820 × 520, and the side panel auto-collapses on narrow windows.
+- **Details panel**: click a patient, clinician, service, receipt or request anywhere to see everything related, with Back navigation.
+- **Exports**: PDF/Excel follow the language (Arabic, right-to-left); Completed Visits list is 40x faster on large data.
 - **Data**: imported `HC 16-10 to 31-10.xlsx` (93 new visits, 0 duplicates, 0 receipt conflicts; automatic `pre_import` backup taken first). Live database now holds 342 visits (2026-07-30 to 2026-11-15).
 
 ### Security — default credentials and distributed data (Phase 1, item 4)

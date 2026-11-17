@@ -352,6 +352,8 @@ class NativeUiTests(unittest.TestCase):
         self.assertEqual([round(v, 4) for v in dash.chart._shown], [round(p[1], 4) for p in dash.chart.points])
 
         # ---- hover highlights a bar and shows its value / tooltip
+        self.win.resize(1500, 1300)   # the page scrolls in small windows; make sure the chart is on screen
+        QTest.qWait(50)
         dash.chart.resize(900, 260)
         dash.chart.grab()
         idx = next(i for i, p in enumerate(dash.chart.points) if p[1] > 0)
@@ -817,8 +819,8 @@ class NativeUiTests(unittest.TestCase):
         win2 = MainWindow(state_path=self.state)
         avail = QApplication.primaryScreen().availableGeometry()
         # Restored size is the saved size, clamped to the usable screen so it never hides under the taskbar.
-        expect_w = max(1024, min(1111, avail.width()))  # 1024x680 is the window's minimum size
-        expect_h = max(680, min(777, avail.height()))
+        expect_w = max(820, min(1111, avail.width()))  # 820x520 is the window's minimum size
+        expect_h = max(520, min(777, avail.height()))
         self.assertEqual((win2.width(), win2.height()), (expect_w, expect_h))
         win2.close()
 
@@ -1450,6 +1452,37 @@ class NativeUiTests(unittest.TestCase):
         finally:
             win.set_language("en")
         panel.close_panel()
+
+    def test_04p_small_window_scrolls_and_side_panel_collapses_by_itself(self) -> None:
+        from PySide6.QtTest import QTest
+        win = self.win
+        win.set_sidebar_collapsed(False, animate=False)
+        win._auto_collapsed = False
+        win.resize(1500, 800)
+        QTest.qWait(50)
+        self.assertLessEqual(win.minimumSize().width(), 900)    # no screen forces a big window any more
+        self.assertLessEqual(win.minimumSize().height(), 600)
+        self.assertLessEqual(win.stack.minimumSizeHint().width(), 300)
+        win.resize(900, 600)
+        QTest.qWait(50)
+        self.assertTrue(win.sidebar_collapsed)                      # narrow: icon rail
+        self.assertTrue(win._auto_collapsed)
+        win.show_screen(0)
+        self.assertIs(win.stack.currentWidget(), self._screen("dashboard"))
+        area = win.stack.widget(0)
+        self.assertGreater(area.widget().minimumSizeHint().width(), area.viewport().width())  # so it scrolls
+        win.resize(1500, 800)
+        QTest.qWait(50)
+        self.assertFalse(win.sidebar_collapsed)                     # wide again: opens by itself
+        # a manual choice is respected and remembered
+        win.toggle_sidebar()
+        self._wait_sidebar(win)
+        win.resize(900, 600)
+        win.resize(1500, 800)
+        QTest.qWait(50)
+        self.assertTrue(win.sidebar_collapsed)
+        win.toggle_sidebar()
+        self._wait_sidebar(win)
 
     def test_04j_patient_merge_hub_filters_preview_backup_audit_and_atomic_merge(self) -> None:
         import db_core

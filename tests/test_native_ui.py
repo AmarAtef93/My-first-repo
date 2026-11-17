@@ -1265,6 +1265,84 @@ class NativeUiTests(unittest.TestCase):
         tab.clear_stops()
         self.assertEqual(tab.legs.rows, [])
 
+    def test_04m_route_map_is_interactive_zoom_pan_select_remove(self) -> None:
+        from PySide6.QtCore import QPoint, QPointF, Qt
+        from PySide6.QtGui import QWheelEvent
+        from PySide6.QtTest import QTest
+        from native_ui import geo
+
+        d = {p.key: p for p in geo.district_points()}
+        tools = self._screen("tools")
+        tab = tools.route
+        tools.tabs.setCurrentWidget(tab)
+        tab.model_box.setCurrentIndex(tab.model_box.findData("haversine"))
+        tab.clear_stops()
+        for name in ("Miami", "Smouha", "Miami"):          # the same district may be visited twice
+            tab.add_stop(d[name])
+        cv = tab.canvas
+        cv.resize(700, 420)
+        cv.grab()
+
+        def stop_pos(i):
+            return next(pt for pt, _p, kind in cv._hits if kind == f"stop:{i}")
+
+        # clicking a numbered stop selects it in the list, and the list selection highlights it on the map
+        pt = stop_pos(2)
+        QTest.mouseClick(cv, Qt.LeftButton, Qt.NoModifier, QPoint(int(pt.x()), int(pt.y())))
+        self.assertEqual(tab._selected_index(), 2)
+        self.assertEqual(cv.selected, 2)
+        tab.stop_table.table.selectRow(0)
+        self.assertEqual(cv.selected, 0)
+
+        # wheel zooms around the cursor; the point under the cursor stays put
+        center = QPointF(cv.width() / 2, cv.height() / 2)
+        before = cv._projector()[0](d["Smouha"].lat, d["Smouha"].lon)
+        cv.zoom_by(2.0, before)
+        after = cv._projector()[0](d["Smouha"].lat, d["Smouha"].lon)
+        self.assertAlmostEqual(before.x(), after.x(), delta=0.5)
+        self.assertAlmostEqual(before.y(), after.y(), delta=0.5)
+        self.assertEqual(cv.zoom, 2.0)
+        ev = QWheelEvent(center, cv.mapToGlobal(center), QPoint(0, 0), QPoint(0, 120), Qt.NoButton, Qt.NoModifier,
+                         Qt.NoScrollPhase, False)
+        cv.wheelEvent(ev)
+        self.assertGreater(cv.zoom, 2.0)
+        cv.zoom_by(0.0001)
+        self.assertEqual(cv.zoom, 1.0)                      # never zooms out past "fit"
+        cv.zoom_by(1000)
+        self.assertEqual(cv.zoom, cv.MAX_ZOOM)
+        self.assertFalse(cv.grab().isNull())
+
+        # dragging pans without adding a stop; a plain click still works
+        cv.reset_view()
+        cv.zoom_by(3.0)
+        n = len(tab.stops)
+        start = cv.pan
+        QTest.mousePress(cv, Qt.LeftButton, Qt.NoModifier, QPoint(300, 200))
+        QTest.mouseMove(cv, QPoint(340, 230))
+        QTest.mouseRelease(cv, Qt.LeftButton, Qt.NoModifier, QPoint(340, 230))
+        self.assertNotEqual(cv.pan, start)
+        self.assertEqual(len(tab.stops), n)
+
+        # "Fit map" restores the whole route; adding a stop also re-fits
+        tab.fit_btn.click()
+        self.assertEqual((cv.zoom, cv.pan), (1.0, QPointF(0, 0)))
+        tab.zoom_in_btn.click()
+        self.assertGreater(cv.zoom, 1.0)
+        tab.add_stop(d["Sidi_Gaber"])
+        self.assertEqual(cv.zoom, 1.0)
+
+        # double-click on the second of the repeated stops removes that one only
+        cv.grab()
+        pt = stop_pos(2)
+        QTest.mouseDClick(cv, Qt.LeftButton, Qt.NoModifier, QPoint(int(pt.x()), int(pt.y())))
+        self.assertEqual([s.key for s in tab.stops], ["Miami", "Smouha", "Sidi_Gaber"])
+
+        # Arabic: the new texts are translated
+        from native_ui import i18n
+        for text in ("Fit map", "Click to select, double-click to remove", "Scroll to zoom, drag to move the map"):
+            self.assertNotEqual(i18n.AR.get(text, ""), "")
+        tab.clear_stops()
+
     def test_04j_patient_merge_hub_filters_preview_backup_audit_and_atomic_merge(self) -> None:
         import db_core
         from native_ui.screens import patients as pat_mod

@@ -30,6 +30,9 @@ class MapCanvas(QWidget):
     """Draws the base, stops and route legs. Click a district dot to add it as a stop."""
 
     district_clicked = Signal(object)  # geo.Point
+    stop_clicked = Signal(int)         # index of the stop (select it in the list)
+    stop_removed = Signal(int)         # double-click on a stop removes it
+    MAX_ZOOM = 24.0
 
     def __init__(self) -> None:
         super().__init__()
@@ -42,6 +45,12 @@ class MapCanvas(QWidget):
         self.show_labels = True
         self._districts = geo.district_points()
         self._hits: list[tuple[QPointF, geo.Point, str]] = []   # screen position, point, kind
+        self.zoom = 1.0
+        self.pan = QPointF(0, 0)
+        self.selected: int | None = None   # index of the highlighted stop
+        self._drag_from: QPointF | None = None
+        self._dragged = False
+        self._hover: tuple | None = None
 
     # ---- projection ---------------------------------------------------------------------
     def _bounds(self) -> tuple[float, float, float, float]:
@@ -65,7 +74,32 @@ class MapCanvas(QWidget):
         k = min(sx, sy)
         ox = 12 + (w - (lon1 - lon0) * math.cos(mid) * k) / 2
         oy = 12 + (h - (lat1 - lat0) * k) / 2
-        return lambda lat, lon: QPointF(ox + (lon - lon0) * math.cos(mid) * k, oy + (lat1 - lat) * k), (lat0, lat1, lon0, lon1)
+        cx, cy, z, pan = self.width() / 2, self.height() / 2, self.zoom, self.pan
+
+        def project(lat: float, lon: float) -> QPointF:
+            bx, by = ox + (lon - lon0) * math.cos(mid) * k, oy + (lat1 - lat) * k
+            return QPointF(cx + (bx - cx) * z + pan.x(), cy + (by - cy) * z + pan.y())
+
+        return project, (lat0, lat1, lon0, lon1)
+
+    # ---- view: zoom, pan, fit -----------------------------------------------------------
+    def reset_view(self) -> None:
+        self.zoom, self.pan = 1.0, QPointF(0, 0)
+        self.update()
+
+    def zoom_by(self, factor: float, anchor: QPointF | None = None) -> None:
+        new = max(1.0, min(self.MAX_ZOOM, self.zoom * factor))
+        if new == self.zoom:
+            return
+        a = anchor if anchor is not None else QPointF(self.width() / 2, self.height() / 2)
+        c = QPointF(self.width() / 2, self.height() / 2)
+        ratio = new / self.zoom
+        self.pan = QPointF(a.x() - c.x() - (a.x() - c.x() - self.pan.x()) * ratio,
+                           a.y() - c.y() - (a.y() - c.y() - self.pan.y()) * ratio)
+        self.zoom = new
+        if new == 1.0:
+            self.pan = QPointF(0, 0)
+        self.update()
 
     # ---- painting -----------------------------------------------------------------------
     def paintEvent(self, _ev) -> None:  # noqa: N802
@@ -109,6 +143,8 @@ class MapCanvas(QWidget):
             if not (lat0 <= d.lat <= lat1 and lon0 <= d.lon <= lon1) or d.key in stop_keys:
                 continue
             pt = proj(d.lat, d.lon)
+            if not self.rect().adjusted(-8, -8, 8, 8).contains(pt.toPoint()):
+                continue
             p.setPen(Qt.NoPen)
             p.setBrush(QBrush(QColor("#94a3b8")))
             p.drawEllipse(pt, 3.5, 3.5)
@@ -142,16 +178,22 @@ class MapCanvas(QWidget):
         num_font.setBold(True)
         for idx, s in enumerate(self.stops, start=1):
             pt = proj(s.lat, s.lon)
+            sel = self.selected == idx - 1
+            hov = self._hover is not None and self._hover[2] == f"stop:{idx - 1}"
+            if sel:
+                p.setPen(Qt.NoPen)
+                p.setBrush(QBrush(QColor(11, 110, 168, 70)))
+                p.drawEllipse(pt, 17, 17)
             p.setPen(QPen(QColor("#ffffff"), 2))
-            p.setBrush(QBrush(PRIMARY))
-            p.drawEllipse(pt, 11, 11)
+            p.setBrush(QBrush(QColor("#085a8a") if (sel or hov) else PRIMARY))
+            p.drawEllipse(pt, 12 if (sel or hov) else 11, 12 if (sel or hov) else 11)
             p.setFont(num_font)
             p.setPen(QColor("#ffffff"))
             p.drawText(QRectF(pt.x() - 11, pt.y() - 11, 22, 22), Qt.AlignCenter, str(idx))
             p.setFont(small)
             p.setPen(QColor("#1b2638"))
             p.drawText(pt + QPointF(14, 4), self._name(s))
-            self._hits.append((pt, s, "stop"))
+            self._hits.append((pt, s, f"stop:{idx - 1}"))
         if self.hub:
             pt = proj(self.hub.lat, self.hub.lon)
             p.setPen(QPen(QColor("#ffffff"), 2))
@@ -164,11 +206,17 @@ class MapCanvas(QWidget):
 
         # scale bar (about 5 km)
         a, b = proj(lat0, lon0), proj(lat0, lon0 + 5000 / (111_320 * math.cos(math.radians((lat0 + lat1) / 2))))
+        km = 5.0
+        px = abs(b.x() - a.x())
+        while px > 160 and km > 0.1:
+            km, px = km / 2, px / 2
+        while px < 40:
+            km, px = km * 2, px * 2
         y = self.height() - 14
         p.setPen(QPen(QColor("#475569"), 2))
-        p.drawLine(QPointF(14, y), QPointF(14 + abs(b.x() - a.x()), y))
+        p.drawLine(QPointF(14, y), QPointF(14 + px, y))
         p.setFont(small)
-        p.drawText(QPointF(14, y - 4), "5 km")
+        p.drawText(QPointF(14, y - 4), f"{km:g} km")
         p.end()
 
     @staticmethod
@@ -210,22 +258,77 @@ class MapCanvas(QWidget):
                 best = (d, geo_pt, kind)
         return best
 
+    @staticmethod
+    def _stop_index(kind: str) -> int:
+        return int(kind.split(":")[1]) if kind.startswith("stop:") else -1
+
     def mouseMoveEvent(self, ev) -> None:  # noqa: N802
+        from .. import i18n
+        if self._drag_from is not None and (ev.buttons() & Qt.LeftButton):
+            delta = ev.position() - self._drag_from
+            if self._dragged or abs(delta.x()) + abs(delta.y()) > 4:
+                self._dragged = True
+                self.pan = self.pan + delta
+                self._drag_from = ev.position()
+                self.setCursor(Qt.ClosedHandCursor)
+                self.update()
+            return
         hit = self._near(ev.position())
+        prev = self._hover
+        self._hover = hit
         if hit and hit[2] == "district":
-            self.setToolTip(f"{self._name(hit[1])}\n" + "Click to add as a stop")
+            self.setToolTip(f"{self._name(hit[1])}\n" + i18n.tr("Click to add as a stop"))
+            self.setCursor(Qt.PointingHandCursor)
+        elif hit and hit[2].startswith("stop"):
+            self.setToolTip(f"{self._stop_index(hit[2]) + 1}. {self._name(hit[1])}\n"
+                            + i18n.tr("Click to select, double-click to remove"))
             self.setCursor(Qt.PointingHandCursor)
         elif hit:
             self.setToolTip(self._name(hit[1]))
             self.setCursor(Qt.ArrowCursor)
         else:
-            self.setToolTip("")
-            self.setCursor(Qt.ArrowCursor)
+            self.setToolTip(i18n.tr("Scroll to zoom, drag to move the map"))
+            self.setCursor(Qt.OpenHandCursor)
+        if (prev is None) != (hit is None) or (prev and hit and prev[2] != hit[2]):
+            self.update()
 
     def mousePressEvent(self, ev) -> None:  # noqa: N802
+        if ev.button() == Qt.LeftButton:
+            self._drag_from, self._dragged = ev.position(), False
+
+    def mouseReleaseEvent(self, ev) -> None:  # noqa: N802
+        if ev.button() != Qt.LeftButton:
+            return
+        was_drag = self._dragged
+        self._drag_from, self._dragged = None, False
+        self.setCursor(Qt.OpenHandCursor)
+        if was_drag:
+            return
         hit = self._near(ev.position())
-        if hit and hit[2] == "district" and ev.button() == Qt.LeftButton:
+        if not hit:
+            return
+        if hit[2] == "district":
             self.district_clicked.emit(hit[1])
+        elif hit[2].startswith("stop"):
+            self.stop_clicked.emit(self._stop_index(hit[2]))
+
+    def mouseDoubleClickEvent(self, ev) -> None:  # noqa: N802
+        hit = self._near(ev.position())
+        if hit and hit[2].startswith("stop"):
+            self.stop_removed.emit(self._stop_index(hit[2]))
+        elif not hit and ev.button() == Qt.LeftButton:
+            self.zoom_by(2.0, ev.position())
+
+    def wheelEvent(self, ev) -> None:  # noqa: N802
+        steps = ev.angleDelta().y() / 120.0
+        if steps:
+            self.zoom_by(1.25 ** steps, ev.position())
+            ev.accept()
+
+    def leaveEvent(self, _ev) -> None:  # noqa: N802
+        if self._hover is not None:
+            self._hover = None
+            self.update()
 
 
 class _PlanWorker(QThread):
@@ -288,6 +391,7 @@ class RouteTab(QWidget):
         self.stop_table = DataTable([Column("n", "#", 40, "right"), Column("label", "Stop", stretch=True)],
                                     "Add stops, or click districts on the map.", sortable=False)
         self.stop_table.setMinimumHeight(130)
+        self.stop_table.table.itemSelectionChanged.connect(self._sync_selection)
         ll.addWidget(self.stop_table, 1)
         mv = QHBoxLayout()
         self.up = QPushButton("Move up")
@@ -340,6 +444,8 @@ class RouteTab(QWidget):
         ml.setContentsMargins(6, 6, 6, 6)
         self.canvas = MapCanvas()
         self.canvas.district_clicked.connect(self.add_stop)
+        self.canvas.stop_clicked.connect(self.select_stop)
+        self.canvas.stop_removed.connect(self.remove_stop)
         ml.addWidget(self.canvas, 1)
         lbl_row = QHBoxLayout()
         self.labels = QCheckBox("Show district names")
@@ -349,6 +455,14 @@ class RouteTab(QWidget):
         self.note.setObjectName("muted")
         lbl_row.addWidget(self.labels)
         lbl_row.addWidget(self.note, 1)
+        self.zoom_in_btn, self.zoom_out_btn = QPushButton("+"), QPushButton("−")
+        for b, f in ((self.zoom_out_btn, 0.8), (self.zoom_in_btn, 1.25)):
+            b.setFixedWidth(34)
+            b.clicked.connect(lambda _=False, f=f: self.canvas.zoom_by(f))
+        self.fit_btn = QPushButton("Fit map")
+        self.fit_btn.clicked.connect(self.canvas.reset_view)
+        for b in (self.zoom_out_btn, self.zoom_in_btn, self.fit_btn):
+            lbl_row.addWidget(b)
         ml.addLayout(lbl_row)
         rl.addWidget(mapbox, 3)
 
@@ -378,6 +492,15 @@ class RouteTab(QWidget):
         split.setStretchFactor(0, 3)
         split.setStretchFactor(1, 7)
         self.recompute()
+        app = QApplication.instance()
+        if app is not None:
+            app.aboutToQuit.connect(self.stop_worker)
+
+    def stop_worker(self) -> None:
+        """Never leave a network request running when the program closes."""
+        w = self._worker
+        if w is not None and w.isRunning():
+            w.wait(4000)
 
     @staticmethod
     def _h(text: str) -> QLabel:
@@ -394,10 +517,13 @@ class RouteTab(QWidget):
 
     def add_stop(self, point: geo.Point) -> None:
         self.stops.append(point)
+        self.canvas.reset_view()   # show the whole route again
         self.recompute()
 
     def clear_stops(self) -> None:
         self.stops = []
+        self.canvas.selected = None
+        self.canvas.reset_view()
         self.recompute()
 
     def _selected_index(self) -> int | None:
@@ -414,10 +540,22 @@ class RouteTab(QWidget):
 
     def remove_selected(self) -> None:
         i = self._selected_index()
-        if i is None:
-            return
-        del self.stops[i]
-        self.recompute()
+        if i is not None:
+            self.remove_stop(i)
+
+    def remove_stop(self, i: int) -> None:
+        if 0 <= i < len(self.stops):
+            del self.stops[i]
+            self.canvas.selected = None
+            self.recompute()
+
+    def select_stop(self, i: int) -> None:
+        if 0 <= i < len(self.stops):
+            self.stop_table.table.selectRow(i)
+
+    def _sync_selection(self) -> None:
+        self.canvas.selected = self._selected_index()
+        self.canvas.update()
 
     def sort_shortest(self) -> None:
         if len(self.stops) > 1:
@@ -451,6 +589,10 @@ class RouteTab(QWidget):
         QApplication.restoreOverrideCursor()
         self._worker = None
         if isinstance(result, Exception):
+            self._pending = False
+            self.canvas.plan = None
+            self.canvas.update()
+            self.note.setText("")
             warn(self, "Could not plan the route", str(result))
             return
         if self._pending:

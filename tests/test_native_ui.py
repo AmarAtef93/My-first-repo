@@ -759,6 +759,17 @@ class NativeUiTests(unittest.TestCase):
         finally:
             conn.close()
 
+    @staticmethod
+    def _wait_sidebar(win) -> None:
+        from PySide6.QtTest import QTest
+        for _ in range(60):
+            target = win.COLLAPSED_WIDTH if win.sidebar_collapsed else win.EXPANDED_WIDTH
+            anim = getattr(win, "_side_anim", None)
+            if win.side.width() == target and (anim is None or anim.state() == anim.State.Stopped):
+                break
+            QTest.qWait(50)
+        QTest.qWait(30)
+
     def test_04l_side_panel_collapses_and_expands_and_is_remembered(self) -> None:
         import json
         from PySide6.QtTest import QTest
@@ -770,7 +781,7 @@ class NativeUiTests(unittest.TestCase):
         # the Ctrl+B action and the top-bar button both toggle it
         self.assertTrue(any(a.shortcut().toString() == "Ctrl+B" for a in win.actions()))
         win.menu_btn.click()
-        QTest.qWait(400)
+        self._wait_sidebar(win)
         self.assertTrue(win.sidebar_collapsed)
         self.assertEqual(win.side.width(), win.COLLAPSED_WIDTH)
         for b in win.nav.values():
@@ -790,7 +801,7 @@ class NativeUiTests(unittest.TestCase):
         win2.close()
         # expand again: labels and count pills come back
         win.toggle_sidebar()
-        QTest.qWait(400)
+        self._wait_sidebar(win)
         self.assertFalse(win.sidebar_collapsed)
         self.assertEqual(win.side.width(), win.EXPANDED_WIDTH)
         self.assertTrue(win.nav["patients"].text_label.isVisibleTo(win))

@@ -455,6 +455,15 @@ def init_db() -> None:
                 value TEXT NOT NULL
             );
         """)
+        # "Not a duplicate": an alert the staff cleared for one patient (it returns if the name or phone changes)
+        conn.execute("""
+            CREATE TABLE IF NOT EXISTS patient_duplicate_dismissals (
+                pin TEXT PRIMARY KEY,
+                signature TEXT NOT NULL DEFAULT '',
+                dismissed_at REAL NOT NULL,
+                dismissed_by TEXT NOT NULL DEFAULT ''
+            );
+        """)
         conn.execute("""
             CREATE TABLE IF NOT EXISTS homecare_patient_targets (
                 patient_pin TEXT NOT NULL,
@@ -939,7 +948,7 @@ def reconcile_multi_visit_packages(conn: sqlite3.Connection | None = None) -> di
         placeholders = ",".join("?" for _ in pkg_catalog)
         rows = conn.execute(
             f"""
-            SELECT id, patient_pin, service_code, visit_date, amount, amount_paid, package_id, package_total_amount
+            SELECT id, patient_pin, service_code, visit_date, amount, amount_paid, remaining_amount, package_id, package_total_amount
             FROM clinical_visits
             WHERE UPPER(TRIM(service_code)) IN ({placeholders})
             ORDER BY patient_pin ASC, UPPER(TRIM(service_code)) ASC, visit_date ASC, id ASC
@@ -970,6 +979,10 @@ def reconcile_multi_visit_packages(conn: sqlite3.Connection | None = None) -> di
                     else:
                         visit_amt = unit_amt
                     paid = float(v["amount_paid"] or 0.0)
+                    # A visit that was already settled stays settled: splitting a package price into per-visit amounts
+                    # leaves a few piasters of rounding on the last visit, which must not show up as an unpaid balance.
+                    if float(v["remaining_amount"] or 0.0) < 1.0:
+                        paid = visit_amt
                     if paid > visit_amt:
                         paid = visit_amt
                     rem = max(0.0, round(visit_amt - paid, 2))

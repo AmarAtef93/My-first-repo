@@ -1835,6 +1835,311 @@ class NativeUiTests(unittest.TestCase):
         tab.proc.setCurrentIndex(0)
         tab.clear_stops()
 
+    def test_04t_merge_request_with_visit_or_patient_settled_balances_and_statement_list(self) -> None:
+        import db_core
+        from native_ui import details, merge_flows
+        from native_ui import widgets as W
+
+        # ---- merge a request with an existing visit (imported / earlier record)
+        db.add_physio_patient("MRG-V-1", "Merge Visit Person", 10, "nursing", "01077778888", "", "")
+        staff_id = next(s["id"] for s in data.staff("nursing"))
+        conn = db.get_connection()
+        with conn:
+            cur = conn.execute(
+                "INSERT INTO clinical_visits (patient_pin, doctor_id, visit_date, next_visit_date, notes, created_at, service_type, "
+                "receipt_number, amount, payment_method, amount_paid, remaining_amount, duty_status) "
+                "VALUES ('MRG-V-1', ?, '2026-11-02', '2026-11-02', '', 0, 'nursing', 'MRG-R-1', 700, 'Cash', 700, 0, 'Completed')",
+                (staff_id,))
+            visit_id = cur.lastrowid
+        conn.close()
+        placeholder = db.create_request({"patient_pin": "MRG-V-1", "service_type": "nursing", "status": "arranging"})
+        conn = db.get_connection()
+        with conn:
+            conn.execute("UPDATE hc_requests SET status = 'done', visit_id = ?, is_legacy = 1 WHERE id = ?", (visit_id, placeholder["id"]))
+        conn.close()
+        req = db.create_request({"patient_pin": "MRG-V-1", "service_type": "nursing", "status": "arranging"})
+        res = db.link_request_to_visit(req["id"], visit_id)
+        got = db.get_request(req["id"])
+        self.assertEqual((got["status"], got["visit_id"], got["receipt_number"], got["assigned_staff_id"]), ("done", visit_id, "MRG-R-1", staff_id))
+        self.assertEqual(float(got["total_amount"]), 700.0)
+        self.assertEqual(res["removed"], [placeholder["id"]])
+        self.assertIsNone(db.get_request(placeholder["id"]))           # no double counting
+        conn = db.get_connection()
+        linked = conn.execute("SELECT request_id FROM clinical_visits WHERE id = ?", (visit_id,)).fetchone()[0]
+        n_visits = conn.execute("SELECT COUNT(*) FROM clinical_visits WHERE patient_pin = 'MRG-V-1'").fetchone()[0]
+        conn.close()
+        self.assertEqual((linked, n_visits), (req["id"], 1))
+        # guards
+        with self.assertRaises(ValueError):
+            db.link_request_to_visit(req["id"], visit_id)              # already completed
+        db.add_physio_patient("WA-0100123456", "Temp Person", 10, "nursing", "0100123456", "", "")
+        tmp_req = db.create_request({"patient_pin": "WA-0100123456", "service_type": "nursing", "status": "arranging"})
+        with self.assertRaises(ValueError):
+            db.link_request_to_visit(tmp_req["id"], visit_id)          # temporary PIN first
+        db.add_physio_patient("MRG-V-2", "Other Person", 10, "nursing", "01099990000", "", "")
+        other = db.create_request({"patient_pin": "MRG-V-2", "service_type": "nursing", "status": "arranging"})
+        with self.assertRaises(ValueError):
+            db.link_request_to_visit(other["id"], visit_id)            # a different patient's visit
+        with self.assertRaises(ValueError):
+            db.link_request_to_visit(other["id"], 99999999)
+        self.assertTrue(any(e["action"] == "merge" for e in db_core.query_audit_events(record_type="request", limit=40)))
+
+        # ---- the picker lists this patient's visits (and others on request)
+        req2 = db.create_request({"patient_pin": "MRG-V-1", "service_type": "nursing", "status": "arranging"})
+        dlg = merge_flows.VisitPickerDialog(None, {**db.get_request(req2["id"])})
+        self.assertEqual([r["id"] for r in dlg.table.rows], [visit_id])
+        dlg.same.setChecked(False)
+        self.assertGreater(len(dlg.table.rows), 1)
+        dlg.search.setText("MRG-R-1")
+        self.assertEqual([r["id"] for r in dlg.table.rows], [visit_id])
+
+        # ---- the panel offers both merges; the patient merge goes through the same flow
+        panel = self.win.details
+        panel.show_entity("request", req2["id"], {})
+        from PySide6.QtWidgets import QPushButton
+        labels = [b.text() for b in panel.body.findChildren(QPushButton)]
+        self.assertIn("Merge with registered patient…", labels)
+        self.assertIn("Merge with a visit…", labels)
+        panel.show_entity("request", req["id"], {})                    # done and linked: no visit merge any more
+        labels = [b.text() for b in panel.body.findChildren(QPushButton)]
+        self.assertNotIn("Merge with a visit…", labels)
+        panel.show_entity("patient", "", {"patient_pin": "MRG-V-1"})
+        self.assertIn("Merge into another patient…", [b.text() for b in panel.body.findChildren(QPushButton)])
+        # merge a temporary patient into a registered one through the shared flow
+        orig_choice, orig_confirm = merge_flows.ask_choice, merge_flows.confirm
+        self.addCleanup(lambda: (setattr(merge_flows, "ask_choice", orig_choice), setattr(merge_flows, "confirm", orig_confirm)))
+        merge_flows.ask_choice = lambda *a, **k: "MRG-V-1"
+        merge_flows.confirm = lambda *a, **k: True
+        self.assertEqual(merge_flows.merge_patient_into_registered(None, "WA-0100123456"), "MRG-V-1")
+        self.assertEqual(db.get_request(tmp_req["id"])["patient_pin"], "MRG-V-1")
+        panel.close_panel()
+
+        # ---- the patient statement list has only patients with a hospital PIN
+        rep = self._screen("reports")
+        rep.refresh()
+        pins = [rep.pat.itemData(i) for i in range(rep.pat.count())]
+        self.assertTrue(pins)
+        self.assertFalse(any(str(p).upper().startswith("WA-") for p in pins))
+        self.assertIn("MRG-V-1", pins)
+
+        # ---- Daily schedule: edit the visit behind a row
+        import datetime
+        from native_ui.screens import reports as reports_mod
+        today = datetime.date.today().isoformat()
+        sch = db.create_request({"patient_pin": "MRG-V-1", "service_type": "nursing", "status": "arranging",
+                                 "assigned_staff_id": staff_id, "scheduled_at": today})
+        conn = db.get_connection()
+        with conn:
+            conn.execute("UPDATE hc_requests SET scheduled_time = '11:45' WHERE id = ?", (sch["id"],))
+        conn.close()
+        rep.tabs.setCurrentWidget(rep.t_sched) if hasattr(rep, "t_sched") else None
+        tab = next(t for t in (rep.tabs.widget(i) for i in range(rep.tabs.count())) if getattr(t, "file_stem", "") == "daily_schedule")
+        rep.tabs.setCurrentWidget(tab)
+        tab.refresh()
+        self.assertTrue(tab.edit_btn.isVisibleTo(tab))
+        row = next(r for r in tab._tables[0].rows if r["request"] == sch["id"])
+        self.assertEqual(row["time"], "11:45")
+        self.assertNotEqual(row["clinician"], "Unassigned")               # the clinician name now comes through
+        tab._tables[0].table.selectRow(tab._tables[0].rows.index(row))
+        self.assertEqual(tab.selected_request_id(), sch["id"])
+        opened = []
+
+        class _Stub:
+            def __init__(self, parent, req):
+                opened.append(req["id"])
+
+            def exec(self):
+                return True
+        orig = reports_mod.EditRequestDialog
+        reports_mod.EditRequestDialog = _Stub
+        self.addCleanup(lambda: setattr(reports_mod, "EditRequestDialog", orig))
+        tab.edit_selected()
+        self.assertEqual(opened, [sch["id"]])
+        self.assertFalse(rep.tabs.widget(0).edit_btn.isVisibleTo(rep.tabs.widget(0)) and rep.tabs.widget(0).file_stem != "daily_schedule")
+        # request ids stay unique after a delete
+        a1 = db.create_request({"patient_pin": "MRG-V-1", "service_type": "nursing"})
+        db.batch_update_requests([sch["id"]], {"action": "delete"})
+        a2 = db.create_request({"patient_pin": "MRG-V-1", "service_type": "nursing"})
+        self.assertNotEqual(a1["id"], a2["id"])
+
+    def test_04u_staff_excel_import_duplicate_alert_sop_search_route_from_schedule_and_table_fit(self) -> None:
+        import datetime
+        from openpyxl import Workbook
+        from native_ui import geo, sop, staff_import
+        from native_ui.screens import route_view
+        from native_ui.widgets import Column, DataTable
+        from PySide6.QtTest import QTest
+
+        # ---- staff directory: Excel import (dry run, then apply)
+        out = tempfile.mkdtemp(prefix="sgh_staff_")
+        self.addCleanup(lambda: shutil.rmtree(out, ignore_errors=True))
+        path = os.path.join(out, "staff.xlsx")
+        wb = Workbook()
+        ws = wb.active
+        ws.append(["Staff list October"])
+        ws.append(["Employee ID", "English Name", "Arabic Name", "Job Title", "Department", "Section", "Service"])
+        existing = db.get_connection().execute("SELECT id, name, position FROM hc_staff_master LIMIT 1").fetchone()
+        ws.append([float(existing["id"]) if str(existing["id"]).isdigit() else existing["id"], "", "اسم عربي للاختبار", "Senior Test Nurse", "", "", ""])
+        ws.append(["ZZ-IMP-1", "Imported Test Nurse", "ممرض الاختبار", "Nurse", "Nursing", "OPD", "Nursing"])
+        ws.append(["ZZ-IMP-2", "", "", "", "", "", ""])                   # no name: skipped
+        ws.append(["ZZ-IMP-3", "Bad Service", "", "", "", "", "Plumbing"])  # unknown service: skipped
+        ws.append(["ZZ-IMP-1", "Same Id Twice", "", "", "", "", ""])      # duplicate id in the file: skipped
+        wb.save(path)
+        rows, problems = staff_import.read_rows(path)
+        self.assertEqual(problems, [])
+        before = db.get_connection().execute("SELECT COUNT(*) FROM hc_staff_master").fetchone()[0]
+        result = staff_import.plan(rows)
+        self.assertEqual(len(result["new"]), 1)
+        self.assertEqual(len(result["updated"]), 1)
+        self.assertEqual(len(result["invalid"]), 3)
+        self.assertEqual(db.get_connection().execute("SELECT COUNT(*) FROM hc_staff_master").fetchone()[0], before)   # dry run
+        upd = result["updated"][0]
+        self.assertEqual(set(upd["changes"]), {"arabic_name", "position"})   # blank cells change nothing
+        summary = staff_import.apply(result, "staff.xlsx")
+        self.assertEqual((summary["added"], summary["updated"]), (1, 1))
+        self.assertTrue(summary["backup"])
+        conn = db.get_connection()
+        new = conn.execute("SELECT * FROM hc_staff_master WHERE id = 'ZZ-IMP-1'").fetchone()
+        old = conn.execute("SELECT * FROM hc_staff_master WHERE id = ?", (existing["id"],)).fetchone()
+        conn.close()
+        self.assertEqual((new["name"], new["service_type"], new["arabic_name"]), ("Imported Test Nurse", "nursing", "ممرض الاختبار"))
+        self.assertEqual((old["name"], old["position"]), (existing["name"], "Senior Test Nurse"))   # name was blank: kept
+        again = staff_import.plan(staff_import.read_rows(path)[0])
+        self.assertEqual((len(again["new"]), len(again["updated"])), (0, 0))                       # idempotent
+        self.assertEqual(staff_import.export_xlsx(os.path.join(out, "export.xlsx")), before + 1)
+        self.assertEqual(staff_import.read_rows(os.path.join(out, "export.xlsx"))[1], [])
+        nohdr = os.path.join(out, "nohdr.xlsx")
+        w2 = Workbook()
+        w2.active.append(["foo", "bar"])
+        w2.save(nohdr)
+        self.assertTrue(staff_import.read_rows(nohdr)[1])
+        tools = self._screen("tools")
+        tools.tabs.setCurrentWidget(tools.staff)
+        tools.staff.refresh()
+        self.assertTrue(tools.staff.import_btn.isEnabled())
+        self.assertIn("ZZ-IMP-1", [r["id"] for r in tools.staff.table.rows])
+        self.assertTrue(any(r["arabic_name"] for r in tools.staff.table.rows))
+
+        # ---- possible duplicates: clear the alert per patient (it comes back if the name or phone changes)
+        db.add_physio_patient("DUP-A-1", "Duplicate Alert Person", 5, "nursing", "01234500011", "", "")
+        db.add_physio_patient("DUP-A-2", "Duplicate Alert Person", 5, "nursing", "01234500012", "", "")
+        log = {p["pin"]: p for p in db.get_patient_data_log()["patients"]}
+        self.assertTrue(log["DUP-A-1"]["is_potential_duplicate"] and log["DUP-A-2"]["is_potential_duplicate"])
+        db.clear_duplicate_alert(["DUP-A-1"])
+        log = {p["pin"]: p for p in db.get_patient_data_log()["patients"]}
+        self.assertFalse(log["DUP-A-1"]["is_potential_duplicate"])
+        self.assertTrue(log["DUP-A-1"]["duplicate_alert_cleared"])
+        self.assertTrue(log["DUP-A-2"]["is_potential_duplicate"])                                   # per patient
+        pats = self._screen("patients")
+        pats.refresh()
+        self.assertTrue(any(r["pin"] == "DUP-A-1" and r["duplicate_alert_cleared"] for r in pats._all))
+        pats.filter.setCurrentIndex(pats.filter.findData("duplicates"))
+        pats._filter()
+        pats.table.table.selectRow(next(i for i, r in enumerate(pats.table.rows) if r["pin"] == "DUP-A-2"))
+        self.assertTrue(pats.clear_btn.isEnabled())
+        pats._clear_alert()
+        log = {p["pin"]: p for p in db.get_patient_data_log()["patients"]}
+        self.assertFalse(log["DUP-A-2"]["is_potential_duplicate"])
+        db.update_physio_patient("DUP-A-2", "DUP-A-2", "Duplicate Alert Person", 5, phone="01234500012", name_ar="")
+        self.assertFalse({p["pin"]: p for p in db.get_patient_data_log()["patients"]}["DUP-A-2"]["is_potential_duplicate"])
+        db.update_physio_patient("DUP-A-2", "DUP-A-2", "Duplicate  Alert Person ", 5, phone="01234500012", name_ar="")   # same signature
+        db.add_physio_patient("DUP-A-3", "Duplicate Alert Person", 5, "nursing", "01234500013", "", "")                # a new look-alike
+        log = {p["pin"]: p for p in db.get_patient_data_log()["patients"]}
+        self.assertTrue(log["DUP-A-3"]["is_potential_duplicate"])
+        db.restore_duplicate_alert(["DUP-A-1"])
+        self.assertTrue({p["pin"]: p for p in db.get_patient_data_log()["patients"]}["DUP-A-1"]["is_potential_duplicate"])
+        self.assertTrue(any(e["action"] == "clear_duplicate_alert" for e in __import__("db_core").query_audit_events(record_type="patient", limit=60)))
+
+        # ---- Clinical SOP: every pathway is listed, and the search looks through all of them
+        soptab = tools.sop
+        self.assertEqual(set(soptab.chip_btns), {k for k, _n, _s in sop.PATHWAYS})
+        self.assertGreaterEqual(len(soptab.chip_btns), 8)
+        self.assertIn("reschedule", soptab.chip_btns)
+        soptab.select("routine_visit")
+        soptab.search.setText("")
+        self.assertEqual(len(soptab.table.rows), len(sop.pathway("routine_visit")["steps"]))
+        soptab.search.setText("sterile")
+        hits = soptab.table.rows
+        self.assertGreater(len({r["pathway_key"] for r in hits}), 1)                                 # found in several pathways
+        soptab.all_box.setChecked(False)
+        self.assertTrue(all(r["pathway_key"] == "routine_visit" for r in soptab.table.rows))
+        soptab.all_box.setChecked(True)
+        soptab.search.setText("")
+        self.assertTrue(soptab.table.table.wordWrap())
+
+        # ---- route map: load the day's visits, with distance labels on the legs
+        d = {p.key: p for p in geo.district_points()}
+        db.add_physio_patient("RT-SCH-1", "Route Schedule One", 5, "nursing", "01311111111", "Smouha", "")
+        db.add_physio_patient("RT-SCH-2", "Route Schedule Two", 5, "physio", "01322222222", "Miami", "")
+        db.add_physio_patient("RT-SCH-3", "Route Schedule Three", 5, "nursing", "01333333333", "East Coast", "")
+        day = (datetime.date.today() + datetime.timedelta(days=40)).isoformat()
+        staff_id = next(s["id"] for s in data.staff("nursing"))
+        made = []
+        for pin, svc, tm in (("RT-SCH-2", "physio", "13:00"), ("RT-SCH-1", "nursing", "09:30"), ("RT-SCH-3", "nursing", "10:00")):
+            r = db.create_request({"patient_pin": pin, "service_type": svc, "status": "arranging", "assigned_staff_id": staff_id, "scheduled_at": day})
+            conn = db.get_connection()
+            with conn:
+                conn.execute("UPDATE hc_requests SET scheduled_time = ? WHERE id = ?", (tm, r["id"]))
+            conn.close()
+            made.append(r["id"])
+        found, missing = route_view.schedule_stops(day)
+        self.assertEqual([p.key for _r, p, _pw in found], ["Smouha", "Miami"])                      # in visit-time order
+        self.assertEqual([m["patient_pin"] for m in missing], ["RT-SCH-3"])                          # East Coast is not on the map
+        self.assertEqual([pw for _r, _p, pw in found], ["routine_visit", "physiotherapy"])
+        self.assertEqual(route_view.schedule_stops(day, "no-such-staff")[0], [])
+        tab = tools.route
+        tools.tabs.setCurrentWidget(tab)
+        tab.model_box.setCurrentIndex(tab.model_box.findData("haversine"))
+        tab.clear_stops()
+        orig = route_view.ScheduleLoadDialog
+        self.addCleanup(lambda: setattr(route_view, "ScheduleLoadDialog", orig))
+
+        class _Stub:
+            def __init__(self, parent):
+                from PySide6.QtWidgets import QCheckBox, QComboBox
+                from PySide6.QtCore import QDate
+                from PySide6.QtWidgets import QDateEdit
+                self.date = QDateEdit(QDate.fromString(day, "yyyy-MM-dd"))
+                self.staff = QComboBox()
+                self.staff.addItem("All", "")
+                self.replace = QCheckBox()
+                self.replace.setChecked(True)
+                self.sort = QCheckBox()
+                self.sort.setChecked(False)
+
+            def exec(self):
+                return True
+        route_view.ScheduleLoadDialog = _Stub
+        warns = []
+        orig_warn = route_view.warn
+        route_view.warn = lambda *a, **k: warns.append(a)
+        self.addCleanup(lambda: setattr(route_view, "warn", orig_warn))
+        tab.load_from_schedule()
+        self.assertEqual([s.key for s in tab.stops], ["Smouha", "Miami"])
+        self.assertEqual(tab.stop_procs, ["routine_visit", "physiotherapy"])
+        self.assertEqual(len(tab.canvas.leg_notes), len(tab.plan.legs))
+        self.assertIn("km", tab.canvas.leg_notes[0])
+        self.assertIn("without a mapped district", tab.note.text())
+        tab.canvas.grab()
+        tab.clear_stops()
+
+        # ---- tables: the columns share the width (the name column no longer swallows it all)
+        table = DataTable([Column("a", "A", 100), Column("name", "Name", stretch=True), Column("b", "B", 100),
+                           Column("c", "C", 100)], "x")
+        table.resize(1400, 200)
+        table.show()
+        QTest.qWait(30)
+        table._autofit()
+        widths = [table.table.columnWidth(i) for i in range(4)]
+        self.assertLess(max(widths) / min(widths), 2.2)                                              # proportional, no huge gap
+        self.assertLessEqual(sum(widths), table.table.viewport().width())
+        self.assertFalse(table.table.horizontalScrollBar().isVisible())
+        table.table.setColumnWidth(0, 300)                                                           # a manual resize is kept
+        table.resize(1300, 200)
+        QTest.qWait(30)
+        self.assertEqual(table.table.columnWidth(0), 300)
+        table.close()
+
     def test_04j_patient_merge_hub_filters_preview_backup_audit_and_atomic_merge(self) -> None:
         import db_core
         from native_ui.screens import patients as pat_mod

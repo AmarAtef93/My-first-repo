@@ -128,6 +128,7 @@ def _patient(value: str, row: dict) -> dict[str, Any]:
     visits = _q(_VISIT_SQL + " WHERE v.patient_pin = ? ORDER BY v.visit_date DESC, v.id DESC LIMIT 25", (pin,))
     reqs = _q(_REQ_SQL + " WHERE r.patient_pin = ? ORDER BY r.created_at DESC LIMIT 25", (pin,))
     return {"kind": "patient", "title": p.get("name") or pin, "subtitle": pin, "facts": facts,
+            "context": {"pin": pin},
             "tables": [("Recent visits", _visit_cols(patient=False), visits),
                        ("Requests", _request_cols(patient=False), reqs)], "links": []}
 
@@ -254,6 +255,7 @@ def _request(value: str, row: dict) -> dict[str, Any]:
             x["when"] = (_day(x["scheduled_at"]) + " " + str(x["scheduled_time"] or "")).strip()
         facts.append(("Visit schedule", f"visit {r.get('schedule_seq')} of {r.get('schedule_total')}"))
     return {"kind": "request", "title": rid, "subtitle": data.service_name(r["service_type"]), "facts": facts,
+            "context": {"id": rid, "pin": r.get("patient_pin") or "", "status": r["status"], "visit_id": r.get("visit_id")},
             "tables": ([("Visit schedule", [Column("visit_no", "Visit #", 60), Column("id", "Request", 120),
                                             Column("when", "Visit date", 125),
                                             Column("status", "Status", 80, fmt=lambda v, r: str(v or "").replace("_", " ").title())],
@@ -338,6 +340,52 @@ class DetailPanel(QFrame):
         if self._current is not None and self.isVisible():
             self._render()
 
+    # ---- merge actions
+    def _add_actions(self, lay: QVBoxLayout, model: dict) -> None:
+        ctx = model.get("context")
+        if not ctx:
+            return
+        buttons: list[tuple[str, Any]] = []
+        if model["kind"] == "request":
+            buttons.append(("Merge with registered patient…", lambda: self._merge_patient(ctx["pin"], ctx["id"])))
+            if not (ctx["status"] == "done" and ctx.get("visit_id")):
+                buttons.append(("Merge with a visit…", lambda: self._merge_visit(ctx["id"])))
+        elif model["kind"] == "patient":
+            buttons.append(("Merge into another patient…", lambda: self._merge_patient(ctx["pin"], "")))
+        if not buttons:
+            return
+        row = QHBoxLayout()
+        row.setSpacing(6)
+        for text, fn in buttons:
+            b = QPushButton(text)
+            b.clicked.connect(lambda _=False, fn=fn: self.request_action(fn))
+            row.addWidget(b)
+        row.addStretch(1)
+        lay.addLayout(row)
+
+    def request_action(self, fn) -> None:
+        """Run a merge after the click has finished (the panel is rebuilt afterwards)."""
+        from PySide6.QtCore import QTimer
+        QTimer.singleShot(0, fn)
+
+    def _merge_patient(self, pin: str, request_id: str) -> None:
+        from .merge_flows import merge_patient_into_registered
+        target = merge_patient_into_registered(self, pin)
+        if not target:
+            return
+        BUS.data_changed.emit()
+        if request_id:
+            self.show_entity("request", request_id, {}, push=False)
+        else:
+            self.show_entity("patient", "", {"patient_pin": target}, push=False)
+
+    def _merge_visit(self, request_id: str) -> None:
+        from .merge_flows import merge_request_with_visit
+        req = db.get_request(request_id)
+        if req and merge_request_with_visit(self, req):
+            BUS.data_changed.emit()
+            self.show_entity("request", request_id, {}, push=False)
+
     # ---- drawing
     def _render(self) -> None:
         kind, value, row = self._current
@@ -378,6 +426,7 @@ class DetailPanel(QFrame):
                 btn.clicked.connect(lambda _=False, k=k, v=v, extra=extra: self.request(k, v, extra))
                 chips.addWidget(btn, i // 2, i % 2)
             lay.addLayout(chips)
+        self._add_actions(lay, model)
         grid = QGridLayout()
         grid.setHorizontalSpacing(10)
         grid.setVerticalSpacing(5)

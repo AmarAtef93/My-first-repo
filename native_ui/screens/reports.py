@@ -15,7 +15,9 @@ from PySide6.QtWidgets import (
     QVBoxLayout, QWidget,
 )
 
+import db
 from .. import data, privacy, reporting, i18n
+from ..dialogs import EditRequestDialog
 from ..widgets import Column, DataTable, card, title_row, warn
 from .base import Screen
 
@@ -76,9 +78,14 @@ class ReportTab(QWidget):
         self.pdf.clicked.connect(lambda: self._export("pdf"))
         self.print_btn = QPushButton("Print")
         self.print_btn.clicked.connect(self._print)
-        for b in (self.excel, self.pdf, self.print_btn):
+        self.edit_btn = QPushButton("Edit visit…")
+        self.edit_btn.setToolTip("Change the clinician, date, time, receipt or patient details of the selected visit")
+        self.edit_btn.clicked.connect(self.edit_selected)
+        self.edit_btn.setVisible(file_stem == "daily_schedule")
+        for b in (self.edit_btn, self.excel, self.pdf, self.print_btn):
             bar.addWidget(b)
         lay.addLayout(bar)
+        self._tables: list = []
 
         self.subtitle = QLabel("")
         self.subtitle.setObjectName("muted")
@@ -105,7 +112,29 @@ class ReportTab(QWidget):
             return
         self._show(self.report)
 
+    def selected_request_id(self) -> str:
+        for t in self._tables:
+            row = t.selected_row()
+            if row and str(row.get("request") or "").startswith("REQ"):
+                return str(row["request"])
+        return ""
+
+    def edit_selected(self) -> None:
+        """Edit the request behind the selected row (daily schedule)."""
+        rid = self.selected_request_id()
+        if not rid:
+            warn(self, "Nothing selected", "Select a visit first.")
+            return
+        req = db.get_request(rid)
+        if not req:
+            warn(self, "Not found", f"Request {rid} no longer exists.")
+            return
+        if EditRequestDialog(self, {**req}).exec():
+            self.owner.changed.emit()
+            self.refresh()
+
     def _clear(self) -> None:
+        self._tables = []
         while self.body_lay.count():
             item = self.body_lay.takeAt(0)
             if item.widget():
@@ -144,6 +173,9 @@ class ReportTab(QWidget):
                     for i, (k, t, kind) in enumerate(sec.columns)]
             table = DataTable(cols, "No data for this selection.")
             table.set_rows(list(sec.rows) + ([sec.totals] if sec.totals else []))
+            self._tables.append(table)
+            if self.file_stem == "daily_schedule":
+                table.table.doubleClicked.connect(lambda *_: self.edit_selected())
             # fixed height: the page scrolls instead of squeezing the tables on top of each other
             table.setFixedHeight(min(380, 48 + 30 * (len(sec.rows) + (1 if sec.totals else 0)) + 6))
             lay.addWidget(table)
@@ -239,7 +271,7 @@ class ReportsScreen(Screen):
     def _statement(self) -> reporting.Report:
         idx = self.pat.currentIndex()
         pin = self.pat.itemData(idx) if idx >= 0 and self.pat.itemText(idx) == self.pat.currentText() else None
-        if not pin:
+        if not pin or str(pin).upper().startswith("WA-"):
             return reporting.Report("statement", "Patient statement", "Choose a patient to see their statement.",
                                     sections=[], landscape=False)
         return reporting.patient_statement(str(pin))
@@ -249,6 +281,8 @@ class ReportsScreen(Screen):
         self.pat.blockSignals(True)
         self.pat.clear()
         for p in data.patients():
+            if str(p["pin"]).upper().startswith("WA-"):      # statements are only for patients with a hospital PIN
+                continue
             self.pat.addItem(f"{p['name']}  ({p['pin']})", p["pin"])
         comp = QCompleter(self.pat.model(), self.pat)
         comp.setCaseSensitivity(Qt.CaseInsensitive)

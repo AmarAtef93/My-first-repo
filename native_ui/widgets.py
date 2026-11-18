@@ -16,6 +16,7 @@ from PySide6.QtWidgets import (
 class _Bus(QObject):
     """Any table anywhere tells the main window "show me details of this patient / clinician / ..."."""
     entity_requested = Signal(str, str, object)   # kind, value, the clicked row
+    data_changed = Signal()                       # something was merged or edited outside a screen: refresh everything
 
 
 BUS = _Bus()
@@ -76,12 +77,15 @@ class DataTable(QWidget):
         # Qt's default indicator (column 0, descending) would silently re-order every list; keep the query's order
         # until the user clicks a header.
         hdr.setSortIndicator(-1, Qt.AscendingOrder)
+        # Every column can be resized by hand. Until the user does, the columns share the width in proportion, so a
+        # wide name column does not leave the other data squeezed together at the far end of the row.
+        self._user_sized = False
+        self._fitting = False
+        hdr.setStretchLastSection(False)
         for i, c in enumerate(self.columns):
-            if c.stretch:
-                hdr.setSectionResizeMode(i, QHeaderView.Stretch)
-            else:
-                hdr.setSectionResizeMode(i, QHeaderView.Interactive)
-                self.table.setColumnWidth(i, c.width or 110)
+            hdr.setSectionResizeMode(i, QHeaderView.Interactive)
+            self.table.setColumnWidth(i, self._base_width(c))
+        hdr.sectionResized.connect(self._section_resized)
         hdr.setDefaultAlignment(Qt.AlignLeading | Qt.AlignVCenter)
         for i, c in enumerate(self.columns):  # header text lines up with its column
             hi = self.table.horizontalHeaderItem(i)
@@ -98,6 +102,47 @@ class DataTable(QWidget):
         self._stack = stack
         stack.addWidget(self.table)
         stack.addWidget(self.empty)
+
+    @staticmethod
+    def _base_width(col: "Column") -> int:
+        return max(col.width or 0, 170) if col.stretch else (col.width or 110)
+
+    def _section_resized(self, *_: object) -> None:
+        if not self._fitting:
+            self._user_sized = True          # the user took over: stop adjusting this table
+
+    def _autofit(self) -> None:
+        """Spread the available width over all columns in proportion to their natural width."""
+        if self._user_sized or not self.columns:
+            return
+        try:
+            vbar = self.table.verticalScrollBar()
+        except RuntimeError:                  # the table was deleted before this deferred call ran (e.g. a rebuilt panel)
+            return
+        needs_bar = vbar.maximum() > 0 and not vbar.isVisible()        # the scrollbar is about to take its width
+        total_w = self.table.viewport().width() - (vbar.sizeHint().width() if needs_bar else 0) - 4
+        base = [self._base_width(c) for c in self.columns]
+        if total_w <= sum(base):
+            widths = base
+        else:                                   # every column grows by the same factor, so the proportions stay natural
+            scale = total_w / sum(base)
+            widths = [int(b * scale) for b in base]
+        self._fitting = True
+        try:
+            for i, w in enumerate(widths):
+                self.table.setColumnWidth(i, w)
+        except RuntimeError:
+            return
+        finally:
+            self._fitting = False
+
+    def resizeEvent(self, ev) -> None:  # noqa: N802
+        super().resizeEvent(ev)
+        self._autofit()
+
+    def showEvent(self, ev) -> None:  # noqa: N802
+        super().showEvent(ev)
+        self._autofit()
 
     def _entity_of(self, c: int, row: dict | None) -> tuple[str, str]:
         col = self.columns[c]
@@ -165,6 +210,8 @@ class DataTable(QWidget):
                 self.table.setItem(r, c, item)
         self.table.setSortingEnabled(self.sortable)
         self._stack.setCurrentIndex(0 if rows else 1)
+        from PySide6.QtCore import QTimer
+        QTimer.singleShot(0, self._autofit)      # the vertical scrollbar may have appeared: refit
 
     def selected_rows(self) -> list[dict]:
         idx = {i.row() for i in self.table.selectionModel().selectedRows()}

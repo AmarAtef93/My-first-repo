@@ -98,7 +98,7 @@ def daily_schedule(date_iso: str) -> Report:
         sched = str(r.get("scheduled_at") or "")
         out.append({
             "clinician": r.get("staff_name") or "Unassigned",
-            "time": sched[11:16] if len(sched) > 10 else "",
+            "time": str(r.get("scheduled_time") or "") or (sched[11:16] if len(sched) > 10 else ""),
             "patient": r.get("patient_name") or r.get("patient_pin") or "",
             "district": r.get("district") or "",
             "service": data.service_name(r.get("service_type") or ""),

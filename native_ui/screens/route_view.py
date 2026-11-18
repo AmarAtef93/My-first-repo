@@ -10,11 +10,11 @@ from __future__ import annotations
 import math
 import os
 
-from PySide6.QtCore import QPointF, QRectF, QTime, Qt, QThread, Signal
+from PySide6.QtCore import QDate, QPointF, QRectF, QTime, Qt, QThread, Signal
 from PySide6.QtGui import QBrush, QColor, QFont, QPainter, QPainterPath, QPen, QPolygonF
 from PySide6.QtWidgets import (
     QApplication, QCheckBox, QComboBox, QDoubleSpinBox, QHBoxLayout, QLabel, QPushButton, QSizePolicy, QSplitter,
-    QTimeEdit, QVBoxLayout, QWidget,
+    QDateEdit, QDialog, QDialogButtonBox, QScrollArea, QTimeEdit, QVBoxLayout, QWidget,
 )
 
 import alexandria_router
@@ -44,6 +44,7 @@ class MapCanvas(QWidget):
         self.plan: geo.Plan | None = None
         self.show_labels = True
         self.stop_notes: list[str] = []     # e.g. "08:35 · 30 min" shown next to each stop
+        self.leg_notes: list[str] = []      # e.g. "8.3 km · 16 min" at the middle of each leg
         self._districts = geo.district_points()
         self._hits: list[tuple[QPointF, geo.Point, str]] = []   # screen position, point, kind
         self.zoom = 1.0
@@ -185,6 +186,20 @@ class MapCanvas(QWidget):
                     path.lineTo(pt)
                 p.drawPath(path)
                 self._arrow(p, poly, pen.color())
+                if i < len(self.leg_notes) and self.leg_notes[i] and len(poly) >= 2:
+                    mid = poly[len(poly) // 2]
+                    f = QFont(self.font())
+                    f.setPointSize(7)
+                    f.setBold(True)
+                    p.setFont(f)
+                    w = p.fontMetrics().horizontalAdvance(self.leg_notes[i]) + 10
+                    box = QRectF(mid.x() - w / 2, mid.y() - 20, w, 15)
+                    p.setPen(Qt.NoPen)
+                    p.setBrush(QColor(255, 255, 255, 225))
+                    p.drawRoundedRect(box, 7, 7)
+                    p.setPen(QColor("#085a8a"))
+                    p.drawText(box, Qt.AlignCenter, self.leg_notes[i])
+                    p.setBrush(Qt.NoBrush)
 
         # stops and base
         num_font = QFont(self.font())
@@ -350,6 +365,76 @@ class MapCanvas(QWidget):
             self.update()
 
 
+_SERVICE_PATHWAY = {"nursing": "routine_visit", "physio": "physiotherapy", "doctor": "doctor_visit", "lab": "lab_sampling",
+                    "emergency": "emergency_transfer"}
+
+
+def schedule_stops(day: str, staff_id: str = "") -> tuple[list[tuple[dict, geo.Point, str]], list[dict]]:
+    """Visits scheduled on `day` (optionally for one clinician) as route stops, in visiting-time order.
+
+    Returns ([(request, district point, pathway key)], visits left out because their district is not on the map)."""
+    import db
+    by_name = {p.label.split(" (")[0].casefold(): p for p in geo.district_points()}
+    conn = db.get_connection()
+    try:
+        q = ("SELECT r.id, r.patient_pin, p.name AS patient_name, COALESCE(p.district, '') AS district, r.service_type, "
+             "r.scheduled_time, r.assigned_staff_id FROM hc_requests r LEFT JOIN clinical_patients p ON p.pin = r.patient_pin "
+             "WHERE r.status = 'arranging' AND substr(r.scheduled_at, 1, 10) = ?")
+        params: list = [day]
+        if staff_id:
+            q += " AND r.assigned_staff_id = ?"
+            params.append(str(staff_id))
+        q += " ORDER BY COALESCE(NULLIF(r.scheduled_time, ''), '99:99'), r.id"
+        rows = [dict(r) for r in conn.execute(q, params).fetchall()]
+    finally:
+        conn.close()
+    found, missing = [], []
+    for r in rows:
+        point = by_name.get(str(r["district"]).split(" (")[0].strip().casefold())
+        if point is None:
+            missing.append(r)
+        else:
+            found.append((r, point, _SERVICE_PATHWAY.get(r["service_type"], "")))
+    return found, missing
+
+
+class ScheduleLoadDialog(QDialog):
+    """Which day (and clinician) to load into the route."""
+
+    def __init__(self, parent) -> None:
+        super().__init__(parent)
+        from ..dialogs import staff_combo
+        from PySide6.QtWidgets import QCheckBox, QFormLayout
+        self.setWindowTitle("Load visits from the schedule")
+        self.setMinimumWidth(420)
+        form = QFormLayout()
+        self.date = QDateEdit(QDate.currentDate())
+        self.date.setCalendarPopup(True)
+        self.date.setDisplayFormat("yyyy-MM-dd")
+        self.staff = staff_combo("")
+        self.staff.setItemText(0, "All clinicians")
+        self.replace = QCheckBox("Replace the current stops")
+        self.replace.setChecked(True)
+        self.sort = QCheckBox("Then sort for the shortest route")
+        form.addRow("Day", self.date)
+        form.addRow("Clinician", self.staff)
+        form.addRow("", self.replace)
+        form.addRow("", self.sort)
+        lay = QVBoxLayout(self)
+        lay.addLayout(form)
+        note = QLabel("Each visit becomes a stop at the patient's district, with the procedure of its service. "
+                      "Visits are taken in the order of their visit time.")
+        note.setObjectName("muted")
+        note.setWordWrap(True)
+        lay.addWidget(note)
+        box = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
+        box.button(QDialogButtonBox.Ok).setText("Load")
+        box.accepted.connect(self.accept)
+        box.rejected.connect(self.reject)
+        lay.addWidget(box)
+        i18n.apply(self)
+
+
 class _PlanWorker(QThread):
     """Builds a plan off the UI thread (the OSRM option waits on the network)."""
 
@@ -396,6 +481,10 @@ class RouteTab(QWidget):
         self.hub.currentIndexChanged.connect(self.recompute)
         ll.addWidget(self.hub)
 
+        self.load_btn = QPushButton("Load visits from the schedule…")
+        self.load_btn.setToolTip("Fill the stops with the patients scheduled on a day (their district), optionally for one clinician")
+        self.load_btn.clicked.connect(self.load_from_schedule)
+        ll.addWidget(self.load_btn)
         ll.addWidget(self._h("Add a visit stop"))
         add_row = QHBoxLayout()
         self.district = QComboBox()
@@ -410,10 +499,10 @@ class RouteTab(QWidget):
         ll.addLayout(add_row)
 
         ll.addWidget(self._h("Stops in visiting order"))
-        self.stop_table = DataTable([Column("n", "#", 40, "right"), Column("label", "Stop", stretch=True),
-                                     Column("proc", "Procedure", 130), Column("min", "Min", 45, "right")],
+        self.stop_table = DataTable([Column("n", "#", 34, "right"), Column("label", "Stop", 110),
+                                     Column("proc", "Procedure", 120), Column("min", "Min", 40, "right")],
                                     "Add stops, or click districts on the map.", sortable=False)
-        self.stop_table.setMinimumHeight(130)
+        self.stop_table.setMinimumHeight(170)
         self.stop_table.table.itemSelectionChanged.connect(self._sync_selection)
         ll.addWidget(self.stop_table, 1)
         mv = QHBoxLayout()
@@ -457,7 +546,8 @@ class RouteTab(QWidget):
         self.proc = QComboBox()
         self.proc.addItem("Custom minutes", "")
         for key, name, _svc in sop.PATHWAYS:
-            self.proc.addItem(name, key)
+            if sop.home_minutes(key) > 0:               # procedures with no time at the patient's home are not visits
+                self.proc.addItem(name, key)
         self.proc.setProperty("is_data", True)       # labels are rebuilt in the current language by _fill_proc_labels
         self.proc.currentIndexChanged.connect(self._proc_changed)
         ll.addWidget(self.proc)
@@ -475,7 +565,8 @@ class RouteTab(QWidget):
         self.stop_proc.addItem("Same as above", "")
         self.stop_proc.addItem("Custom minutes", "custom")
         for key, name, _svc in sop.PATHWAYS:
-            self.stop_proc.addItem(name, key)
+            if sop.home_minutes(key) > 0:
+                self.stop_proc.addItem(name, key)
         self.stop_proc.setProperty("is_data", True)
         apply_stop = QPushButton("Set for selected stop")
         apply_stop.clicked.connect(self._apply_stop_proc)
@@ -495,7 +586,14 @@ class RouteTab(QWidget):
         clear = QPushButton("Clear stops")
         clear.clicked.connect(self.clear_stops)
         ll.addWidget(clear)
-        split.addWidget(left)
+        scroll = QScrollArea()
+        scroll.setWidgetResizable(True)
+        scroll.setFrameShape(QScrollArea.NoFrame)
+        scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+        scroll.setMinimumWidth(400)
+        left.setMinimumWidth(380)
+        scroll.setWidget(left)
+        split.addWidget(scroll)
 
         # ---- map and results ------------------------------------------------------------
         right = QWidget()
@@ -649,6 +747,28 @@ class RouteTab(QWidget):
         self.canvas.show_labels = on
         self.canvas.update()
 
+    # ---- load the day's visits ----------------------------------------------------------
+    def load_from_schedule(self) -> None:
+        dlg = ScheduleLoadDialog(self)
+        if not dlg.exec():
+            return
+        found, missing = schedule_stops(dlg.date.date().toString("yyyy-MM-dd"), dlg.staff.currentData() or "")
+        if not found:
+            warn(self, "No visits", "No scheduled visit with a known district was found for that day.")
+            return
+        if dlg.replace.isChecked():
+            self.clear_stops()
+        for req, point, pathway in found:
+            self.add_stop(point)
+            self.stop_procs[-1] = pathway
+        if dlg.sort.isChecked():
+            self.sort_shortest()
+        else:
+            self.recompute()
+        note = i18n.tr(f"{len(found)} stop(s) loaded") + (
+            "  ·  " + i18n.tr(f"{len(missing)} visit(s) without a mapped district were left out") if missing else "")
+        self.note.setText(note)
+
     # ---- time at visits -----------------------------------------------------------------
     def _fill_proc_labels(self) -> None:
         """Procedure names with their minutes at the patient's home, in the current language."""
@@ -656,7 +776,8 @@ class RouteTab(QWidget):
         self.proc.setItemText(0, tr("Custom minutes"))
         self.stop_proc.setItemText(0, tr("Same as above"))
         self.stop_proc.setItemText(1, tr("Custom minutes"))
-        for i, (key, name, _svc) in enumerate(sop.PATHWAYS):
+        visit_paths = [(k, n) for k, n, _s in sop.PATHWAYS if sop.home_minutes(k) > 0]
+        for i, (key, name) in enumerate(visit_paths):
             self.proc.setItemText(i + 1, f"{tr(name)} ({sop.home_minutes(key):g} {tr('min')})")
             self.stop_proc.setItemText(i + 2, tr(name))
 
@@ -763,6 +884,8 @@ class RouteTab(QWidget):
         self.k_total.value_label.setText(f"{total // 60}:{total % 60:02d}")
         self.k_end.value_label.setText(tt.get("finish", "--:--") if tt else "--:--")
         self.canvas.stop_notes = [f"{r['arrive']} · {r['visit_min']:g} min" for r in tt.get("rows", [])]
+        self.canvas.leg_notes = [f"{l.distance_m / 1000:.1f} km · {l.distance_m / 1000 / max(1.0, plan.speed_kmh) * 60:.0f} min"
+                                 for l in plan.legs] if self.stops else []
         fallback = any("fallback" in l.source for l in plan.legs)
         self.note.setText("OSRM was not reachable: used the offline Alexandria corridor model." if fallback else "")
         self.canvas.update()

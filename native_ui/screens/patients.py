@@ -23,6 +23,7 @@ FILTERS = [
     ("requests", "With intake requests"),
     ("temp", "WhatsApp / temporary PINs"),
     ("duplicates", "Possible duplicates"),
+    ("cleared", "Duplicate alert cleared"),
 ]
 
 
@@ -35,6 +36,8 @@ def _flags(_v, r: dict) -> str:
     bits = []
     if r.get("is_potential_duplicate"):
         bits.append("Possible duplicate")
+    elif r.get("duplicate_alert_cleared"):
+        bits.append("Not a duplicate")
     if r.get("is_temp_pin"):
         bits.append("Temporary PIN")
     return " · ".join(i18n.tr(b) for b in bits)
@@ -174,8 +177,18 @@ class PatientsScreen(Screen):
         self.merge_btn.setToolTip("Select two or more patients (Ctrl+click) to merge duplicates")
         self.merge_btn.clicked.connect(self._merge)
         self.merge_btn.setEnabled(False)
+        self.clear_btn = QPushButton("Not a duplicate")
+        self.clear_btn.setToolTip("Clear the possible-duplicate alert for the selected patients")
+        self.clear_btn.clicked.connect(self._clear_alert)
+        self.clear_btn.setEnabled(False)
+        self.restore_btn = QPushButton("Restore alert")
+        self.restore_btn.setToolTip("Switch the possible-duplicate alert back on for the selected patients")
+        self.restore_btn.clicked.connect(self._restore_alert)
+        self.restore_btn.setEnabled(False)
         btns.addWidget(edit)
         btns.addWidget(self.merge_btn)
+        btns.addWidget(self.clear_btn)
+        btns.addWidget(self.restore_btn)
         btns.addStretch(1)
         root.addLayout(btns)
 
@@ -205,7 +218,8 @@ class PatientsScreen(Screen):
             if needle and needle not in f"{p['pin']} {p['name']} {p['name_ar']} {p['phone']} {p['district']}".casefold():
                 return False
             return {"all": True, "visits": p["visits_count"] > 0, "requests": p["requests_count"] > 0,
-                    "temp": p["is_temp_pin"], "duplicates": p["is_potential_duplicate"]}.get(mode, True)
+                    "temp": p["is_temp_pin"], "duplicates": p["is_potential_duplicate"],
+                    "cleared": p.get("duplicate_alert_cleared", False)}.get(mode, True)
 
         rows = [p for p in self._all if keep(p)]
         self.table.set_rows(rows)
@@ -213,7 +227,26 @@ class PatientsScreen(Screen):
         self._sync_buttons()
 
     def _sync_buttons(self) -> None:
-        self.merge_btn.setEnabled(len(self.table.selected_rows()) >= 2)
+        rows = self.table.selected_rows()
+        self.merge_btn.setEnabled(len(rows) >= 2)
+        self.clear_btn.setEnabled(any(r.get("is_potential_duplicate") for r in rows))
+        self.restore_btn.setEnabled(any(r.get("duplicate_alert_cleared") for r in rows))
+
+    def _clear_alert(self) -> None:
+        pins = [r["pin"] for r in self.table.selected_rows() if r.get("is_potential_duplicate")]
+        if not pins:
+            warn(self, "Nothing selected", "Select patients that show a possible-duplicate alert.")
+            return
+        db.clear_duplicate_alert(pins)
+        self.status.emit(f"Duplicate alert cleared for {len(pins)} patient(s)")
+        self.changed.emit()
+
+    def _restore_alert(self) -> None:
+        pins = [r["pin"] for r in self.table.selected_rows() if r.get("duplicate_alert_cleared")]
+        if pins:
+            db.restore_duplicate_alert(pins)
+            self.status.emit(f"Duplicate alert restored for {len(pins)} patient(s)")
+            self.changed.emit()
 
     def _add(self) -> None:
         if PatientDialog(self).exec():

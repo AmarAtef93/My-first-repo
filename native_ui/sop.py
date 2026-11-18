@@ -20,6 +20,8 @@ PATHWAYS: list[tuple[str, str, str]] = [
     ("doctor_visit", "Physician Home Visit", "doctor"),
     ("lab_sampling", "Diagnostic Lab Sampling", "lab"),
     ("emergency_transfer", "Emergency & Mobile ICU", "emergency"),
+    ("reschedule", "Reschedule Pathway", "nursing"),
+    ("opd_referral", "OPD / Hospital Referral", "nursing"),
     ("all_combined", "Master Blueprint", "nursing"),
 ]
 
@@ -89,6 +91,18 @@ def hospital_minutes(key: str) -> float:
     """Minutes of preparation and documentation at the hospital hub (once per trip, not per patient)."""
     steps = pathway(key).get("steps", [])
     return round(sum(float(s.get("work_duration_sec") or 0) for s in steps if s.get("setting") != "outside_hospital") / 60.0, 1)
+
+
+def all_steps(exclude: tuple[str, ...] = ("all_combined",)) -> list[dict[str, Any]]:
+    """Every step of every pathway (each tagged with its pathway), for searching across all procedures.
+    The master blueprint repeats the other pathways, so it is left out by default."""
+    out = []
+    for key, name, _svc in PATHWAYS:
+        if key in exclude:
+            continue
+        for st in pathway(key).get("steps", []):
+            out.append({**st, "pathway_key": key, "pathway_name": name})
+    return out
 
 
 def filter_steps(steps: list[dict[str, Any]], text: str = "", setting: str = "all") -> list[dict[str, Any]]:

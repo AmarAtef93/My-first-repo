@@ -196,6 +196,12 @@ def generate_request_id(service_type: str = "physio") -> str:
     ).fetchone()
     conn.close()
     seq = (row[0] if row else 0) + 1
+    conn = get_connection()
+    try:                                 # a deleted request must not make the next id collide with a surviving one
+        while conn.execute("SELECT 1 FROM hc_requests WHERE id = ?", (f"REQ-{today_str}-{seq:04d}",)).fetchone():
+            seq += 1
+    finally:
+        conn.close()
     return f"REQ-{today_str}-{seq:04d}"
 
 
@@ -1687,3 +1693,57 @@ def list_schedule(schedule_id: str) -> list[dict[str, Any]]:
     finally:
         conn.close()
 
+
+
+def link_request_to_visit(request_id: str, visit_id: int) -> dict[str, Any]:
+    """Merge a request with a visit that already exists (for example one imported from Excel).
+
+    The request becomes Done and takes the visit's clinician, date, receipt, payment and amount. The visit now points
+    back to this request. A placeholder request that was created for that visit (an imported "legacy" row, or an
+    earlier done request) is removed so the visit is not counted twice. A backup is taken first.
+    """
+    rid = str(request_id or "").strip()
+    conn = get_connection()
+    try:
+        req = conn.execute("SELECT * FROM hc_requests WHERE id = ?", (rid,)).fetchone()
+        if not req:
+            raise ValueError(f"Request '{rid}' not found.")
+        if req["status"] == "done" and req["visit_id"]:
+            raise ValueError("This request is already completed and linked to a visit.")
+        if str(req["patient_pin"] or "").upper().startswith("WA-"):
+            raise ValueError("This request still has a temporary PIN. Give the patient the hospital PIN first (or merge the "
+                             "patient into the registered one), then merge the visit.")
+        v = conn.execute("SELECT * FROM clinical_visits WHERE id = ?", (int(visit_id),)).fetchone()
+        if not v:
+            raise ValueError("That visit no longer exists.")
+        if str(v["patient_pin"]) != str(req["patient_pin"]):
+            raise ValueError("The visit belongs to another patient. Merge the two patients first.")
+        others = conn.execute("SELECT * FROM hc_requests WHERE visit_id = ? AND id <> ?", (int(visit_id), rid)).fetchall()
+        for o in others:
+            if not (o["is_legacy"] or o["status"] == "done"):
+                raise ValueError(f"The visit is linked to the open request {o['id']}.")
+        backup = db_core.backup_database(reason="pre_link_visit")["filename"]
+        now = time.time()
+        now_str = time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(now))
+        with conn:
+            conn.execute(
+                "UPDATE hc_requests SET status = 'done', visit_id = ?, assigned_staff_id = ?, scheduled_at = ?, "
+                "receipt_number = ?, payment_method = ?, total_amount = ?, updated_at = ? WHERE id = ?",
+                (int(visit_id), str(v["doctor_id"] or ""), str(v["visit_date"] or "")[:10], str(v["receipt_number"] or ""),
+                 str(v["payment_method"] or "Cash"), float(v["amount"] or 0), now, rid))
+            conn.execute("UPDATE clinical_visits SET request_id = ? WHERE id = ?", (rid, int(visit_id)))
+            removed = []
+            for o in others:
+                conn.execute("DELETE FROM hc_request_items WHERE request_id = ?", (o["id"],))
+                conn.execute("DELETE FROM hc_requests WHERE id = ?", (o["id"],))
+                removed.append(o["id"])
+                db_core.log_audit_event(conn, "request", o["id"], "delete", request_id=o["id"],
+                                        note=f"Merged into {rid}: the visit #{visit_id} now belongs to that request")
+            conn.execute(
+                "INSERT INTO hc_request_events (request_id, event_type, from_status, to_status, user_note, created_at, "
+                "created_str, user_id, record_type, action) VALUES (?, 'merged', ?, 'done', ?, ?, ?, ?, 'request', 'merge')",
+                (rid, req["status"], f"Merged with visit #{visit_id} (receipt {v['receipt_number'] or '-'}); replaced {', '.join(removed) or 'nothing'}",
+                 now, now_str, db_core._resolve_actor()))
+        return {"request_id": rid, "visit_id": int(visit_id), "removed": removed, "backup": backup}
+    finally:
+        conn.close()

@@ -226,6 +226,7 @@ class MainWindow(QMainWindow):
         body.addWidget(self.details)
         cl.addLayout(body, 1)
         BUS.entity_requested.connect(self.details.request)
+        BUS.data_changed.connect(self._after_data_changed)
         # privacy cover after inactivity
         self.cover = PrivacyCover(self.centralWidget())
         self._last_activity = time.monotonic()
@@ -309,6 +310,10 @@ class MainWindow(QMainWindow):
         self.side.setFixedWidth(w)
         self.side_holder.setFixedWidth(w)
         self._place_side()
+
+    def _after_data_changed(self) -> None:
+        self.refresh_all()
+        self.details.reload()
 
     # ---- privacy: cover after inactivity, capture block --------------------------------------
     def apply_privacy_prefs(self) -> None:

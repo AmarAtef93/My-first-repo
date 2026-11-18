@@ -1181,6 +1181,51 @@ def update_physio_patient(
         conn.close()
 
 
+def _dup_signature(name: Any, phone: Any) -> str:
+    """What the duplicate alert is based on. A cleared alert only stays cleared while this is unchanged."""
+    norm_name = re.sub(r"\s+", " ", re.sub(r"\([^)]*\)", "", str(name or "")).strip().lower())
+    phones = sorted({re.sub(r"\D", "", t)[-9:] for t in re.split(r"[/,\s]+", str(phone or "")) if len(re.sub(r"\D", "", t)) >= 8})
+    return f"{norm_name}|{','.join(phones)}"
+
+
+def clear_duplicate_alert(pins: list[str]) -> dict[str, Any]:
+    """Mark patients as "not a duplicate": their possible-duplicate alert is cleared (and audited)."""
+    from db_core import _resolve_actor
+    clean = [str(p).strip() for p in (pins or []) if str(p).strip()]
+    if not clean:
+        raise ValueError("Select at least one patient.")
+    conn = get_connection()
+    try:
+        done = []
+        with conn:
+            for pin in clean:
+                row = conn.execute("SELECT pin, name, COALESCE(phone, '') AS phone FROM clinical_patients WHERE pin = ?", (pin,)).fetchone()
+                if not row:
+                    continue
+                conn.execute(
+                    "INSERT OR REPLACE INTO patient_duplicate_dismissals (pin, signature, dismissed_at, dismissed_by) VALUES (?, ?, ?, ?)",
+                    (pin, _dup_signature(row["name"], row["phone"]), time.time(), _resolve_actor()))
+                log_audit_event(conn, "patient", pin, "clear_duplicate_alert", note="Marked as not a duplicate")
+                done.append(pin)
+        return {"cleared": done}
+    finally:
+        conn.close()
+
+
+def restore_duplicate_alert(pins: list[str]) -> dict[str, Any]:
+    """Undo "not a duplicate" so the patient is checked for duplicates again."""
+    clean = [str(p).strip() for p in (pins or []) if str(p).strip()]
+    conn = get_connection()
+    try:
+        with conn:
+            for pin in clean:
+                conn.execute("DELETE FROM patient_duplicate_dismissals WHERE pin = ?", (pin,))
+                log_audit_event(conn, "patient", pin, "restore_duplicate_alert", note="Duplicate alert switched back on")
+        return {"restored": clean}
+    finally:
+        conn.close()
+
+
 def get_patient_data_log() -> dict[str, Any]:
     """Returns enriched patient registry log with visit/request totals and potential duplicate hints."""
     ensure_physio_seeded(force_reset=False)
@@ -1236,6 +1281,15 @@ def get_patient_data_log() -> dict[str, Any]:
             if len(set(grp)) > 1:
                 dup_pins.update(grp)
 
+        dismissed = {str(r["pin"]): str(r["signature"]) for r in conn.execute(
+            "SELECT pin, signature FROM patient_duplicate_dismissals")}
+        cleared_pins: set[str] = set()
+        for pr in patients_rows:
+            pin = str(pr["pin"])
+            if pin in dup_pins and dismissed.get(pin) == _dup_signature(pr["name"], pr["phone"]):
+                cleared_pins.add(pin)
+        dup_pins -= cleared_pins
+
         items = []
         for pr in patients_rows:
             pin = str(pr["pin"])
@@ -1250,6 +1304,7 @@ def get_patient_data_log() -> dict[str, Any]:
                 "target_sessions": int(pr["target_sessions"] or 0),
                 "is_temp_pin": pin.startswith("WA-"),
                 "is_potential_duplicate": pin in dup_pins,
+                "duplicate_alert_cleared": pin in cleared_pins,
                 "visits_count": int(vs.get("visits_count") or 0),
                 "total_billed": float(vs.get("total_billed") or 0.0),
                 "total_paid": float(vs.get("total_paid") or 0.0),
@@ -1270,6 +1325,7 @@ def get_patient_data_log() -> dict[str, Any]:
                 "clinical": sum(1 for x in items if not x["is_temp_pin"]),
                 "temp_wa": sum(1 for x in items if x["is_temp_pin"]),
                 "potential_duplicates": sum(1 for x in items if x["is_potential_duplicate"]),
+                "cleared_duplicates": sum(1 for x in items if x["duplicate_alert_cleared"]),
             },
         }
     finally:

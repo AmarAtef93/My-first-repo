@@ -87,6 +87,9 @@ class ArrangementScreen(Screen):
         nd.clicked.connect(self._not_done)
         a_staff = QPushButton("Assign clinician")
         a_staff.clicked.connect(self._bulk_staff)
+        merge = QPushButton("Merge…")
+        merge.setToolTip("Merge the selected request with an existing visit, or its patient with a registered patient")
+        merge.clicked.connect(self._merge)
         sched = QPushButton("Schedule visits…")
         sched.setToolTip("Plan several visits for this patient at once; each is marked done on its own")
         sched.clicked.connect(self._schedule)
@@ -97,7 +100,7 @@ class ArrangementScreen(Screen):
         dele = QPushButton("Delete")
         dele.setObjectName("danger")
         dele.clicked.connect(self._delete)
-        for b in (edit, done, nd, sched, a_staff, a_date, a_pay):
+        for b in (edit, done, nd, sched, merge, a_staff, a_date, a_pay):
             btns.addWidget(b)
         btns.addStretch(1)
         btns.addWidget(dele)
@@ -151,6 +154,23 @@ class ArrangementScreen(Screen):
         full = {**r, **full}
         if EditRequestDialog(self, full).exec():
             self.changed.emit()
+
+    def _merge(self) -> None:
+        r = self.table.selected_row()
+        if not r:
+            warn(self, "Nothing selected", "Select a request first.")
+            return
+        full = {**r, **(db.get_request(r["id"]) or {})}
+        choice = ask_choice(self, "Merge", "What do you want to merge?",
+                            [("This request with an existing visit", "visit"), ("This patient with a registered patient", "patient")])
+        if choice == "visit":
+            from ..merge_flows import merge_request_with_visit
+            if merge_request_with_visit(self, full):
+                self.changed.emit()
+        elif choice == "patient":
+            from ..merge_flows import merge_patient_into_registered
+            if merge_patient_into_registered(self, str(full["patient_pin"])):
+                self.changed.emit()
 
     def _schedule(self) -> None:
         r = self.table.selected_row()

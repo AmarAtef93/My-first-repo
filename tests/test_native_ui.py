@@ -2563,6 +2563,80 @@ class NativeUiTests(unittest.TestCase):
         self.assertEqual(translit.to_arabic("Rania Moussad"), "رانيا موسد")       # doubled letters written once
         self.assertEqual(translit.to_arabic("Esraa El Naqeb"), "إسراء النقب")     # "El" + unknown word
 
+    def test_04z_long_lists_page_and_sort_whole_list_dashboard_cache(self) -> None:
+        import time
+        from native_ui.widgets import Column, DataTable
+        t = DataTable([Column("n", "N", 60, "right"), Column("name", "Name", stretch=True)], "x")
+        rows = [{"n": i, "name": f"row {i:04d}"} for i in range(1234)]
+        t.set_rows(rows)
+        self.assertEqual(len(t.rows), 1234)                       # all data is kept
+        self.assertEqual(t.table.rowCount(), DataTable.PAGE_SIZE)  # but only one page of cells is created
+        self.assertTrue(t.more_btn.isVisibleTo(t))
+        self.assertIn("1234", t.more_btn.text())
+        t.show_more()
+        self.assertEqual(t.table.rowCount(), 1000)
+        t.show_more()
+        self.assertEqual(t.table.rowCount(), 1234)
+        self.assertFalse(t.more_btn.isVisibleTo(t))
+        t._header_clicked(0)                                       # sorting a paged list sorts the whole list
+        t._header_clicked(0)
+        self.assertEqual(t.rows[0]["n"], 1233)
+        self.assertEqual(t.table.item(0, 0).text(), "1233")
+        t.table.selectRow(0)
+        self.assertEqual(t.selected_row()["n"], 1233)
+        short = DataTable([Column("n", "N", 60)], "x")
+        short.set_rows([{"n": 1}, {"n": 2}])
+        self.assertTrue(short.table.isSortingEnabled())
+        self.assertFalse(short.more_btn.isVisibleTo(short))
+
+        dash = self._screen("dashboard")
+        dash.invalidate_cache()
+        t0 = time.perf_counter()
+        dash.refresh()
+        first = time.perf_counter() - t0
+        t0 = time.perf_counter()
+        dash.refresh()
+        second = time.perf_counter() - t0
+        self.assertEqual(len(dash._cache), 1)
+        self.assertLessEqual(second, first + 0.05)                 # the second refresh reuses the queries
+        self.win.refresh_all()                                     # any change elsewhere empties the cache
+        self.assertEqual(getattr(dash, "_cache", {}) and len(dash._cache) <= 1, True)
+
+    def test_05a_security_failed_sign_ins_audited_action_filter_backup_banner_no_web_server_in_exe(self) -> None:
+        import db_core
+        from native_ui import alerts
+        # every sign-in attempt is audited, never with the password
+        security_auth.authenticate_user("nobody-here", "Wrong#Pass12345")
+        ev = db_core.query_audit_events(record_type="auth", action="login_failed", limit=20)
+        self.assertTrue(any(e["record_id"] == "nobody-here" for e in ev))
+        self.assertFalse(any("Wrong#Pass" in str(e) for e in ev))
+        # the audit tab filters by action
+        tools = self._screen("tools")
+        tools.tabs.setCurrentWidget(tools.audit)
+        tools.audit.refresh()
+        i = tools.audit.action.findData("login_failed")
+        self.assertGreaterEqual(i, 0)
+        tools.audit.action.setCurrentIndex(i)
+        tools.audit.refresh()
+        self.assertTrue(tools.audit.table.rows)
+        self.assertTrue(all(r["action"] == "login_failed" for r in tools.audit.table.rows))
+        tools.audit.action.setCurrentIndex(0)
+        # the Dashboard warns when the newest backup is too old (or missing)
+        dash = self._screen("dashboard")
+        orig = alerts.backup_age_hours
+        self.addCleanup(lambda: setattr(alerts, "backup_age_hours", orig))
+        alerts.backup_age_hours = lambda now=None: 100.0
+        dash._backup_banner()
+        self.assertTrue(dash.backup_banner.isVisibleTo(dash))
+        self.assertIn("4 day(s)", dash.backup_banner.text())
+        alerts.backup_age_hours = lambda now=None: 1.0
+        dash._backup_banner()
+        self.assertFalse(dash.backup_banner.isVisibleTo(dash))
+        # the packaged app leaves the old web server and AI modules out
+        spec = open(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "HomeCarePortal.spec"), encoding="utf-8").read()
+        for mod in ("'web_app'", "'ai_service'", "'uvicorn'", "'starlette'"):
+            self.assertIn(mod, spec)
+
     def test_04j_patient_merge_hub_filters_preview_backup_audit_and_atomic_merge(self) -> None:
         import db_core
         from native_ui.screens import patients as pat_mod

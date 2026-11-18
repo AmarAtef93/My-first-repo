@@ -525,6 +525,7 @@ class MainWindow(QMainWindow):
         return self.screens[self._screen_index(key)][2]
 
     def refresh_all(self) -> None:
+        self._screen_obj("dashboard").invalidate_cache()     # something changed: no stale dashboard numbers
         self.screens[self.stack.currentIndex()][2].refresh()
         self.refresh_badges()
         i18n.apply(self)

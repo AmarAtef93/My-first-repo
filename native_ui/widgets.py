@@ -8,7 +8,7 @@ from PySide6.QtCore import QObject, Qt, Signal
 from PySide6.QtGui import QColor
 from . import i18n
 from PySide6.QtWidgets import (
-    QAbstractItemView, QFrame, QHBoxLayout, QHeaderView, QLabel, QMessageBox, QStackedLayout,
+    QAbstractItemView, QFrame, QHBoxLayout, QHeaderView, QLabel, QMessageBox, QPushButton, QStackedLayout,
     QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget,
 )
 
@@ -97,10 +97,27 @@ class DataTable(QWidget):
         self.empty = QLabel(empty_text)
         self.empty.setObjectName("muted")
         self.empty.setAlignment(Qt.AlignCenter)
+        # long lists: the first PAGE_SIZE rows are created, "Show more" adds the next page (creating thousands of
+        # cells at once is what made big lists slow); sorting then works on the whole list, not just what is shown
+        self._shown = 0
+        self._row_color: Callable[[dict], str | None] | None = None
+        self._sort_key: tuple[str, bool] | None = None
+        self.more_btn = QPushButton("")
+        self.more_btn.setFlat(True)
+        self.more_btn.setCursor(Qt.PointingHandCursor)
+        self.more_btn.clicked.connect(self.show_more)
+        self.more_btn.hide()
+        page = QWidget()
+        pl = QVBoxLayout(page)
+        pl.setContentsMargins(0, 0, 0, 0)
+        pl.setSpacing(2)
+        pl.addWidget(self.table, 1)
+        pl.addWidget(self.more_btn)
+        hdr.sectionClicked.connect(self._header_clicked)
         stack = QStackedLayout(self)
         stack.setContentsMargins(0, 0, 0, 0)
         self._stack = stack
-        stack.addWidget(self.table)
+        stack.addWidget(page)
         stack.addWidget(self.empty)
 
     @staticmethod
@@ -188,11 +205,66 @@ class DataTable(QWidget):
             return Qt.AlignHCenter | Qt.AlignVCenter
         return Qt.AlignLeading | Qt.AlignVCenter
 
+    PAGE_SIZE = 500
+
+    @property
+    def paged(self) -> bool:
+        return len(self.rows) > self.PAGE_SIZE
+
     def set_rows(self, rows: list[dict], row_color: Callable[[dict], str | None] | None = None) -> None:
         self.rows = rows
+        self._row_color = row_color
+        self._sort_key = None
         self.table.setSortingEnabled(False)
-        self.table.setRowCount(len(rows))
-        for r, row in enumerate(rows):
+        self.table.setRowCount(0)
+        self._shown = 0
+        self._fill(min(len(rows), self.PAGE_SIZE))
+        # a short list sorts itself in the widget; a paged one is sorted as a whole by _header_clicked
+        self.table.setSortingEnabled(self.sortable and not self.paged)
+        self._stack.setCurrentIndex(0 if rows else 1)
+        from PySide6.QtCore import QTimer
+        QTimer.singleShot(0, self._autofit)      # the vertical scrollbar may have appeared: refit
+
+    def show_more(self) -> None:
+        """Add the next page of rows."""
+        self._fill(min(len(self.rows), self._shown + self.PAGE_SIZE))
+
+    def _update_more(self) -> None:
+        left = len(self.rows) - self._shown
+        self.more_btn.setVisible(left > 0)
+        if left > 0:
+            self.more_btn.setText(f"Showing {self._shown} of {len(self.rows)}. Show {min(left, self.PAGE_SIZE)} more")
+
+    def _header_clicked(self, section: int) -> None:
+        if not (self.sortable and self.paged):
+            return
+        key = self.columns[section].key
+        asc = not (self._sort_key == (key, True))
+
+        def k(row: dict):
+            v = row.get(key)
+            return (0, v) if isinstance(v, (int, float)) and not isinstance(v, bool) else (1, str(v or "").casefold())
+        self.rows = sorted(self.rows, key=k, reverse=not asc)
+        self._sort_key = (key, asc)
+        shown = max(self._shown, self.PAGE_SIZE)
+        self.table.setRowCount(0)
+        self._shown = 0
+        self._fill(min(len(self.rows), shown))
+        self.table.horizontalHeader().setSortIndicator(section, Qt.AscendingOrder if asc else Qt.DescendingOrder)
+
+    def _fill(self, upto: int) -> None:
+        """Create table rows for self.rows[self._shown:upto]."""
+        rows, row_color = self.rows, self._row_color
+        start = self._shown
+        if upto <= start:
+            self._update_more()
+            return
+        sorting = self.table.isSortingEnabled()
+        self.table.setSortingEnabled(False)
+        self.table.setUpdatesEnabled(False)
+        self.table.setRowCount(upto)
+        for r in range(start, upto):
+            row = rows[r]
             color = row_color(row) if row_color else None
             for c, col in enumerate(self.columns):
                 raw = row.get(col.key)
@@ -208,10 +280,10 @@ class DataTable(QWidget):
                 if color:
                     item.setForeground(QColor(color))
                 self.table.setItem(r, c, item)
-        self.table.setSortingEnabled(self.sortable)
-        self._stack.setCurrentIndex(0 if rows else 1)
-        from PySide6.QtCore import QTimer
-        QTimer.singleShot(0, self._autofit)      # the vertical scrollbar may have appeared: refit
+        self.table.setUpdatesEnabled(True)
+        self.table.setSortingEnabled(sorting)
+        self._shown = upto
+        self._update_more()
 
     def selected_rows(self) -> list[dict]:
         idx = {i.row() for i in self.table.selectionModel().selectedRows()}

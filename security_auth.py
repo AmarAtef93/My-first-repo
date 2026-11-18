@@ -299,8 +299,30 @@ def change_password(username: str, current_password: str, new_password: str, kee
         conn.close()
 
 
+def _audit_sign_in(username: str, ok: bool, reason: str) -> None:
+    """Every sign-in attempt goes to the audit log (record type "auth"). Never stores the password."""
+    try:
+        conn = db_core.get_connection()
+        try:
+            with conn:
+                db_core.log_audit_event(conn, "auth", (username or "(blank)")[:USERNAME_MAX_LENGTH],
+                                        "login_ok" if ok else "login_failed", new_value={"reason": reason},
+                                        note=("Signed in" if ok else f"Sign-in failed: {reason}"), user_id=username or "anonymous")
+        finally:
+            conn.close()
+    except Exception as exc:  # the sign-in must not fail because the log could not be written
+        logger.warning("sign-in audit failed: %s", exc)
+
+
 def authenticate_user(username: str, password: str) -> dict[str, Any]:
-    """Authenticates a local user with lockout protection and issues a session token."""
+    """Authenticates a local user with lockout protection and issues a session token. Every attempt is audited."""
+    res = _authenticate_user(username, password)
+    uname = _normalize_username(username if isinstance(username, str) else "")
+    _audit_sign_in(uname, bool(res.get("ok")), "" if res.get("ok") else str(res.get("error") or "failed"))
+    return res
+
+
+def _authenticate_user(username: str, password: str) -> dict[str, Any]:
     ensure_auth_tables()
     uname = _normalize_username(username if isinstance(username, str) else "")
     if not uname or not password or not isinstance(password, str):

@@ -28,6 +28,9 @@ a = Analysis(
     runtime_hooks=[],
     excludes=[
         'webview', 'pythonnet', 'clr_loader', 'uvicorn', 'starlette', 'websockets', 'bottle', 'proxy_tools',
+        # the old web UI / server and its AI helpers: the desktop app never loads them (G3, smaller attack surface)
+        'web_app', 'ai_service', 'agent_cli', 'multi_agent_service', 'multi_agent_types', 'embeddings_service',
+        'chart_importer', 'process_tools', 'fastapi', 'pydantic', 'pydantic_core', 'anyio', 'httpx', 'google',
         'matplotlib', 'scipy', 'tkinter', 'numpy', 'unittest', 'pydoc', 'pdb',
         'PySide6.QtWebEngineCore', 'PySide6.QtWebEngineWidgets', 'PySide6.QtWebEngineQuick',
         'PySide6.QtQuick', 'PySide6.QtQml', 'PySide6.QtMultimedia', 'PySide6.Qt3DCore', 'PySide6.QtCharts',

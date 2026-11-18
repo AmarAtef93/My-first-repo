@@ -688,7 +688,7 @@
   "Some requests were not moved": "لم يتم نقل بعض الطلبات",
   "Sort shortest route": "ترتيب أقصر مسار",
   "Sporting": "سبورتنج",
-  "Staff": "الكادر",
+  "Staff": "الموظفون",
   "Staff directory": "دليل الكادر",
   "Staff ID": "رقم الموظف",
   "Staff record not found": "لم يُعثر على سجل الموظف",
@@ -829,9 +829,20 @@
   "Wrong / incomplete data": "بيانات خاطئة أو ناقصة",
   "Wrong PIN.": "الرقم غير صحيح.",
   "— Unassigned —": "— غير مُسنَد —",
-  "↑ ↓ to move   ·   Enter to open   ·   Esc to close": "↑ ↓ للتنقل   ·   Enter للفتح   ·   Esc للإغلاق"
+  "↑ ↓ to move   ·   Enter to open   ·   Esc to close": "↑ ↓ للتنقل   ·   Enter للفتح   ·   Esc للإغلاق",
+  "All actions": "كل الإجراءات",
+  "Auth": "الدخول",
+  "No backup has been made yet. Open Settings & Tools > Backup & restore and make one now.": "لم تُؤخذ أي نسخة احتياطية بعد. افتح الإعدادات والأدوات > النسخ الاحتياطي والاستعادة وخذ نسخة الآن."
  },
  "templates": [
+  [
+   "The last backup is {} day(s) old. Make a backup now (Settings & Tools > Backup & restore).",
+   "آخر نسخة احتياطية عمرها {} يوم. خذ نسخة الآن (الإعدادات والأدوات > النسخ الاحتياطي والاستعادة)."
+  ],
+  [
+   "Showing {} of {}. Show {} more",
+   "عرض {} من {}. عرض {} أخرى"
+  ],
   [
    "Requests  ({})",
    "الطلبات  ({})"

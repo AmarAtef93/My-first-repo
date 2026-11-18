@@ -13,7 +13,7 @@ from PySide6.QtWidgets import (
 )
 
 import db_core
-from .. import i18n, privacy
+from .. import data, i18n, privacy
 from ..widgets import Column, DataTable, info, warn
 from .base import Screen
 
@@ -22,7 +22,7 @@ from .base import Screen
 
 # ---------------------------------------------------------------------------------------------
 class AuditTab(QWidget):
-    RECORD_TYPES = ["", "request", "visit", "patient", "receipt", "setting", "backup", "export"]
+    RECORD_TYPES = ["", "request", "visit", "patient", "receipt", "staff", "user", "auth", "setting", "backup", "export"]
 
     def __init__(self, owner: Screen) -> None:
         super().__init__()
@@ -47,11 +47,15 @@ class AuditTab(QWidget):
         for w in (self.user, self.d_from, self.d_to, self.q):
             w.returnPressed.connect(self.refresh)
         self.rtype.currentIndexChanged.connect(self.refresh)
+        self.action = QComboBox()
+        self.action.addItem("All actions", "")
+        self.action.setProperty("is_data", True)          # action codes come from the log itself
+        self.action.currentIndexChanged.connect(self.refresh)
         go = QPushButton("Search")
         go.clicked.connect(self.refresh)
         exp = QPushButton("Export CSV")
         exp.clicked.connect(self._export)
-        for box in (self.user, self.d_from, self.d_to, self.rtype):
+        for box in (self.user, self.d_from, self.d_to, self.rtype, self.action):
             bar.addWidget(box)
         bar.addWidget(self.q, 1)
         bar.addWidget(go)
@@ -71,9 +75,20 @@ class AuditTab(QWidget):
     def _filters(self) -> dict[str, Any]:
         return dict(user_id=self.user.text().strip(), date_from=self.d_from.text().strip(),
                     date_to=self.d_to.text().strip(), record_type=self.rtype.currentData() or "",
-                    q=self.q.text().strip(), limit=500)
+                    action=self.action.currentData() or "", q=self.q.text().strip(), limit=500)
+
+    def _load_actions(self) -> None:
+        keep = self.action.currentData()
+        self.action.blockSignals(True)
+        self.action.clear()
+        self.action.addItem("All actions", "")
+        for a in data.audit_actions():
+            self.action.addItem(a, a)
+        self.action.setCurrentIndex(max(0, self.action.findData(keep)))
+        self.action.blockSignals(False)
 
     def refresh(self) -> None:
+        self._load_actions()
         for field in (self.d_from, self.d_to):
             t = field.text().strip()
             if t and not re.fullmatch(r"\d{4}-\d{2}-\d{2}", t):

@@ -191,3 +191,9 @@ def staff_directory() -> list[dict[str, Any]]:
 
 def request_total() -> int:
     return int(_rows("SELECT COUNT(*) AS n FROM hc_requests")[0]["n"])
+
+
+def audit_actions() -> list[str]:
+    """The action codes present in the audit log (for the Audit tab filter)."""
+    return [r["action"] for r in _rows("SELECT DISTINCT action FROM hc_request_events WHERE COALESCE(action, '') <> '' "
+                                       "ORDER BY action")]

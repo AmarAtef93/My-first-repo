@@ -71,6 +71,12 @@ class DashboardScreen(Screen):
         reload_btn = QPushButton("Refresh")
         reload_btn.clicked.connect(self.refresh)
         root.addLayout(title_row("Dashboard", self.updated, reload_btn))
+        self.backup_banner = QLabel("")
+        self.backup_banner.setWordWrap(True)
+        self.backup_banner.setStyleSheet("background:#fef2f2; color:#991b1b; border:1px solid #fecaca; border-radius:6px; "
+                                         "padding:6px 10px; font-weight:600;")
+        self.backup_banner.hide()
+        root.addWidget(self.backup_banner)
         root.addWidget(self._filter_bar())
 
         row = QHBoxLayout()
@@ -406,11 +412,26 @@ class DashboardScreen(Screen):
         return box
 
     # ---- data ---------------------------------------------------------------------------
+    CACHE_SECONDS = 30
+
+    def invalidate_cache(self) -> None:
+        """Called whenever data changed anywhere in the app."""
+        self._cache: dict = {}
+
     def refresh(self) -> None:
         self._load_clinicians()
         f = self.current_filters()
         q = {"service_type": f["service_type"], "staff_id": f["staff_id"]}
         today = datetime.date.today()
+        # the same filters within CACHE_SECONDS (timer ticks, switching screens back and forth) reuse the last result
+        import time as _time
+        key = (tuple(sorted(f.items())), today.isoformat())
+        cache = getattr(self, "_cache", {})
+        hit = cache.get(key)
+        if hit and _time.monotonic() - hit[0] < self.CACHE_SECONDS:
+            (counts, overdue, nearing, schedule, summary, unpaid, trend, clinicians, not_done) = hit[1]
+            self._apply(f, counts, overdue, nearing, schedule, summary, unpaid, trend, clinicians, not_done)
+            return
         conn = db_core.get_connection()
         try:
             counts = reports_queries.get_request_counts(conn=conn, **q)
@@ -425,7 +446,12 @@ class DashboardScreen(Screen):
             not_done = reports_queries.get_not_done_summary(conn=conn, date_from=f["date_from"], date_to=f["date_to"], **q)
         finally:
             conn.close()
+        self._cache = {key: (_time.monotonic(), (counts, overdue, nearing, schedule, summary, unpaid, trend, clinicians, not_done))}
+        self._apply(f, counts, overdue, nearing, schedule, summary, unpaid, trend, clinicians, not_done)
 
+    def _apply(self, f, counts, overdue, nearing, schedule, summary, unpaid, trend, clinicians, not_done) -> None:
+        """Show one set of dashboard numbers (fresh or from the cache)."""
+        self._backup_banner()
         totals = summary["totals"]
         self.k_pending.value_label.setText(str(counts["new"]))
         self.k_arr.value_label.setText(str(counts["arranging"]))
@@ -454,6 +480,22 @@ class DashboardScreen(Screen):
         self._draw_trend(trend)
         self._scope_text(f)
         self.updated.setText(f"Updated {datetime.datetime.now().strftime('%H:%M')}")
+
+    def _backup_banner(self) -> None:
+        from .. import alerts
+        banner = getattr(self, "backup_banner", None)
+        if banner is None:
+            return
+        try:
+            age = alerts.backup_age_hours()
+        except Exception:
+            age = None
+        if age is not None and age <= alerts.BACKUP_MAX_AGE_H:
+            banner.hide()
+            return
+        banner.setText("No backup has been made yet. Open Settings & Tools > Backup & restore and make one now."
+                       if age is None else f"The last backup is {int(age // 24)} day(s) old. Make a backup now (Settings & Tools > Backup & restore).")
+        banner.show()
 
     def _draw_trend(self, trend: dict) -> None:
         self._trend = trend

@@ -11,6 +11,14 @@
 - **Staff directory**: "Import Excel…" updates staff data from an Excel file with a preview (new / update / skipped), blank cells never erase data, backup first; "Export staff to Excel" makes a ready template; Arabic name column and search.
 - **Clinical SOP** shows all 8 pathways, searches across every procedure, and shows long protocol texts in full.
 - **Missing staff**: clinician drop-downs (edit request, schedule, assign) now list everyone: the visit's own service first, then staff of other services marked with their service, plus people who exist only in the clinical staff table (6 were missing). The Staff directory lists them too. The `UNASSIGNED-RN` placeholder is never offered.
+- **Route map review and fixes**:
+  - OSRM road legs are remembered for the session: changing visit minutes, start time or preparation no longer re-asks the server (before, every small change re-fetched every leg).
+  - "Sort shortest route" now improves the nearest-neighbour order with 2-opt and accounts for the trip back to base.
+  - Two visits in the same district: 0 km between them, and their markers are fanned out so both are visible and clickable.
+  - Stops loaded from the schedule carry the patient name and appointment time; arrivals more than 15 minutes late are shown in red (map, table, note). "Order by appointment time" and an automatic start time that reaches the first appointment on time.
+  - Patient districts written differently ("Agami", "sidi gaber", "Bitash") are matched to the map.
+  - On the street map, approximate paths are dashed with a legend (choose "Road: OSRM" for real streets); the grey corridor line is hidden there.
+  - The last card reads "Last visit ends" unless the trip returns to base. Delete removes the selected stop.
 - **Route map street map**: a real OpenStreetMap background (streets, sea, landmarks) behind the route and stops, with the attribution. Tiles for the visible area are fetched in the background (two connections at most), cached in the data folder (`map_cache`) and retried after a failure; only tile numbers are requested, never patient data. Switch it off with "Street map (needs internet)" or set `SGH_NO_MAP_TILES=1`; offline the plain map is shown. The empty map now frames the area around the base instead of being stretched by far districts.
 - **Route map**: "Load visits from the schedule…" turns a day's visits into stops; distance and time on each leg; controls panel scrolls.
 - **Tables**: columns share the width in proportion instead of the first column taking all the free space.

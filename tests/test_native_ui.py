@@ -1225,7 +1225,10 @@ class NativeUiTests(unittest.TestCase):
         self.assertEqual(geo.leg("osrm", hub, miami).source, "OSRM road network")
         alexandria_router.get_road_route_directions = (
             lambda a, b, c, d, timeout_sec=3.0: alexandria_router.get_offline_alexandria_route(a, b, c, d))
+        self.assertEqual(geo.leg("osrm", hub, miami).source, "OSRM road network")     # remembered for the session
+        geo._LEG_CACHE.clear()
         self.assertIn("fallback", geo.leg("osrm", hub, miami).source)
+        self.assertTrue(geo.plan_needs_network(hub, [miami], "osrm", False))          # a fallback is not remembered
 
         # the tab: stops, ordering, round trip, models, OSRM worker, export
         tools = self._screen("tools")
@@ -2264,6 +2267,119 @@ class NativeUiTests(unittest.TestCase):
         from PySide6.QtWidgets import QLabel
         self.assertIn("Zzmoawad Only In Clinical", " ".join(l.text() for l in self.win.details.body.findChildren(QLabel)))
         self.win.details.close_panel()
+
+    def test_04x_route_map_deep_fixes_ordering_cache_same_place_lateness_and_labels(self) -> None:
+        import random
+        import alexandria_router
+        from PySide6.QtCore import Qt
+        from PySide6.QtTest import QTest
+        from PySide6.QtWidgets import QLabel
+        from native_ui import geo
+
+        hub = geo.hub_points()[0]
+        pts = geo.district_points()
+        d = {p.key: p for p in pts}
+        # ---- ordering: 2-opt never makes the route longer than nearest-neighbour, and knows about the trip home
+        random.seed(7)
+        for _ in range(15):
+            sample = random.sample(pts, 7)
+            nn_len = geo.route_length(hub, self._nn(hub, sample), "haversine", True)
+            best = geo.shortest_order(hub, sample, "haversine", True)
+            self.assertEqual({p.key for p in best}, {p.key for p in sample})
+            self.assertLessEqual(geo.route_length(hub, best, "haversine", True), nn_len + 1e-6)
+        # ---- patient districts that are written differently still land on the map
+        self.assertEqual(geo.match_district("Agami").key, "Agami")
+        self.assertEqual(geo.match_district("sidi  gaber").key, "Sidi_Gaber")
+        self.assertEqual(geo.match_district("Bitash").key, "Agami")
+        self.assertIsNone(geo.match_district("East Coast"))
+        self.assertIsNone(geo.match_district(""))
+        # ---- two visits in the same district: no driving between them
+        same = geo.leg("corridor", d["Smouha"], d["Smouha"])
+        self.assertEqual((same.distance_m, same.source), (0.0, "Same place"))
+
+        # ---- OSRM is asked once per leg; changing visit times does not ask again
+        calls = []
+        orig = alexandria_router.get_road_route_directions
+        self.addCleanup(lambda: setattr(alexandria_router, "get_road_route_directions", orig))
+
+        def fake(a, b, c, dd, timeout_sec=3.0):
+            calls.append((a, b, c, dd))
+            return {"source": "osrm_driving_network", "distance_m": 5000.0, "coordinates": [[a, b], [c, dd]]}
+        alexandria_router.get_road_route_directions = fake
+        geo._LEG_CACHE.clear()
+        tools = self._screen("tools")
+        tab = tools.route
+        tools.tabs.setCurrentWidget(tab)
+        tab.clear_stops()
+        tab.round_trip.setChecked(False)
+        tab.model_box.setCurrentIndex(tab.model_box.findData("osrm"))
+        tab.add_stop(d["Smouha"], {"patient": "Patient A", "appt": "08:00"})
+        tab.add_stop(d["Smouha"], {"patient": "Patient B", "appt": "23:00"})
+        for _ in range(100):
+            if tab._worker is None:
+                break
+            tab._worker.wait(100)
+            _APP.processEvents()
+        first = len(calls)
+        self.assertGreaterEqual(first, 1)
+        tab.minutes.setValue(45)
+        tab.start_time.setTime(tab.start_time.time().fromString("07:00", "HH:mm"))
+        tab.prep.setChecked(True)
+        tab.prep.setChecked(False)
+        self.assertEqual(len(calls), first)                       # cached legs: no new network calls
+        self.assertIsNone(tab._worker)
+        self.assertFalse(geo.plan_needs_network(tab.current_hub(), tab.stops, "osrm", False))
+
+        # ---- lateness against the appointment time, patient names, finish label
+        tab.start_time.setTime(tab.start_time.time().fromString("09:00", "HH:mm"))
+        self.assertIn(0, tab.canvas.late)                         # appointment 08:00, arriving after 09:00
+        self.assertNotIn(1, tab.canvas.late)
+        self.assertTrue(tab.legs.rows[0]["late"])
+        self.assertEqual(tab.legs.rows[0]["appt"], "08:00")
+        self.assertIn("after the appointment", tab.note.text())
+        self.assertEqual(tab.stop_table.rows[0]["label"], "Patient A · Smouha")
+        self.assertEqual(tab.canvas.stop_names, ["Patient A", "Patient B"])
+        cap = tab.k_end.findChild(QLabel, "kpiLabel")
+        self.assertEqual(cap.text(), "Last visit ends")
+        tab.round_trip.setChecked(True)
+        self.assertEqual(cap.text(), "Back at base")
+        tab.round_trip.setChecked(False)
+
+        # ---- the two markers in one district are spread apart, so both can be clicked
+        tab.model_box.setCurrentIndex(tab.model_box.findData("haversine"))
+        tab.canvas.resize(800, 400)
+        tab.canvas.grab()
+        p0 = next(pt for pt, _p, k in tab.canvas._hits if k == "stop:0")
+        p1 = next(pt for pt, _p, k in tab.canvas._hits if k == "stop:1")
+        self.assertGreater(abs(p0.x() - p1.x()) + abs(p0.y() - p1.y()), 10)
+
+        # ---- order by appointment time, and leave the base just in time for the first one
+        tab.add_stop(d["Miami"], {"patient": "Patient C", "appt": "07:30"})
+        tab.order_by_appointment()
+        self.assertEqual([i.get("patient") for i in tab.stop_info], ["Patient C", "Patient A", "Patient B"])
+        tab.fit_start_to_first_appointment()
+        first = tab.timetable["rows"][0]
+        self.assertLessEqual(abs(first["arrive_min"] - (7 * 60 + 30)), 1.0)     # arrives at 07:30 (or as close as 06:00 allows)
+        tab.remove_stop(0)
+        # ---- Delete removes the selected stop, and the patient goes with it
+        tab.stop_table.table.selectRow(0)
+        tab.stop_table.table.setFocus()
+        QTest.keyClick(tab.stop_table.table, Qt.Key_Delete)
+        self.assertEqual([i.get("patient") for i in tab.stop_info], ["Patient B"])
+        tab.clear_stops()
+        self.assertEqual(tab.stop_info, [])
+        geo._LEG_CACHE.clear()
+
+    @staticmethod
+    def _nn(hub, stops):
+        from native_ui import geo
+        order, rest, cur = [], list(stops), hub
+        while rest:
+            b = min(rest, key=lambda p: geo.haversine_m(cur, p))
+            rest.remove(b)
+            order.append(b)
+            cur = b
+        return order
 
     def test_04j_patient_merge_hub_filters_preview_backup_audit_and_atomic_merge(self) -> None:
         import db_core

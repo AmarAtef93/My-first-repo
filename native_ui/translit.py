@@ -48,6 +48,45 @@ _NAMES: list[tuple[str, str, tuple[str, ...]]] = [
     ("نيرمين", "Nermeen", ("nermin", "nirmeen")), ("سوزان", "Susan", ("suzan", "suzanne")), ("نادية", "Nadia", ("nadya",)),
     ("سلوى", "Salwa", ()), ("وفاء", "Wafaa", ("wafa",)), ("نجلاء", "Naglaa", ("najlaa", "naglaa")), ("علا", "Ola", ("ala",)),
     ("رباب", "Rabab", ()), ("هويدا", "Howayda", ("hoyda", "huwaida")), ("إنجي", "Engy", ("injy",)), ("آمنة", "Amina", ("amna", "aminah")),
+    # more common names (from the staff and patient registers)
+    ("سعد", "Saad", ()), ("علاء", "Alaa", ()), ("كامل", "Kamel", ("kamil",)), ("عاطف", "Atef", ()), ("عمرو", "Amr", ("amro",)),
+    ("حامد", "Hamed", ("hamid",)), ("فوزي", "Fawzy", ("fawzi",)), ("عوض", "Awad", ()), ("خميس", "Khamis", ()), ("هاجر", "Hager", ("hajar",)),
+    ("فهمي", "Fahmy", ("fahmi",)), ("طه", "Taha", ()), ("منة الله", "Mennatallah", ("menatallah", "mennatullah")), ("جمعة", "Gomaa", ("gomaah",)),
+    ("فؤاد", "Fouad", ("fuad",)), ("فرج", "Farag", ("faraj",)), ("سالم", "Salem", ("salim",)), ("عبد الوهاب", "Abdelwahab", ()),
+    ("نصر", "Nasr", ()), ("وليد", "Walid", ("waleed",)), ("نورهان", "Nourhan", ()), ("رزق", "Rezk", ("rizk",)), ("عبده", "Abdo", ("abdou",)),
+    ("سليمان", "Soliman", ("sulaiman", "suleiman")), ("لطفي", "Lotfy", ("lotfi",)), ("مدحت", "Medhat", ()), ("خليل", "Khalil", ()),
+    ("ميار", "Mayar", ()), ("عبد العال", "Abdelaal", ()), ("فهيم", "Fahim", ()), ("مسعد", "Mosaad", ("mosad",)), ("صبحي", "Sobhy", ("sobhi",)),
+    ("أدهم", "Adham", ()), ("سلامة", "Salama", ()), ("نورا", "Noura", ("nora",)), ("حسام", "Hossam", ("husam",)), ("مروان", "Marwan", ()),
+    ("الدين", "Eldin", ("eldien", "eldine", "dien", "din", "eddin")), ("روان", "Rowan", ()), ("شعبان", "Shaaban", ("shaban",)),
+    ("سامح", "Sameh", ()), ("عبد اللطيف", "Abdellatif", ()), ("درويش", "Darwish", ()), ("قطب", "Kotb", ("qotb",)), ("فاروق", "Farouk", ("farouq",)),
+    ("زكي", "Zaki", ("zaky",)), ("حمادة", "Hamada", ()), ("هاشم", "Hashem", ()), ("مرسي", "Morsi", ("morsy",)), ("عبد القادر", "Abdelkader", ("abdelqader",)),
+    ("عبد العاطي", "Abdelaty", ("abdelaati",)), ("عبد المجيد", "Abdelmajeed", ("abdelmageed",)), ("بدر", "Badr", ()), ("فتح الله", "Fathallah", ()),
+    ("شلبي", "Shalaby", ()), ("شهد", "Shahd", ()), ("مؤمن", "Moamen", ("momen",)), ("عيد", "Eid", ()), ("مبروك", "Mabrouk", ()), ("دينا", "Dina", ()),
+    ("الله", "Allah", ()), ("العربي", "Araby", ("elaraby", "alaraby")), ("عصام", "Essam", ("issam",)), ("عامر", "Amer", ()), ("رشاد", "Rashad", ()),
+    ("أروى", "Arwa", ()), ("جاد", "Gad", ()), ("عبد المحسن", "Abdelmohsen", ()), ("صالح", "Saleh", ()), ("أماني", "Amany", ("amani",)),
+    ("زكريا", "Zakaria", ("zakariya",)), ("منصور", "Mansour", ()), ("عبد الرؤوف", "Abdelraouf", ()), ("خلف", "Khalaf", ()), ("دنيا", "Donia", ("donya",)),
+    ("موسى", "Mousa", ("moussa", "musa")), ("سحر", "Sahar", ()), ("عبد ربه", "Abdrabo", ("abdrabou",)), ("ماهر", "Maher", ()), ("خاطر", "Khater", ()),
+    ("سلام", "Salam", ()), ("توفيق", "Tawfik", ("tawfiq",)), ("ياقوت", "Yakout", ()), ("جوزيف", "Joseph", ()), ("فاضل", "Fadel", ()),
+    ("النبي", "Naby", ("elnaby",)), ("رحاب", "Rehab", ()), ("زيدان", "Zidan", ()), ("شرف", "Sharaf", ()), ("البهي", "Bahy", ("elbahy",)),
+    ("عبد الحفيظ", "Abdelhafeez", ()), ("يسري", "Yousry", ("yousery", "yosri")), ("أبو", "Abo", ("abu", "abou")), ("حجازي", "Hegazy", ()),
+    ("علياء", "Alya", ()), ("الحديدي", "Hadidy", ("elhadidy",)), ("ثابت", "Thabet", ()), ("فرح", "Farah", ()), ("عزيز", "Aziz", ()),
+    ("وجيه", "Wageh", ()), ("عبد التواب", "Abdeltawab", ()), ("جلال", "Galal", ()), ("ميادة", "Mayada", ("maiada",)), ("رشا", "Rasha", ()),
+    ("أسامة", "Ossama", ("osama", "usama")), ("عيسى", "Issa", ()), ("يونس", "Younes", ()), ("طلعت", "Talaat", ()), ("زغلول", "Zaghloul", ()),
+    ("يسرا", "Yosra", ("yousra",)), ("فرحات", "Farhat", ()), ("بسام", "Bassam", ()), ("رجب", "Ragab", ()), ("وجدي", "Wagdy", ()),
+    ("شكري", "Shokry", ()), ("محروس", "Mahrous", ()), ("مجيد", "Majeed", ()), ("بكر", "Bakr", ()), ("حسنين", "Hassanin", ()), ("إمام", "Emam", ("imam",)),
+    ("الشيخ", "Sheikh", ("elsheikh",)), ("ريهام", "Reham", ()), ("بدوي", "Badawy", ()), ("مسعود", "Masoud", ()), ("عبد المقصود", "Abdelmaqsoud", ("abdelmaksoud", "maksoud")),
+    ("الغمري", "Elghamry", ()), ("عزت", "Ezzat", ()), ("عبد النبي", "Abdelnaby", ()), ("بسيوني", "Basuny", ("bassiouny", "basiony")), ("حلمي", "Helmy", ()),
+    ("معوض", "Moawad", ()), ("فايز", "Fayez", ()), ("عمار", "Ammar", ()), ("بسنت", "Bassant", ()), ("حبيبة", "Habiba", ()), ("مختار", "Mokhtar", ()),
+    ("عبد الغفار", "Abdelghafar", ()), ("رشوان", "Rashwan", ()), ("شوقي", "Shawky", ()), ("حسناء", "Hasnaa", ()), ("خطاب", "Khattab", ()),
+    ("منة", "Menna", ()), ("عطا الله", "Atallah", ()), ("الدسوقي", "Desouky", ("dessouky", "eldesouky")), ("تسنيم", "Tasneem", ()), ("صادق", "Sadeq", ("sadek",)),
+    ("عبد الرازق", "Abdelrazeq", ()), ("نانسي", "Nancy", ()), ("عبد الجواد", "Abdelgawad", ()), ("أبو زيد", "Abozied", ("abozeid",)), ("فراج", "Farrag", ()),
+    ("عبد الهادي", "Abdelhady", ()), ("فريد", "Farid", ()), ("زين", "Zain", ("zein",)), ("بركات", "Barakat", ()), ("شاهندة", "Shahenda", ()),
+    ("الحليم", "Haleem", ()), ("لبنى", "Lobna", ()), ("الدهشان", "Dahshan", ()), ("الهادي", "Hady", ()), ("كشك", "Keshk", ()), ("نعمان", "Noaman", ()),
+    ("هند", "Hend", ("hind",)), ("محسن", "Mohsen", ()), ("فايد", "Fayed", ()), ("الجوهري", "Elgohary", ()), ("ميشيل", "Michel", ()), ("تادرس", "Tadros", ()),
+    ("الشامي", "Shamy", ()), ("شمس", "Shams", ()), ("هيثم", "Haitham", ()), ("الهامي", "Elhamy", ()), ("ميرفت", "Mervat", ()), ("أمير", "Amir", ()),
+    ("جبر", "Gabr", ()), ("قاسم", "Kasem", ("qasem",)), ("شيرين", "Sherin", ("shereen",)), ("النجار", "Nagar", ()),
+    ("منير", "Mounir", ("monir",)), ("رحمي", "Rahmy", ()), ("نجاح", "Nagah", ()), ("أحلام", "Ahlam", ()), ("ابتهال", "Ebtehal", ()),
+    ("هبة الله", "Hebatallah", ()), ("رنا", "Rana", ()), ("رضوان", "Radwan", ()), ("البنا", "Elbanna", ("banna",)),
     # family names / words
     ("عوض الله", "Awadallah", ("awadalla", "awdallah", "awdalla")), ("شحاتة", "Shehata", ("shehatah", "shihata")), ("خليفة", "Khalifa", ("khalefa",)),
     ("هارون", "Haroun", ("haron", "harun")), ("حمودة", "Hamouda", ("hamoda", "hamouda")), ("محجوب", "Mahgoub", ("mahgub",)),
@@ -119,9 +158,24 @@ def _word_to_arabic(word: str) -> str:
         return ""
     if key in _EN2AR:
         return _EN2AR[key]
-    for art in ("el", "al"):                              # El-Sayed / Al Sayed
-        if key.startswith(art) and len(key) > 4 and key[2:] in _EN2AR:
-            return "ال" + _EN2AR[key[2:]]
+    for pre in ("abdel", "abdul", "abdal"):              # Abdel-anything: "عبد ال" + the rest
+        if key.startswith(pre) and len(key) > len(pre) + 2:
+            rest = _word_to_arabic(key[len(pre):])
+            return "عبد ال" + (rest[2:] if rest.startswith("ال") else rest)
+    for art in ("el", "al"):                              # El-Sayed / Al Sayed / ElNaqeb
+        if key.startswith(art) and len(key) > 4:
+            rest = _EN2AR.get(key[2:]) or _word_to_arabic(key[2:])
+            return "ال" + (rest[2:] if rest.startswith("ال") else rest)
+    key = re.sub(r"([bcdfghjklmnpqrstvwxz])\1", r"\1", key)    # doubled consonants are written once (Moussad, Hassn)
+    first = {"a": "ا", "e": "إ", "i": "إ", "o": "أ", "u": "أ"}.get(key[0], "")
+    if first:                                            # a name that starts with a vowel starts with alef
+        return first + _word_to_arabic_tail(key[1:])
+    return _word_to_arabic_tail(key)
+
+
+def _word_to_arabic_tail(key: str) -> str:
+    if not key:
+        return ""
     out, i = [], 0
     while i < len(key):
         for dg, ar in _EN_DIGRAPHS:
@@ -160,6 +214,11 @@ def to_arabic(english: str) -> str:
     words = [w for w in re.split(r"[\s\-]+", (english or "").strip()) if w]
     out, i = [], 0
     while i < len(words):
+        if i + 1 < len(words) and _en_key(words[i]) in ("el", "al", "abdel", "abdul", "abd") and \
+                _en_key(words[i] + words[i + 1]) not in _EN2AR:
+            out.append(_word_to_arabic(words[i] + words[i + 1]))    # "Abdel Ghany", "El Sayed" read as one name
+            i += 2
+            continue
         if i + 1 < len(words) and _en_key(words[i] + words[i + 1]) in _EN2AR:
             out.append(_EN2AR[_en_key(words[i] + words[i + 1])])
             i += 2

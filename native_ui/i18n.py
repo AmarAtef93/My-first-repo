@@ -247,6 +247,7 @@ TEMPLATES: list[tuple[str, str]] = [
     ("Staff import: {} added, {} updated", "استيراد الموظفين: {} مضاف، {} محدّث"), ("Exported {} staff record(s)", "تم تصدير {} موظف"),
     ("{}:  {} row(s)  ·  {} new  ·  {} to update  ·  {} unchanged  ·  {} skipped", "{}:  {} صف  ·  {} جديد  ·  {} للتحديث  ·  {} دون تغيير  ·  {} متخطى"),
     ("{} stop(s) loaded", "تم تحميل {} محطة"), ("{} visit(s) without a mapped district were left out", "تم استبعاد {} زيارة بلا منطقة على الخريطة"),
+    ("{} visit(s) arrive more than 15 minutes after the appointment time", "{} زيارة تصل بعد موعدها بأكثر من 15 دقيقة"),
     ("week of {}  ({})", "أسبوع {}  ({})"), ("day {}  ({})", "يوم {}  ({})"), ("month {}  ({})", "شهر {}  ({})"),
     ("Last backup: {} ({}).  {} backup(s) stored.  It has been more than 2 days: back up now.", "آخر نسخة احتياطية: {} ({}).  عدد النسخ المحفوظة: {}.  مرّ أكثر من يومين: خذ نسخة الآن."),
     ("Last backup: {} ({}).  {} backup(s) stored.", "آخر نسخة احتياطية: {} ({}).  عدد النسخ المحفوظة: {}."),

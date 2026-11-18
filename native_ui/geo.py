@@ -102,8 +102,33 @@ class Leg:
     source: str = ""                                                    # what produced the distance
 
 
+_LEG_CACHE: dict[tuple, tuple[float, list[tuple[float, float]], str]] = {}
+
+
+def _leg_key(metric: str, a: Point, b: Point) -> tuple:
+    return (metric, round(a.lat, 5), round(a.lon, 5), round(b.lat, 5), round(b.lon, 5))
+
+
+def leg_cached(metric: str, a: Point, b: Point) -> bool:
+    same_place = (a.lat, a.lon) == (b.lat, b.lon)
+    return same_place or metric not in ("corridor", "osrm") or _leg_key(metric, a, b) in _LEG_CACHE
+
+
+def plan_needs_network(hub: Point, stops: list[Point], metric: str, round_trip: bool) -> bool:
+    """True when building this plan would call OSRM (some road leg is not known yet)."""
+    if metric != "osrm" or not stops:
+        return False
+    seq = [hub, *stops] + ([hub] if round_trip else [])
+    return any(not leg_cached(metric, seq[i], seq[i + 1]) for i in range(len(seq) - 1))
+
+
 def leg(metric: str, a: Point, b: Point) -> Leg:
-    """One leg a -> b under the chosen distance model."""
+    """One leg a -> b under the chosen distance model (road legs are remembered for this session)."""
+    if (a.lat, a.lon) == (b.lat, b.lon):                     # two visits in the same district: no driving
+        return Leg(0, a, b, 0.0, [(a.lat, a.lon), (b.lat, b.lon)], "Same place")
+    if metric in ("corridor", "osrm") and _leg_key(metric, a, b) in _LEG_CACHE:
+        dist, coords, source = _LEG_CACHE[_leg_key(metric, a, b)]
+        return Leg(0, a, b, dist, list(coords), source)
     if metric in ("corridor", "osrm"):
         res: dict[str, Any]
         source = "Alexandria corridor model"
@@ -113,7 +138,12 @@ def leg(metric: str, a: Point, b: Point) -> Leg:
         else:
             res = alexandria_router.get_offline_alexandria_route(a.lat, a.lon, b.lat, b.lon)
         coords = [(float(c[0]), float(c[1])) for c in res.get("coordinates", [])]
-        return Leg(0, a, b, float(res.get("distance_m") or 0.0), coords, source)
+        result = Leg(0, a, b, float(res.get("distance_m") or 0.0), coords, source)
+        if "fallback" not in source:                         # an offline fallback is retried next time
+            _LEG_CACHE[_leg_key(metric, a, b)] = (result.distance_m, coords, source)
+            if len(_LEG_CACHE) > 3000:
+                _LEG_CACHE.pop(next(iter(_LEG_CACHE)))
+        return result
     fn = {"manhattan": manhattan_m, "haversine": haversine_m, "euclidean": euclidean_m}.get(metric, haversine_m)
     names = {"manhattan": "Street-grid estimate", "haversine": "Straight line (globe)", "euclidean": "Straight line (flat)"}
     return Leg(0, a, b, float(fn(a, b)), [(a.lat, a.lon), (b.lat, b.lon)], names.get(metric, "Straight line"))
@@ -147,9 +177,16 @@ def build_plan(hub: Point, stops: list[Point], metric: str, round_trip: bool, sp
     return Plan(legs, metric, round_trip, speed_kmh)
 
 
-def shortest_order(hub: Point, stops: list[Point], metric: str) -> list[Point]:
-    """Nearest-neighbour ordering starting at the hub (same method as the web build)."""
-    dist = {"manhattan": manhattan_m, "euclidean": euclidean_m}.get(metric, haversine_m)  # road metrics: straight-line proxy
+def route_length(hub: Point, order: list[Point], metric: str, round_trip: bool = False) -> float:
+    dist = {"manhattan": manhattan_m, "euclidean": euclidean_m}.get(metric, haversine_m)
+    seq = [hub, *order] + ([hub] if round_trip and order else [])
+    return sum(dist(seq[i], seq[i + 1]) for i in range(len(seq) - 1))
+
+
+def shortest_order(hub: Point, stops: list[Point], metric: str, round_trip: bool = False) -> list[Point]:
+    """A short visiting order: nearest neighbour from the base, then improved with 2-opt (reversing a stretch of the
+    route whenever that makes it shorter). Road models use straight-line distance as a proxy (no network calls)."""
+    dist = {"manhattan": manhattan_m, "euclidean": euclidean_m}.get(metric, haversine_m)
     ordered: list[Point] = []
     remaining = list(stops)
     cur = hub
@@ -158,7 +195,41 @@ def shortest_order(hub: Point, stops: list[Point], metric: str) -> list[Point]:
         remaining.remove(best)
         ordered.append(best)
         cur = best
+    if len(ordered) < 3:
+        return ordered
+    best_len = route_length(hub, ordered, metric, round_trip)
+    improved = True
+    rounds = 0
+    while improved and rounds < 50:
+        improved = False
+        rounds += 1
+        for i in range(len(ordered) - 1):
+            for j in range(i + 1, len(ordered)):
+                cand = ordered[:i] + ordered[i:j + 1][::-1] + ordered[j + 1:]
+                cand_len = route_length(hub, cand, metric, round_trip)
+                if cand_len < best_len - 1e-6:
+                    ordered, best_len, improved = cand, cand_len, True
     return ordered
+
+
+def match_district(text: str) -> Point | None:
+    """The map district for a patient's district text ("Agami" finds "Agami / Bitash", "sidi gaber" finds Sidi Gaber)."""
+    t = " ".join(str(text or "").replace("_", " ").split()).casefold()
+    if not t:
+        return None
+    pts = district_points()
+    for p in pts:
+        if p.label.split(" (")[0].casefold() == t or p.key.replace("_", " ").casefold() == t:
+            return p
+    for p in pts:                                             # one part of a combined name: "Agami / Bitash"
+        parts = [x.strip().casefold() for x in p.label.split(" (")[0].split("/")]
+        if t in parts:
+            return p
+    for p in pts:
+        name = p.label.split(" (")[0].casefold()
+        if len(t) >= 4 and (name.startswith(t) or t.startswith(name)):
+            return p
+    return None
 
 
 def nearest_district(lat: float, lon: float) -> tuple[Point, float]:

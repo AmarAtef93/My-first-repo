@@ -45,6 +45,8 @@ class MapCanvas(QWidget):
         self.show_labels = True
         self.stop_notes: list[str] = []     # e.g. "08:35 · 30 min" shown next to each stop
         self.leg_notes: list[str] = []      # e.g. "8.3 km · 16 min" at the middle of each leg
+        self.stop_names: list[str] = []     # patient names when the stops came from the schedule
+        self.late: set[int] = set()         # stops reached after their appointment time
         self._districts = geo.district_points()
         self._hits: list[tuple[QPointF, geo.Point, str]] = []   # screen position, point, kind
         self.zoom = 1.0
@@ -161,15 +163,16 @@ class MapCanvas(QWidget):
             lon += step
             n += 1
 
-        # arterial corridor for context
-        path = QPainterPath()
-        first = True
-        for la, lo, _n in alexandria_router.ALEX_CORRIDOR_WAYPOINTS:
-            pt = proj(la, lo)
-            path.moveTo(pt) if first else path.lineTo(pt)
-            first = False
-        p.setPen(QPen(QColor("#c3cfdd"), 5, Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin))
-        p.drawPath(path)
+        # arterial corridor for context (the street map already shows the real roads)
+        if not self._tiles_shown:
+            path = QPainterPath()
+            first = True
+            for la, lo, _n in alexandria_router.ALEX_CORRIDOR_WAYPOINTS:
+                pt = proj(la, lo)
+                path.moveTo(pt) if first else path.lineTo(pt)
+                first = False
+            p.setPen(QPen(QColor("#c3cfdd"), 5, Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin))
+            p.drawPath(path)
 
         # districts
         small = QFont(self.font())
@@ -199,8 +202,9 @@ class MapCanvas(QWidget):
         if self.plan:
             for i, leg in enumerate(self.plan.legs):
                 returning = self.plan.round_trip and i == len(self.plan.legs) - 1
-                pen = QPen(QColor("#7fb2d4") if returning else PRIMARY, 3.2, Qt.DashLine if returning else Qt.SolidLine,
-                           Qt.RoundCap, Qt.RoundJoin)
+                approximate = self._tiles_shown and leg.source != "OSRM road network"
+                pen = QPen(QColor("#7fb2d4") if returning else PRIMARY, 3.2,
+                           Qt.DashLine if (returning or approximate) else Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin)
                 p.setPen(pen)
                 p.setBrush(Qt.NoBrush)
                 poly = [proj(la, lo) for la, lo in leg.coords] or [proj(leg.start.lat, leg.start.lon),
@@ -228,8 +232,17 @@ class MapCanvas(QWidget):
         # stops and base
         num_font = QFont(self.font())
         num_font.setBold(True)
+        groups: dict[tuple[float, float], list[int]] = {}
+        for i, s in enumerate(self.stops):
+            groups.setdefault((round(s.lat, 5), round(s.lon, 5)), []).append(i)
+        spread: dict[int, QPointF] = {}
+        for members in groups.values():
+            if len(members) > 1:                               # several patients in one district: fan the markers out
+                for k, i in enumerate(members):
+                    ang = 2 * math.pi * k / len(members) - math.pi / 2
+                    spread[i] = QPointF(17 * math.cos(ang), 17 * math.sin(ang))
         for idx, s in enumerate(self.stops, start=1):
-            pt = proj(s.lat, s.lon)
+            pt = proj(s.lat, s.lon) + spread.get(idx - 1, QPointF(0, 0))
             sel = self.selected == idx - 1
             hov = self._hover is not None and self._hover[2] == f"stop:{idx - 1}"
             if sel:
@@ -237,16 +250,18 @@ class MapCanvas(QWidget):
                 p.setBrush(QBrush(QColor(11, 110, 168, 70)))
                 p.drawEllipse(pt, 17, 17)
             p.setPen(QPen(QColor("#ffffff"), 2))
-            p.setBrush(QBrush(QColor("#085a8a") if (sel or hov) else PRIMARY))
+            fill = QColor("#b91c1c") if (idx - 1) in self.late else (QColor("#085a8a") if (sel or hov) else PRIMARY)
+            p.setBrush(QBrush(fill))
             p.drawEllipse(pt, 12 if (sel or hov) else 11, 12 if (sel or hov) else 11)
             p.setFont(num_font)
             p.setPen(QColor("#ffffff"))
             p.drawText(QRectF(pt.x() - 11, pt.y() - 11, 22, 22), Qt.AlignCenter, str(idx))
             p.setFont(small)
             p.setPen(QColor("#1b2638"))
-            p.drawText(pt + QPointF(14, 4), self._name(s))
+            label = self.stop_names[idx - 1] if idx - 1 < len(self.stop_names) and self.stop_names[idx - 1] else self._name(s)
+            p.drawText(pt + QPointF(14, 4), label)
             if idx - 1 < len(self.stop_notes) and self.stop_notes[idx - 1]:
-                p.setPen(QColor("#0b6ea8"))
+                p.setPen(QColor("#b91c1c") if (idx - 1) in self.late else QColor("#0b6ea8"))
                 p.drawText(pt + QPointF(14, 16), self.stop_notes[idx - 1])
             self._hits.append((pt, s, f"stop:{idx - 1}"))
         if self.hub:
@@ -272,6 +287,16 @@ class MapCanvas(QWidget):
         p.drawLine(QPointF(14, y), QPointF(14 + px, y))
         p.setFont(small)
         p.drawText(QPointF(14, y - 4), f"{km:g} km")
+        if self._tiles_shown and self.plan and self.plan.legs:
+            real = all(l.source in ("OSRM road network", "Same place") for l in self.plan.legs)
+            legend = i18n.tr("Road route (OSRM)") if real else i18n.tr("Dashed: approximate path. Choose \"Road: OSRM\" for real streets.")
+            p.setFont(small)
+            w = p.fontMetrics().horizontalAdvance(legend) + 14
+            p.setPen(Qt.NoPen)
+            p.setBrush(QColor(255, 255, 255, 230))
+            p.drawRoundedRect(QRectF(10, 10, w, 18), 6, 6)
+            p.setPen(QColor("#0f1b2d"))
+            p.drawText(QRectF(10, 10, w, 18), Qt.AlignCenter, legend)
         if self._tiles_shown:
             attrib = "© OpenStreetMap contributors"
             p.setPen(QColor("#475569"))
@@ -402,7 +427,6 @@ def schedule_stops(day: str, staff_id: str = "") -> tuple[list[tuple[dict, geo.P
 
     Returns ([(request, district point, pathway key)], visits left out because their district is not on the map)."""
     import db
-    by_name = {p.label.split(" (")[0].casefold(): p for p in geo.district_points()}
     conn = db.get_connection()
     try:
         q = ("SELECT r.id, r.patient_pin, p.name AS patient_name, COALESCE(p.district, '') AS district, r.service_type, "
@@ -418,7 +442,7 @@ def schedule_stops(day: str, staff_id: str = "") -> tuple[list[tuple[dict, geo.P
         conn.close()
     found, missing = [], []
     for r in rows:
-        point = by_name.get(str(r["district"]).split(" (")[0].strip().casefold())
+        point = geo.match_district(str(r["district"]).split(" (")[0])
         if point is None:
             missing.append(r)
         else:
@@ -488,7 +512,9 @@ class RouteTab(QWidget):
         self.stops: list[geo.Point] = []
         self.stop_procs: list[str] = []      # per stop: "" (same as the default), "custom" or a pathway key
         self.stop_minutes: list[float] = []  # used when the stop is "custom"
+        self.stop_info: list[dict] = []      # per stop: patient, appointment time, request (stops from the schedule)
         self.timetable: dict = {}
+        self._load_note = ""
         self.plan: geo.Plan | None = None
         self._worker: _PlanWorker | None = None
         self._pending = False
@@ -527,11 +553,12 @@ class RouteTab(QWidget):
         ll.addLayout(add_row)
 
         ll.addWidget(self._h("Stops in visiting order"))
-        self.stop_table = DataTable([Column("n", "#", 34, "right"), Column("label", "Stop", 110),
-                                     Column("proc", "Procedure", 120), Column("min", "Min", 40, "right")],
+        self.stop_table = DataTable([Column("n", "#", 34, "right"), Column("label", "Stop", 150, entity=""),
+                                     Column("proc", "Procedure", 110), Column("min", "Min", 40, "right")],
                                     "Add stops, or click districts on the map.", sortable=False)
         self.stop_table.setMinimumHeight(170)
         self.stop_table.table.itemSelectionChanged.connect(self._sync_selection)
+        self.stop_table.table.installEventFilter(self)          # Delete removes the selected stop
         ll.addWidget(self.stop_table, 1)
         mv = QHBoxLayout()
         self.up = QPushButton("Move up")
@@ -554,6 +581,10 @@ class RouteTab(QWidget):
         opt.addStretch(1)
         opt.addWidget(self.sort_btn)
         ll.addLayout(opt)
+        self.appt_btn = QPushButton("Order by appointment time")
+        self.appt_btn.setToolTip("Visit patients in the order of their appointment times (stops without a time go last)")
+        self.appt_btn.clicked.connect(self.order_by_appointment)
+        ll.addWidget(self.appt_btn)
 
         ll.addWidget(self._h("Distance model"))
         self.model_box = QComboBox()
@@ -675,6 +706,7 @@ class RouteTab(QWidget):
             Column("index", "Leg", 45, "right"), Column("from", "From", stretch=True), Column("to", "To", stretch=True),
             Column("km", "km", 60, "right"), Column("drive", "Drive (min)", 85, "right"), Column("arrive", "Arrive", 65),
             Column("stay", "Visit (min)", 85, "right"), Column("leave", "Leave", 65),
+            Column("appt", "Appointment", 95),
         ], "Add at least one stop to see the route.", sortable=False)
         self.legs.setMinimumHeight(130)
         rl.addWidget(self.legs, 2)
@@ -696,6 +728,13 @@ class RouteTab(QWidget):
         if app is not None:
             app.aboutToQuit.connect(self.stop_worker)
 
+    def eventFilter(self, obj, ev) -> bool:  # noqa: N802
+        from PySide6.QtCore import QEvent
+        if obj is self.stop_table.table and ev.type() == QEvent.KeyPress and ev.key() in (Qt.Key_Delete, Qt.Key_Backspace):
+            self.remove_selected()
+            return True
+        return super().eventFilter(obj, ev)
+
     def stop_worker(self) -> None:
         """Never leave a network request running when the program closes."""
         w = self._worker
@@ -716,16 +755,18 @@ class RouteTab(QWidget):
     def _selected_district(self) -> geo.Point:
         return next(d for d in self.districts if d.key == self.district.currentData())
 
-    def add_stop(self, point: geo.Point) -> None:
+    def add_stop(self, point: geo.Point, info: dict | None = None) -> None:
         self.stops.append(point)
         self.stop_procs.append("")
         self.stop_minutes.append(float(self.minutes.value()))
+        self.stop_info.append(dict(info or {}))
         self.canvas.reset_view()   # show the whole route again
         self.recompute()
 
     def clear_stops(self) -> None:
         self.stops = []
-        self.stop_procs, self.stop_minutes = [], []
+        self.stop_procs, self.stop_minutes, self.stop_info = [], [], []
+        self._load_note = ""
         self.canvas.selected = None
         self.canvas.reset_view()
         self.recompute()
@@ -739,7 +780,7 @@ class RouteTab(QWidget):
         if i is None or not (0 <= i + step < len(self.stops)):
             return
         self.stops[i], self.stops[i + step] = self.stops[i + step], self.stops[i]
-        for lst in (self.stop_procs, self.stop_minutes):
+        for lst in (self.stop_procs, self.stop_minutes, self.stop_info):
             lst[i], lst[i + step] = lst[i + step], lst[i]
         self.recompute()
         self.stop_table.table.selectRow(i + step)
@@ -754,6 +795,7 @@ class RouteTab(QWidget):
             del self.stops[i]
             del self.stop_procs[i]
             del self.stop_minutes[i]
+            del self.stop_info[i]
             self.canvas.selected = None
             self.recompute()
 
@@ -768,16 +810,42 @@ class RouteTab(QWidget):
     def sort_shortest(self) -> None:
         if len(self.stops) > 1:
             before = list(self.stops)
-            self.stops = geo.shortest_order(self.current_hub(), self.stops, self.model_box.currentData())
+            self.stops = geo.shortest_order(self.current_hub(), self.stops, self.model_box.currentData(),
+                                            self.round_trip.isChecked())
             used = set()
-            procs, mins = [], []
-            for s in self.stops:          # keep each stop's own procedure with it
+            procs, mins, infos = [], [], []
+            for s in self.stops:          # keep each stop's own procedure and patient with it
                 j = next(k for k, b in enumerate(before) if b is s and k not in used)
                 used.add(j)
                 procs.append(self.stop_procs[j])
                 mins.append(self.stop_minutes[j])
-            self.stop_procs, self.stop_minutes = procs, mins
+                infos.append(self.stop_info[j])
+            self.stop_procs, self.stop_minutes, self.stop_info = procs, mins, infos
             self.recompute()
+
+    def _reorder(self, perm: list[int]) -> None:
+        self.stops = [self.stops[i] for i in perm]
+        self.stop_procs = [self.stop_procs[i] for i in perm]
+        self.stop_minutes = [self.stop_minutes[i] for i in perm]
+        self.stop_info = [self.stop_info[i] for i in perm]
+
+    def order_by_appointment(self) -> None:
+        if len(self.stops) > 1:
+            perm = sorted(range(len(self.stops)), key=lambda i: (self.stop_info[i].get("appt") or "99:99", i))
+            self._reorder(perm)
+            self.recompute()
+
+    def fit_start_to_first_appointment(self) -> None:
+        """Leave the base just in time for the first appointment (never before 06:00)."""
+        rows = self.timetable.get("rows", [])
+        appt = self.stop_info[0].get("appt", "") if self.stop_info else ""
+        if not rows or ":" not in appt:
+            return
+        hh, mm = appt.split(":")[:2]
+        prep, _closing = self._prep_minutes()
+        start = int(hh) * 60 + int(mm) - int(round(rows[0]["drive_min"])) - int(round(prep))
+        start = max(6 * 60, start)
+        self.start_time.setTime(QTime(start // 60, start % 60))
 
     def _set_street(self, on: bool) -> None:
         self.canvas.use_tiles = on
@@ -799,15 +867,17 @@ class RouteTab(QWidget):
         if dlg.replace.isChecked():
             self.clear_stops()
         for req, point, pathway in found:
-            self.add_stop(point)
+            self.add_stop(point, {"patient": req.get("patient_name") or req.get("patient_pin") or "",
+                                  "appt": str(req.get("scheduled_time") or "")[:5], "request": req.get("id")})
             self.stop_procs[-1] = pathway
         if dlg.sort.isChecked():
             self.sort_shortest()
         else:
             self.recompute()
-        note = i18n.tr(f"{len(found)} stop(s) loaded") + (
+        self.fit_start_to_first_appointment()
+        self._load_note = i18n.tr(f"{len(found)} stop(s) loaded") + (
             "  ·  " + i18n.tr(f"{len(missing)} visit(s) without a mapped district were left out") if missing else "")
-        self.note.setText(note)
+        self.note.setText(self._load_note)
 
     # ---- time at visits -----------------------------------------------------------------
     def _fill_proc_labels(self) -> None:
@@ -856,6 +926,11 @@ class RouteTab(QWidget):
         key = key or self.proc.currentData()
         return next((n for k, n, _s in sop.PATHWAYS if k == key), "Custom")
 
+    def _stop_label(self, i: int) -> str:
+        info = self.stop_info[i] if i < len(self.stop_info) else {}
+        district = self.stops[i].label.split(" (")[0]
+        return f"{info['patient']} · {district}" if info.get("patient") else district
+
     def _prep_minutes(self) -> tuple[float, float]:
         if not self.prep.isChecked():
             return 0.0, 0.0
@@ -865,12 +940,15 @@ class RouteTab(QWidget):
 
     # ---- planning -----------------------------------------------------------------------
     def recompute(self, *_: object) -> None:
-        self.stop_table.set_rows([{"n": i, "label": s.label, "proc": self._procedure_label(i - 1),
+        self.stop_table.set_rows([{"n": i, "label": self._stop_label(i - 1), "proc": self._procedure_label(i - 1),
                                    "min": f"{self.minutes_for_stop(i - 1):g}"} for i, s in enumerate(self.stops, start=1)])
         self.canvas.hub, self.canvas.stops = self.current_hub(), list(self.stops)
+        cap = self.k_end.findChild(QLabel, "kpiLabel")
+        if cap is not None:                      # the last card is the return to base only on a round trip
+            cap.setText("Back at base" if self.round_trip.isChecked() else "Last visit ends")
         metric = self.model_box.currentData()
         args = (self.current_hub(), self.stops, metric, self.round_trip.isChecked(), self.speed.value())
-        if metric == "osrm" and self.stops:
+        if metric == "osrm" and self.stops and geo.plan_needs_network(*args[:4]):
             if self._worker is not None and self._worker.isRunning():
                 self._pending = True  # re-run once the current request finishes
                 return
@@ -910,24 +988,41 @@ class RouteTab(QWidget):
                                        *self._prep_minutes()) if self.stops else {}
         trows = {r["stop"]: r for r in self.timetable.get("rows", [])}
         n_stops = len(self.stops)
+        late: set[int] = set()
+        for r in self.timetable.get("rows", []):
+            appt = (self.stop_info[r["stop"] - 1] if r["stop"] - 1 < len(self.stop_info) else {}).get("appt", "")
+            if appt and ":" in appt:
+                hh, mm = appt.split(":")[:2]
+                if r["arrive_min"] > int(hh) * 60 + int(mm) + 15:          # more than 15 minutes after the appointment
+                    late.add(r["stop"] - 1)
         legs = []
         for l in plan.legs:
             t = trows.get(l.index) if l.index <= n_stops else None
+            info = self.stop_info[l.index - 1] if t and l.index - 1 < len(self.stop_info) else {}
             drive = l.distance_m / 1000.0 / max(1.0, plan.speed_kmh) * 60.0
             legs.append({"index": l.index, "from": l.start.label, "to": l.end.label, "km": f"{l.distance_m / 1000:.2f}",
                          "drive": f"{drive:.0f}", "arrive": t["arrive"] if t else (self.timetable.get("finish", "") if l.index > n_stops else ""),
-                         "stay": f"{t['visit_min']:g}" if t else "", "leave": t["leave"] if t else "", "source": l.source})
-        self.legs.set_rows(legs)
+                         "stay": f"{t['visit_min']:g}" if t else "", "leave": t["leave"] if t else "", "source": l.source,
+                         "appt": info.get("appt", ""), "late": bool(t) and (l.index - 1) in late})
+        self.legs.set_rows(legs, row_color=lambda r: "#b91c1c" if r.get("late") else None)
         tt = self.timetable
         self.k_visit.value_label.setText(f"{tt.get('visit_min', 0):g}")
         total = int(round(tt.get("total_min", 0)))
         self.k_total.value_label.setText(f"{total // 60}:{total % 60:02d}")
         self.k_end.value_label.setText(tt.get("finish", "--:--") if tt else "--:--")
+        self.canvas.late = late
+        self.canvas.stop_names = [self._stop_label(i).split(" · ")[0] if self.stop_info[i].get("patient") else ""
+                                  for i in range(len(self.stops))]
         self.canvas.stop_notes = [f"{r['arrive']} · {r['visit_min']:g} min" for r in tt.get("rows", [])]
         self.canvas.leg_notes = [f"{l.distance_m / 1000:.1f} km · {l.distance_m / 1000 / max(1.0, plan.speed_kmh) * 60:.0f} min"
                                  for l in plan.legs] if self.stops else []
         fallback = any("fallback" in l.source for l in plan.legs)
-        self.note.setText("OSRM was not reachable: used the offline Alexandria corridor model." if fallback else "")
+        if fallback:
+            self.note.setText("OSRM was not reachable: used the offline Alexandria corridor model.")
+        elif late:
+            self.note.setText(i18n.tr(f"{len(late)} visit(s) arrive more than 15 minutes after the appointment time"))
+        else:
+            self.note.setText(self._load_note if self.stops else "")
         self.canvas.update()
 
     def refresh(self) -> None:

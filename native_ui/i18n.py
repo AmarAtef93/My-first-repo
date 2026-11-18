@@ -234,6 +234,7 @@ TEMPLATES: list[tuple[str, str]] = [
     ("Replace ALL current data with the backup from {}?\n\nEverything entered since then will be lost. A safety backup of the current data is made first, so this can be undone.",
      "استبدال كل البيانات الحالية بالنسخة المأخوذة في {}؟\n\nسيضيع كل ما أُدخل بعد ذلك التاريخ. تُؤخذ نسخة أمان من البيانات الحالية أولًا فيمكن التراجع."),
     ("{}\n\nYour current data was not changed.", "{}\n\nلم تتغير بياناتك الحالية."),
+    ("CONFIDENTIAL — contains patient information. Exported by {} on {}. Do not share outside the hospital.", "سري — يحتوي على بيانات مرضى. صدّره {} بتاريخ {}. لا يجوز مشاركته خارج المستشفى."),
     ("week of {}  ({})", "أسبوع {}  ({})"), ("day {}  ({})", "يوم {}  ({})"), ("month {}  ({})", "شهر {}  ({})"),
     ("Last backup: {} ({}).  {} backup(s) stored.  It has been more than 2 days: back up now.", "آخر نسخة احتياطية: {} ({}).  عدد النسخ المحفوظة: {}.  مرّ أكثر من يومين: خذ نسخة الآن."),
     ("Last backup: {} ({}).  {} backup(s) stored.", "آخر نسخة احتياطية: {} ({}).  عدد النسخ المحفوظة: {}."),

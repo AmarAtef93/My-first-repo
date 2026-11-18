@@ -2,6 +2,15 @@
 
 ## [Unreleased] — branch `hardening/phase1`
 
+### Data protection and leakage prevention (Settings & Tools > Privacy, administrators)
+- **Export guard**: every Excel, PDF, CSV export and print asks for confirmation first ("patient data is leaving the app") and is written to the audit log (who, what, rows, file, folder, time). The Privacy tab lists recent exports.
+- **Traceable files**: exports carry "CONFIDENTIAL ... exported by <user> on <time>" (PDF banner, Excel first row and footer, CSV first row).
+- **Masking (optional)**: PIN, mobile and patient names can be masked in all exports (`••••4992`, `0122•••770`, `Farida H. H.`).
+- **Privacy cover**: after N idle minutes (default 5) the whole window is covered; an optional privacy PIN (stored hashed with argon2) lifts it.
+- **Screen capture block (optional)**: the window is excluded from screenshots, recordings and screen sharing (Windows 10 2004+).
+- **Data folder permissions**: at start-up the data folder (database, backups, exports, logs) is restricted to the signed-in Windows user, SYSTEM and Administrators. Applied to the folder only and verified afterwards; if the check fails the original permissions are restored, so nobody is locked out.
+- Settings live in `privacy_prefs.json` in the data folder. Tests: 1 new (guard, notice, masking, audit, cover, PIN, tab).
+
 ### Native app — second improvement batch
 - **Side panel** collapses to an icon rail (menu button or Ctrl+B), with labels as tooltips; the choice is remembered between launches.
 - **Not Done** is its own screen (per-service tabs, reasons summary, period/category/search filters, Reopen, Excel export) and the Dashboard shows not-done KPIs and a breakdown.

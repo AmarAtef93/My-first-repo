@@ -19,9 +19,10 @@ import db
 import db_core
 import security_auth
 from app_paths import BACKUPS_DIR, DATA_DIR, DB_PATH
-from .. import APP_VERSION, data, i18n
+from .. import APP_VERSION, data, i18n, privacy
 from ..widgets import Column, DataTable, card, confirm, info, title_row, warn
 from .base import Screen
+from .privacy_tab import PrivacyTab
 from .route_view import RouteTab
 from .sop_view import SopTab
 
@@ -269,6 +270,8 @@ class QualityTab(QWidget):
         if not self._rows:
             info(self, "Nothing to export", "No issues found.")
             return
+        if not privacy.confirm_export(self, "data_quality", len(self._rows)):
+            return
         from .reports import export_dir
         path, _ = QFileDialog.getSaveFileName(
             self, i18n.tr("Export issues"), os.path.join(export_dir(), f"data_quality_{datetime.date.today().isoformat()}.csv"),
@@ -277,10 +280,15 @@ class QualityTab(QWidget):
             return
         with open(path, "w", newline="", encoding="utf-8-sig") as fh:
             w = csv.writer(fh)
-            w.writerow(["Issue", "Severity", "Date", "PIN", "Patient", "Detail"])
+            heads = ["Issue", "Severity", "Date", "PIN", "Patient", "Detail"]
+            if privacy.prefs()["watermark"]:
+                w.writerow([privacy.notice()])
+            w.writerow(heads)
             for r in self._rows:
-                w.writerow([r.get("category_label", ""), r.get("severity", ""), str(r.get("date") or "")[:10],
-                            r.get("patient_pin", ""), r.get("patient_name", ""), r.get("detail", "")])
+                w.writerow(privacy.mask_row_values(heads, [
+                    r.get("category_label", ""), r.get("severity", ""), str(r.get("date") or "")[:10],
+                    r.get("patient_pin", ""), r.get("patient_name", ""), r.get("detail", "")]))
+        privacy.record_export("data_quality", path, len(self._rows), "csv")
         self.owner.status.emit(f"Exported {len(self._rows)} issue(s)")
 
 
@@ -419,6 +427,8 @@ class AuditTab(QWidget):
         if not self._rows:
             info(self, "Nothing to export", "No events match the filters.")
             return
+        if not privacy.confirm_export(self, "audit_log", len(self._rows)):
+            return
         from .reports import export_dir
         path, _ = QFileDialog.getSaveFileName(
             self, i18n.tr("Export audit log"), os.path.join(export_dir(), f"audit_log_{datetime.date.today().isoformat()}.csv"),
@@ -427,11 +437,14 @@ class AuditTab(QWidget):
             return
         with open(path, "w", newline="", encoding="utf-8-sig") as fh:
             w = csv.writer(fh)
+            if privacy.prefs()["watermark"]:
+                w.writerow([privacy.notice()])
             w.writerow(["When", "User", "Record type", "Record id", "Action", "Note", "Old value", "New value"])
             for r in self._rows:
                 w.writerow([r.get("created_str", ""), r.get("user_id", ""), r.get("record_type", ""),
                             r.get("record_id") or r.get("request_id") or "", r.get("action", ""),
                             r.get("user_note", ""), r.get("old_value_json", ""), r.get("new_value_json", "")])
+        privacy.record_export("audit_log", path, len(self._rows), "csv")
         self.owner.status.emit(f"Exported {len(self._rows)} audit event(s)")
 
 
@@ -785,6 +798,7 @@ class ToolsScreen(Screen):
         self.importer = ImportTab(self)
         self.about = AboutTab(self)
         self.users = UsersTab(self)
+        self.privacy = PrivacyTab(self)
         self.sop = SopTab(self)
         self.sop.log_session.connect(self.log_session)
         self.route = RouteTab(self)
@@ -794,6 +808,7 @@ class ToolsScreen(Screen):
             self.tabs.addTab(w, name)
         if security_auth.is_admin():  # user administration is for administrators only
             self.tabs.insertTab(self.tabs.count() - 1, self.users, "Users")
+            self.tabs.insertTab(self.tabs.count() - 1, self.privacy, "Privacy")
         self.tabs.currentChanged.connect(lambda *_: self.tabs.currentWidget().refresh())
         root.addWidget(self.tabs, 1)
 

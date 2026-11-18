@@ -73,6 +73,12 @@ def _draw(name: str, p: QPainter, s: float, color: QColor) -> None:
     elif name == "cancel":
         p.drawEllipse(pt(12, 12), 8.5 * u, 8.5 * u)
         p.drawLine(pt(8.8, 8.8), pt(15.2, 15.2)); p.drawLine(pt(15.2, 8.8), pt(8.8, 15.2))
+    elif name == "lock":
+        p.drawRoundedRect(r(5, 11, 14, 9), 2, 2)
+        p.drawArc(r(8, 4, 8, 8), 0, 180 * 16)
+        p.drawLine(pt(8, 8), pt(8, 11))
+        p.drawLine(pt(16, 8), pt(16, 11))
+        p.drawPoint(pt(12, 15))
     elif name == "menu":
         for y in (7, 12, 17):
             p.drawLine(pt(4.5, y), pt(19.5, y))
@@ -87,7 +93,7 @@ def _draw(name: str, p: QPainter, s: float, color: QColor) -> None:
         p.drawEllipse(pt(12, 12), 7 * u, 7 * u)
 
 
-NAMES = ("menu", "cancel", "dashboard", "requests", "calendar", "check", "people", "report", "gear", "search", "globe", "bell",
+NAMES = ("lock", "menu", "cancel", "dashboard", "requests", "calendar", "check", "people", "report", "gear", "search", "globe", "bell",
          "coin", "clock", "alert", "chart", "user")
 
 

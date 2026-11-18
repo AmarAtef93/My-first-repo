@@ -47,8 +47,13 @@ def main() -> int:
     security_auth.CURRENT_ACTOR.set(security_auth.LOCAL_SESSION["username"])
     security_auth.CURRENT_ROLE.set(security_auth.LOCAL_SESSION["role"])  # the local administrator
 
-    from native_ui import i18n, theme
+    from native_ui import i18n, privacy, theme
     from native_ui.main_window import APP_TITLE, MainWindow
+
+    # data protection: only this Windows user (plus SYSTEM / Administrators) may open the data folder
+    if privacy.prefs()["harden_folder"]:
+        ok, msg = privacy.harden_data_folder()
+        launcher.log(f"Data folder permissions: {msg}")
 
     prefs_path = os.path.join(DATA_DIR, "ui_prefs.json")
     i18n.set_language(i18n.load_pref(prefs_path))

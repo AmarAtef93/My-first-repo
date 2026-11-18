@@ -44,6 +44,7 @@ class Report:
     landscape: bool = True
     footer: str = ""
     chart: list[tuple[str, float, str]] | None = None   # (label, value, tooltip) bars shown above the tables
+    confidential: bool = False   # set by privacy.protect(): print the confidentiality banner
 
     def is_empty(self) -> bool:
         return not any(s.rows for s in self.sections)
@@ -63,7 +64,7 @@ def localized(report: Report) -> Report:
                             {k: cell(v) for k, v in sec.totals.items()} if sec.totals else None))
     return Report(report.key, tr(report.title), tr(report.subtitle) if report.subtitle else "",
                   [(tr(a), tr(str(b))) for a, b in report.meta], secs, report.landscape,
-                  tr(report.footer) if report.footer else "", report.chart)
+                  tr(report.footer) if report.footer else "", report.chart, report.confidential)
 
 
 def logo_path() -> str:
@@ -239,11 +240,16 @@ def write_xlsx(report: Report, path: str) -> None:
     from openpyxl import Workbook
     from openpyxl.styles import Alignment, Font, PatternFill
 
+    from . import privacy
+    report = privacy.protect(report)
     if i18n.is_rtl():
         report = localized(report)
     wb = Workbook()
     ws = wb.active
     ws.sheet_view.rightToLeft = i18n.is_rtl()
+    if report.confidential:
+        ws.oddFooter.center.text = privacy.notice()
+        wb.properties.keywords = "CONFIDENTIAL"
     ws.title = report.title[:31]
     head_fill = PatternFill("solid", fgColor="EAF0F8")
     row = 1
@@ -251,6 +257,9 @@ def write_xlsx(report: Report, path: str) -> None:
     row += 1
     ws.cell(row=row, column=1, value=report.title).font = Font(bold=True, size=14)
     row += 1
+    if report.confidential:
+        ws.cell(row=row, column=1, value=privacy.notice()).font = Font(bold=True, size=9, color="B91C1C")
+        row += 1
     if report.subtitle:
         ws.cell(row=row, column=1, value=report.subtitle)
         row += 1
@@ -312,6 +321,8 @@ def _column_widths(columns: list[Col]) -> list[int]:
 def to_html(report: Report, with_logo: bool = True) -> str:
     esc = html.escape
     rtl = i18n.is_rtl()
+    from . import privacy
+    report = privacy.protect(report)
     if rtl:
         report = localized(report)
     lead, trail = ("right", "left") if rtl else ("left", "right")
@@ -324,6 +335,8 @@ def to_html(report: Report, with_logo: bool = True) -> str:
         f"<span style='color:#64748b;'>{esc(i18n.tr(DEPARTMENT))}</span></td>"
         f"<td align='{trail}' style='color:#64748b;'>{esc(printed)} {datetime.datetime.now():%Y-%m-%d %H:%M}</td></tr></table>")
     parts.append("<hr>")
+    if report.confidential:
+        parts.append(f"<p style='color:#b91c1c; font-size:7.5pt; font-weight:600; margin:0 0 4px 0;'>{esc(privacy.notice())}</p>")
     parts.append(f"<p style='font-size:15pt; font-weight:600; margin:6px 0 2px 0;'>{esc(report.title)}</p>")
     if report.subtitle:
         parts.append(f"<p style='color:#64748b; margin:0 0 8px 0;'>{esc(report.subtitle)}</p>")

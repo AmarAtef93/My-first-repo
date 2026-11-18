@@ -11,7 +11,7 @@ from PySide6.QtWidgets import (
 )
 
 import db
-from .. import data, i18n
+from .. import data, i18n, privacy
 from ..widgets import Column, DataTable, card, info, kpi, title_row, warn
 from .base import Screen
 
@@ -178,6 +178,8 @@ class NotDoneScreen(Screen):
         if not rows:
             info(self, "Nothing to export", "There are no requests in the current view.")
             return
+        if not privacy.confirm_export(self, "not_done", len(rows)):
+            return
         docs = QStandardPaths.writableLocation(QStandardPaths.DocumentsLocation)
         suggested = os.path.join(docs, f"homecare_not_done_{datetime.date.today().isoformat()}.xlsx")
         path, _ = QFileDialog.getSaveFileName(self, i18n.tr("Export to Excel"), suggested, i18n.tr("Excel workbook (*.xlsx)"))
@@ -188,15 +190,20 @@ class NotDoneScreen(Screen):
             wb = Workbook()
             ws = wb.active
             ws.title = "Not done"
-            ws.append(["Request", "Requested", "PIN", "Patient", "Service", "Reason", "Type", "Stage", "Amount (EGP)", "Note"])
+            heads = ["Request", "Requested", "PIN", "Patient", "Service", "Reason", "Type", "Stage", "Amount (EGP)", "Note"]
+            if privacy.prefs()["watermark"]:
+                ws.append([privacy.notice()])
+            ws.append(heads)
             for r in rows:
-                ws.append([r["id"], str(r.get("received_at") or "")[:10], r.get("patient_pin"), r.get("patient_name") or "",
-                           data.service_name(r.get("service_type", "")), r.get("not_done_reason") or "", r.get("category") or "",
-                           str(r.get("not_done_stage") or ""), float(r.get("total_amount") or 0), r.get("not_done_note") or ""])
+                ws.append(privacy.mask_row_values(heads, [
+                    r["id"], str(r.get("received_at") or "")[:10], r.get("patient_pin"), r.get("patient_name") or "",
+                    data.service_name(r.get("service_type", "")), r.get("not_done_reason") or "", r.get("category") or "",
+                    str(r.get("not_done_stage") or ""), float(r.get("total_amount") or 0), r.get("not_done_note") or ""]))
             for col, width in zip("ABCDEFGHIJ", (14, 12, 14, 30, 18, 36, 14, 14, 14, 36)):
                 ws.column_dimensions[col].width = width
             wb.save(path)
         except Exception as exc:
             warn(self, "Export failed", str(exc))
             return
+        privacy.record_export("not_done", path, len(rows), "xlsx")
         self.status.emit(f"Exported {len(rows)} row(s) to {os.path.basename(path)}")

@@ -2,11 +2,13 @@
 
 from __future__ import annotations
 
+import time
+
 import json
 import os
 from typing import Any
 
-from PySide6.QtCore import QLocale, Qt, QTimer
+from PySide6.QtCore import QLocale, QObject, Qt, QTimer
 from PySide6.QtGui import QAction, QIcon, QKeySequence, QPixmap
 from PySide6.QtWidgets import (
     QApplication, QButtonGroup, QFrame, QHBoxLayout, QLabel, QMainWindow, QPushButton, QScrollArea, QStackedWidget, QVBoxLayout,
@@ -15,6 +17,8 @@ from PySide6.QtWidgets import (
 
 from . import data, i18n, icons, reporting, search, theme
 from .details import DetailPanel
+from .privacy_cover import PrivacyCover
+from . import privacy
 from .widgets import BUS
 from .nav import NavButton
 from .palette import Palette
@@ -28,6 +32,20 @@ from .screens.requests import RequestsScreen
 from .screens.tools import ToolsScreen
 
 APP_TITLE = "Home Care Portal — Saudi German Hospital"
+
+
+class _ActivityFilter(QObject):
+    """Remembers when the user last touched the mouse or keyboard (drives the privacy cover)."""
+
+    def __init__(self, win: "MainWindow") -> None:
+        super().__init__(win)
+        self._win = win
+
+    def eventFilter(self, _obj, ev) -> bool:  # noqa: N802
+        from PySide6.QtCore import QEvent
+        if ev.type() in (QEvent.MouseMove, QEvent.MouseButtonPress, QEvent.KeyPress, QEvent.Wheel):
+            self._win._last_activity = time.monotonic()
+        return False
 
 
 class ScreenStack(QStackedWidget):
@@ -208,6 +226,14 @@ class MainWindow(QMainWindow):
         body.addWidget(self.details)
         cl.addLayout(body, 1)
         BUS.entity_requested.connect(self.details.show_entity)
+        # privacy cover after inactivity
+        self.cover = PrivacyCover(self.centralWidget())
+        self._last_activity = time.monotonic()
+        self._idle_timer = QTimer(self)
+        self._idle_timer.timeout.connect(self.check_idle)
+        self._idle_timer.start(10_000)
+        self._activity = _ActivityFilter(self)
+        QApplication.instance().installEventFilter(self._activity)
         esc = QAction(self)
         esc.setShortcut(QKeySequence("Esc"))
         esc.triggered.connect(lambda: self.details.close_panel() if self.details.isVisible() else None)
@@ -276,11 +302,32 @@ class MainWindow(QMainWindow):
         x = h.x() if not self.isRightToLeft() else h.x() + h.width() - w
         self.side.setGeometry(x, h.y(), w, h.height())
         self.side.raise_()
+        if getattr(self, "cover", None) is not None and self.cover.isVisible():
+            self.cover.raise_()     # the privacy cover always stays on top of the side panel
 
     def _resize_side(self, w: int) -> None:
         self.side.setFixedWidth(w)
         self.side_holder.setFixedWidth(w)
         self._place_side()
+
+    # ---- privacy: cover after inactivity, capture block --------------------------------------
+    def apply_privacy_prefs(self) -> None:
+        privacy.apply_capture_block(self, bool(privacy.prefs()["block_capture"]))
+
+    def check_idle(self, now: float | None = None) -> None:
+        minutes = int(privacy.prefs()["cover_minutes"] or 0)
+        if minutes <= 0 or self.cover.isVisible():
+            return
+        if (now if now is not None else time.monotonic()) - self._last_activity >= minutes * 60:
+            self.show_privacy_cover()
+
+    def show_privacy_cover(self) -> None:
+        self.details.hide()
+        self.cover.lock()
+
+    def showEvent(self, event) -> None:  # noqa: N802
+        super().showEvent(event)
+        self.apply_privacy_prefs()
 
     def eventFilter(self, obj, ev):  # noqa: N802
         from PySide6.QtCore import QEvent
@@ -293,6 +340,8 @@ class MainWindow(QMainWindow):
                 self._hover_timer.start(250)
         elif obj in (self.side_holder, self.centralWidget()) and t in (QEvent.Resize, QEvent.Move, QEvent.Show, QEvent.LayoutRequest):
             self._place_side()
+            if obj is self.centralWidget() and self.cover.isVisible():
+                self.cover.setGeometry(self.centralWidget().rect())
         return super().eventFilter(obj, ev)
 
     def _maybe_close_hover(self) -> None:

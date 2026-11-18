@@ -15,7 +15,7 @@ from PySide6.QtWidgets import (
     QVBoxLayout, QWidget,
 )
 
-from .. import data, reporting, i18n
+from .. import data, privacy, reporting, i18n
 from ..widgets import Column, DataTable, card, title_row, warn
 from .base import Screen
 
@@ -34,6 +34,9 @@ def export_report(parent: QWidget, report: "reporting.Report", ext: str, file_st
 
     File names never contain patient names or PINs.
     """
+    rows = sum(len(s.rows) for s in report.sections)
+    if rows and not privacy.confirm_export(parent, file_stem, rows):
+        return None
     name = f"{file_stem}_{datetime.datetime.now():%Y%m%d_%H%M}.{ext}"
     flt = "Excel workbook (*.xlsx)" if ext == "xlsx" else "PDF document (*.pdf)"
     path, _ = QFileDialog.getSaveFileName(parent, i18n.tr(f"Export {ext.upper()}"),
@@ -48,6 +51,7 @@ def export_report(parent: QWidget, report: "reporting.Report", ext: str, file_st
     except Exception as exc:
         warn(parent, "Export failed", str(exc))
         return None
+    privacy.record_export(file_stem, path, rows, ext)
     return path
 
 
@@ -162,8 +166,12 @@ class ReportTab(QWidget):
     def _print(self) -> None:
         if self.report is None or self.report.is_empty():
             return
+        rows = sum(len(s.rows) for s in self.report.sections)
+        if not privacy.confirm_export(self, self.report.key, rows):
+            return
         try:
-            reporting.print_report(self.report, self)
+            if reporting.print_report(self.report, self):
+                privacy.record_export(self.report.key, "", rows, "print")
         except Exception as exc:
             warn(self, "Print failed", str(exc))
 

@@ -77,6 +77,7 @@ Screen load times (copy of live data, offscreen): all screens 0.1–0.6 s; Setti
 3. Dashboard queries are recomputed every 60 s and on every filter change; add a short-lived cache keyed by filters.
 
 ### 4.6 Security
+0. **Done (data protection layer):** export guard + audit, confidentiality notice, optional masking, privacy cover with PIN, optional capture block, data-folder permissions (see CHANGELOG). **Still open:** encrypt the live database file itself (needs SQLCipher or similar; today only backups are encrypted), and turn sign-in back on. For full disk protection also enable BitLocker on the PC.
 1. Encrypt the live database at rest (backups are already `.enc`), or at least restrict the data folder ACL to the user.
 2. Audit log viewer: filter by user/action and export; log every login failure once sign-in is on.
 3. Remove the old web UI/server from the installer if it is no longer used (smaller attack surface, smaller exe).

@@ -10,7 +10,7 @@ from PySide6.QtWidgets import (
 )
 
 import db
-from .. import data, i18n
+from .. import data, i18n, privacy
 from ..widgets import Column, DataTable, card, info, title_row, warn
 from .base import Screen
 
@@ -77,6 +77,8 @@ class CompletedScreen(Screen):
         if not rows:
             info(self, "Nothing to export", "There are no visits in the current view.")
             return
+        if not privacy.confirm_export(self, "completed_visits", len(rows)):
+            return
         docs = QStandardPaths.writableLocation(QStandardPaths.DocumentsLocation)
         # File name carries no patient data (just the view and the date).
         import datetime
@@ -91,17 +93,22 @@ class CompletedScreen(Screen):
             ws = wb.active
             ws.title = "Visits"
             ws.sheet_view.rightToLeft = False
-            ws.append(["Request", "Visit date", "PIN", "Patient", "Service", "Clinician", "Receipt #",
-                       "Payment", "Amount (EGP)", "Not-done reason"])
+            heads = ["Request", "Visit date", "PIN", "Patient", "Service", "Clinician", "Receipt #",
+                     "Payment", "Amount (EGP)", "Not-done reason"]
+            if privacy.prefs()["watermark"]:
+                ws.append([privacy.notice()])
+            ws.append(heads)
             for r in rows:
-                ws.append([r["id"], str(r.get("scheduled_at") or "")[:10], r.get("patient_pin"),
-                           r.get("patient_name") or "", data.service_name(r.get("service_type", "")),
-                           r.get("staff_name") or "", r.get("receipt_number") or "", r.get("payment_method") or "",
-                           float(r.get("total_amount") or 0), r.get("not_done_reason") or ""])
+                ws.append(privacy.mask_row_values(heads, [
+                    r["id"], str(r.get("scheduled_at") or "")[:10], r.get("patient_pin"),
+                    r.get("patient_name") or "", data.service_name(r.get("service_type", "")),
+                    r.get("staff_name") or "", r.get("receipt_number") or "", r.get("payment_method") or "",
+                    float(r.get("total_amount") or 0), r.get("not_done_reason") or ""]))
             for col, width in zip("ABCDEFGHIJ", (14, 12, 12, 32, 18, 28, 16, 12, 14, 28)):
                 ws.column_dimensions[col].width = width
             wb.save(path)
         except Exception as exc:
             warn(self, "Export failed", str(exc))
             return
+        privacy.record_export("completed_visits", path, len(rows), "xlsx")
         self.status.emit(f"Exported {len(rows)} row(s) to {os.path.basename(path)}")

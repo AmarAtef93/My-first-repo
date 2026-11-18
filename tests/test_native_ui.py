@@ -54,6 +54,8 @@ class NativeUiTests(unittest.TestCase):
     def setUpClass(cls) -> None:
         security_auth.CURRENT_ACTOR.set("local-admin")
         security_auth.CURRENT_ROLE.set("Admin")
+        from native_ui import privacy as _privacy
+        _privacy.save(confirm_export=False, cover_minutes=0, harden_folder=False)   # no modal prompts / covers in tests
         cls.state = os.path.join(_TMP, "native_state.json")
         cls.win = MainWindow(state_path=cls.state)
         cls.win.show()
@@ -1483,6 +1485,117 @@ class NativeUiTests(unittest.TestCase):
         self.assertTrue(win.sidebar_collapsed)
         win.toggle_sidebar()
         self._wait_sidebar(win)
+
+    def test_04q_data_protection_export_guard_masking_notice_audit_cover_and_settings(self) -> None:
+        import tempfile
+        import db_core
+        from PySide6.QtCore import Qt
+        from PySide6.QtTest import QTest
+        from native_ui import privacy, reporting
+        from native_ui import widgets as W
+        from native_ui.screens import reports as reports_mod
+
+        self.addCleanup(lambda: (privacy.save(confirm_export=False, watermark=True, mask_exports=False,
+                                              cover_minutes=5, block_capture=False), privacy.set_pin("")))
+        # ---- masking helpers
+        self.assertEqual(privacy.mask_pin("30014992"), "••••4992")
+        self.assertEqual(privacy.mask_phone("01222522770"), "0122•••770")
+        self.assertEqual(privacy.mask_name("Farida Hassan Haroun"), "Farida H. H.")
+        self.assertEqual(privacy.mask_pin("123"), "123")
+
+        # ---- a report leaves with the notice, and masked when asked
+        rep = reporting.Report("t", "Test", sections=[reporting.Section(
+            "S", [("pin", "PIN", "text"), ("patient_name", "Patient", "text"), ("phone", "Mobile", "text")],
+            [{"pin": "30014992", "patient_name": "Farida Hassan Haroun", "phone": "01222522770"}])])
+        privacy.save(watermark=True, mask_exports=False)
+        html = reporting.to_html(rep)
+        self.assertIn("CONFIDENTIAL", html)
+        self.assertIn("30014992", html)
+        privacy.save(mask_exports=True)
+        html = reporting.to_html(rep)
+        self.assertNotIn("30014992", html)
+        self.assertIn("••••4992", html)
+        self.assertNotIn("Farida Hassan Haroun", html)
+        self.assertIn("Farida H. H.", html)
+        privacy.save(watermark=False, mask_exports=False)
+        self.assertNotIn("CONFIDENTIAL", reporting.to_html(rep))
+        privacy.save(watermark=True)
+
+        # ---- Excel carries the notice
+        out = tempfile.mkdtemp(prefix="sgh_priv_")
+        self.addCleanup(lambda: shutil.rmtree(out, ignore_errors=True))
+        reporting.write_xlsx(rep, os.path.join(out, "a.xlsx"))
+        from openpyxl import load_workbook
+        ws = load_workbook(os.path.join(out, "a.xlsx")).active
+        self.assertTrue(any("CONFIDENTIAL" in str(c.value or "") for row in ws.iter_rows() for c in row))
+
+        # ---- the export guard: asks, can refuse, and every export is audited
+        asked = []
+        orig_confirm, orig_dialog = W.confirm, reports_mod.QFileDialog.getSaveFileName
+        self.addCleanup(lambda: (setattr(privacy_confirm_target, "confirm", orig_confirm),
+                                 setattr(reports_mod.QFileDialog, "getSaveFileName", orig_dialog)))
+        import native_ui.widgets as privacy_confirm_target
+        privacy_confirm_target.confirm = lambda *a, **k: asked.append(a[1]) or False
+        privacy.save(confirm_export=True)
+        target = os.path.join(out, "b.xlsx")
+        reports_mod.QFileDialog.getSaveFileName = staticmethod(lambda *a, **k: (target, ""))
+        self.assertIsNone(reports_mod.export_report(self.win, rep, "xlsx", "guard_test"))   # refused
+        self.assertEqual(len(asked), 1)
+        self.assertFalse(os.path.exists(target))
+        privacy_confirm_target.confirm = lambda *a, **k: True
+        self.assertEqual(reports_mod.export_report(self.win, rep, "xlsx", "guard_test"), target)
+        self.assertTrue(os.path.exists(target))
+        events = db_core.query_audit_events(record_type="export", limit=20)
+        self.assertTrue(any(e["record_id"] == "b.xlsx" and "guard_test" in (e.get("user_note") or "") for e in events))
+        privacy.save(confirm_export=False)
+        privacy.record_export("unit", "", 3, "print")
+        self.assertTrue(any(e["action"] == "print" for e in db_core.query_audit_events(record_type="export", limit=20)))
+
+        # ---- the privacy cover: appears when idle, lifts on click, needs the PIN when one is set
+        win = self.win
+        privacy.save(cover_minutes=1)
+        win._last_activity = 0.0
+        win.check_idle(now=30.0)
+        self.assertFalse(win.cover.isVisible())          # not idle long enough
+        win.check_idle(now=61.0)
+        self.assertTrue(win.cover.isVisible())
+        QTest.mouseClick(win.cover, Qt.LeftButton)
+        self.assertFalse(win.cover.isVisible())          # no PIN: click continues
+        privacy.set_pin("2468")
+        self.assertTrue(privacy.check_pin("2468"))
+        self.assertFalse(privacy.check_pin("1111"))
+        with self.assertRaises(ValueError):
+            privacy.set_pin("12")
+        win.show_privacy_cover()
+        self.assertTrue(win.cover.pin.isVisibleTo(win.cover))
+        QTest.mouseClick(win.cover, Qt.LeftButton)
+        self.assertTrue(win.cover.isVisible())           # click alone does nothing now
+        win.cover.pin.setText("1111")
+        win.cover._try()
+        self.assertTrue(win.cover.isVisible())
+        self.assertNotEqual(win.cover.error.text(), "")
+        win.cover.pin.setText("2468")
+        win.cover._try()
+        self.assertFalse(win.cover.isVisible())
+        privacy.set_pin("")
+        privacy.save(cover_minutes=0)
+        win._last_activity = 0.0
+        win.check_idle(now=10_000.0)
+        self.assertFalse(win.cover.isVisible())          # 0 = never
+
+        # ---- the Privacy tab (administrators) saves what is toggled and lists exports
+        tools = self._screen("tools")
+        self.assertIn("Privacy", [tools.tabs.tabText(i) for i in range(tools.tabs.count())])
+        tab = tools.privacy
+        tools.tabs.setCurrentWidget(tab)
+        tab.refresh()
+        tab.mask.setChecked(True)
+        self.assertTrue(privacy.prefs()["mask_exports"])
+        tab.mask.setChecked(False)
+        tab.cover.setValue(7)
+        self.assertEqual(privacy.prefs()["cover_minutes"], 7)
+        self.assertTrue(any("guard_test" in (r.get("user_note") or "") for r in tab.table.rows))
+        self.assertIsInstance(privacy.folder_status(), str)
 
     def test_04j_patient_merge_hub_filters_preview_backup_audit_and_atomic_merge(self) -> None:
         import db_core

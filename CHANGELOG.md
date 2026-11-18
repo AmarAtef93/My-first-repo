@@ -2,6 +2,14 @@
 
 ## [Unreleased] — branch `hardening/phase1`
 
+### Open items closed (2026-11-18, evening)
+- **Arabic staff names**: all 566 staff got a suggested Arabic name (larger name dictionary, "Abdel…/El…" handling, doubled letters); typed names are never changed; "Fill missing Arabic names" in the Staff directory.
+- **Receipt rule in the database**: triggers refuse a receipt number that already belongs to another patient (blank and "Inpatient Bill" exempt), so no screen, import or script can break it.
+- **Notification bell** (top bar): overdue visits, packages with 1-2 sessions left, missing/old backup; each opens its record. Daily automatic backup while the app stays open; Dashboard banner when the newest backup is older than 2 days.
+- **Code**: Settings & Tools split into one module per tab; one JSON translation catalogue with a checker; explicit `db.py` exports; unused imports removed; SQL moved out of screens and dialogs (`details_queries.py`, `native_ui/data.py`); `mypy` clean (fixed attributes that hid Qt methods: `result`, `mask`, `scroll`, `render`); pre-commit hook; hash-locked `requirements-desktop.lock`; CI workflow; real click-through test.
+- **Performance**: long lists page 500 rows at a time with whole-list sorting; Dashboard results cached by filter.
+- **Security**: every sign-in attempt audited (never the password); Audit log filter by action; the old web server and AI modules are no longer packed into the exe (62.8 → 47.4 MB).
+
 ### Arrangement, patients and route map (2026-11-18)
 - **Merge from the details panel and Arrangement ("Merge…")**: merge a request with an existing visit (it becomes Done with that visit's clinician, date, receipt and amount; the placeholder request is removed so nothing is counted twice) or merge a patient into a registered one. Backup and audit first.
 - **Settled balances**: all visits are settled (the 0.08 EGP package-rounding remainder was cleared, and package re-calculation no longer recreates it).

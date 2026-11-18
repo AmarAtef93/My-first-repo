@@ -1,6 +1,6 @@
 # Not-done list: improvement recommendations still open
 
-Checked against the code on 2026-11-18 (branch `hardening/phase1`). Source: `docs/TEST_REPORT_AND_IMPROVEMENTS.md`.
+Checked against the code on 2026-11-18 (updated the same evening) (branch `hardening/phase1`). Source: `docs/TEST_REPORT_AND_IMPROVEMENTS.md`.
 Status: **Open** = nothing done, **Partly** = started, **Needs decision** = waiting for you, **Done** = finished (kept so you can see progress).
 
 ## A. Needs a decision from you
@@ -23,8 +23,8 @@ Status: **Open** = nothing done, **Partly** = started, **Needs decision** = wait
 | B5 | Patients without phone / district / Arabic name | 8 / 7 / 2 | Open |
 | B6 | Same mobile number on two patients | 2 numbers | Open (review in the merge hub) |
 | B7 | Same patient + clinician + day + service on 2+ visits | 18 groups | Open (legitimate for multi-shift nursing, otherwise duplicates) |
-| B8 | Staff without an Arabic name | 566 of 566 | Open (the new name translator can propose spellings) |
-| B9 | Unique-receipt rule enforced only in code, not by the database | n/a | Open (add a partial unique index after A1/A2) |
+| B8 | Staff without an Arabic name | 566 of 566 | **Done** (2026-11-18): suggested Arabic names filled for all 566 (backup first); correct any with the Staff Excel import; "Fill missing Arabic names" button for new staff |
+| B9 | Unique-receipt rule enforced only in code, not by the database | n/a | **Done**: database triggers refuse a receipt number already used by another patient (blank and "Inpatient Bill" exempt; merges and PIN changes still work) |
 | B10 | Indexes on receipt, request id, clinician | n/a | **Done** (added 2026-11-18) |
 
 ## C. Workflow and screens
@@ -49,36 +49,36 @@ Status: **Open** = nothing done, **Partly** = started, **Needs decision** = wait
 | D4 | User-pinned Dashboard cards and period comparison | Open |
 | D5 | Accessibility: focus rings, tab order, high-contrast theme, font-size setting | Open |
 | D6 | Resizable / collapsible details panel | Open |
-| D7 | Notification bell (overdue requests, packages near target, old backup) | Open |
+| D7 | Notification bell (overdue requests, packages near target, old backup) | **Done** (bell with count in the top bar; each alert opens its record) |
 | D8 | Narrow windows | **Done** (scrolling pages, 820 x 520 minimum, auto-collapsing side panel) |
 
 ## E. Code and architecture
 | # | Item | Status |
 |---|---|---|
-| E1 | Split `native_ui/screens/tools.py` (about 800 lines, 11 tabs) into one module per tab | Open (privacy tab already separate) |
-| E2 | One translation catalogue instead of `i18n.py` + `i18n_extra.py` (a duplicate "Clinician" key exists) | Open |
-| E3 | Remove about 25 unused imports; replace `from db_* import *` in `db.py` | Open |
-| E4 | Move SQL out of `native_ui/details.py`, `data.py` and the dialogs into `db_*` / `reports_queries.py` | Open |
-| E5 | `mypy` on `native_ui` and a pre-commit hook (pyflakes + fast tests) | Open |
-| E6 | Real mouse/keyboard click-through tests and screenshot comparison | Open |
-| E7 | Fully pinned `requirements.txt` with hashes; build in CI | Open |
+| E1 | Split `native_ui/screens/tools.py` into one module per tab | **Done** (tools.py is 80 lines; backups/receipts/quality/staff/audit/import/about/users tabs each in their own module) |
+| E2 | One translation catalogue | **Done** (`native_ui/assets/translations_ar.json`; `scripts/check_translations.py` rejects duplicate keys, empty texts and mismatched `{}`) |
+| E3 | Remove unused imports; explicit exports in `db.py` | **Done** (pyflakes clean; `db.py` lists its 65 names) |
+| E4 | Move SQL out of the screens and dialogs | **Done** (`details_queries.py`; screens/dialogs call `native_ui/data.py`, the UI's single data layer) |
+| E5 | `mypy` and a pre-commit hook | **Done** (`mypy.ini`, clean; `.githooks/pre-commit` runs pyflakes, mypy and the catalogue check; it already stopped one bad commit) |
+| E6 | Click-through tests | **Done** for the main flow (new request by keyboard → Arrangement → Mark done → Completed → details panel → Esc). Screenshot comparison not done |
+| E7 | Pinned requirements with hashes; CI | **Done** (`requirements-desktop.lock` with hashes; `.github/workflows/ci.yml` runs checks, tests and the build once the repo is on GitHub) |
 | E8 | Name translation is dictionary + letter rules; unknown names get a rough suggestion | Partly (always editable; could be improved with a larger name list) |
 
 ## F. Performance and scale
 | # | Item | Status |
 |---|---|---|
-| F1 | Model/view tables with paging (today each list loads up to 2,000 rows into widgets) | Open |
-| F2 | Settings & Tools refreshes every tab on open (about 1 s) | Open |
-| F3 | Cache Dashboard queries by filter | Open |
+| F1 | Long lists | **Done** as paging: 500 rows at a time with "Show more", sorting on the whole list. A full model/view rewrite was not needed at 25,000 visits |
+| F2 | Settings & Tools refresh | **Done** (only the visible tab refreshes; checked) |
+| F3 | Cache Dashboard queries by filter | **Done** (30 s cache, cleared on any change; repeat refresh 0.02 s at 25,000 visits) |
 | F4 | Duplicate-receipt scan that was slow at 25,000 visits | **Done** |
 
 ## G. Security and privacy
 | # | Item | Status |
 |---|---|---|
 | G1 | Export guard, audit, confidentiality notice, masking, privacy cover, capture block, data-folder permissions | **Done** |
-| G2 | Audit log viewer: filter by user/action; log failed sign-ins once sign-in is on | Partly |
-| G3 | Remove the old web UI and server from the installer (smaller attack surface and size) | Open |
-| G4 | Scheduled automatic backups and a visible "last backup" warning on the Dashboard | Partly (backups before imports/merges exist; banner in Backup tab only) |
+| G2 | Audit log viewer and sign-in logging | **Done** (filter by action; every sign-in attempt, failed or not, is audited without the password) |
+| G3 | Old web UI/server out of the installer | **Done** (web_app, AI helpers, uvicorn/starlette excluded; exe 62.8 → 47.4 MB) |
+| G4 | Scheduled backups and a visible warning | **Done** (daily backup while the app stays open, Dashboard banner and bell when the newest backup is older than 2 days) |
 
 ## H. Items from the latest request that are only partly covered
 | # | Item | Note |

@@ -5,8 +5,10 @@
 * "Extended Care" and "Foreign Nursing" (nursing / nurse-aid shifts and multi-week packages) form their own service,
   ``extended``, instead of being counted with short nursing visits. Each of those codes also carries what the
   dashboard needs: who (nurse, nurse aid, ICU nurse ...), shift length, package length, local or foreign staff.
-* ``migrate_extended_service`` moves existing visits and requests of those codes to the new service, once, after
-  an encrypted backup, and writes one audit event.
+* Codes on the "Radiology" sheet (ultrasound, Doppler, portable X-ray) belong to the Radiology service (they used to
+  be counted under Lab).
+* ``migrate_service_moves`` moves existing visits and requests of those codes to their service, once each, after
+  an encrypted backup, with an audit event per move.
 
 The code table below is generated from the spreadsheet, so the app does not need the file at run time.
 """
@@ -226,15 +228,33 @@ def category_name(code_or_key: str) -> str:
     return CATEGORY_NAMES.get(key, "")
 
 
+RADIOLOGY = "radiology"
+RADIOLOGY_CODES: frozenset[str] = frozenset(c for c, k in CODE_CATEGORY.items() if k == "radiology")
+
+
+def _all_in(code: str, codes: frozenset[str]) -> bool:
+    parts = split_codes(code)
+    return bool(parts) and all(p in codes for p in parts)
+
+
 def is_extended_code(code: str) -> bool:
     """True when every part of the code is an Extended Care / Foreign Nursing item."""
-    parts = split_codes(code)
-    return bool(parts) and all(p in EXTENDED_CODES for p in parts)
+    return _all_in(code, EXTENDED_CODES)
+
+
+def is_radiology_code(code: str) -> bool:
+    """True when every part of the code is on the price list's Radiology sheet (ultrasound, Doppler, X-ray)."""
+    return _all_in(code, RADIOLOGY_CODES)
 
 
 def service_for_code(code: str, current: str) -> str:
-    """The service a catalogue code belongs to: extended for shift / package nursing, otherwise unchanged."""
-    return EXTENDED if is_extended_code(code) else current
+    """The service a catalogue code belongs to: Extended Care for shift / package nursing, Radiology for imaging,
+    otherwise unchanged."""
+    if is_extended_code(code):
+        return EXTENDED
+    if is_radiology_code(code):
+        return RADIOLOGY
+    return current
 
 
 _WEEKS = (("4", ("4 WEEKS", "FOUR WEEKS", "4-WEEK")), ("2", ("2 WEEKS", "TWO WEEKS", "2-WEEK")),
@@ -280,67 +300,84 @@ def catalogue_fields(code: str, service_type: str) -> dict[str, Any]:
             "service_type": service_for_code(c, service_type)}
 
 
-# ---- one-time move of existing records to the Extended Care service ---------------------------------------------
-_FLAG = "svc_extended_v1"
+# ---- one-time moves of existing records to the service their price-list sheet belongs to ------------------------
+# (settings flag, target service, test for a code, audit note, starred codes to seed when the service has none)
+MOVES: tuple[tuple[str, str, Any, str, tuple[str, ...]], ...] = (
+    ("svc_extended_v1", EXTENDED, is_extended_code, "Extended Care made its own service",
+     ("EGHOC-0093", "EGHOC-0083", "EGHOC-0085", "EGHOC-0051", "EGHOC-0059")),
+    ("svc_radiology_v1", RADIOLOGY, is_radiology_code, "Radiology sheet codes moved to the Radiology service",
+     ("EGHOC-0155", "EGHOC-0154", "EGHOC-0133", "EGHOC-0136")),
+)
 
 
-def _pending(conn: sqlite3.Connection) -> tuple[list[int], list[str], list[int]]:
+def _pending(conn: sqlite3.Connection, target: str, test: Any) -> tuple[list[int], list[str], list[int]]:
     visits = [int(r[0]) for r in conn.execute("SELECT id, service_code FROM clinical_visits WHERE service_type <> ?",
-                                              (EXTENDED,)) if is_extended_code(r[1])]
+                                              (target,)) if test(r[1])]
     by_req: dict[str, list[str]] = {}
     for rid, code in conn.execute("SELECT i.request_id, i.service_code FROM hc_request_items i "
-                                  "JOIN hc_requests r ON r.id = i.request_id WHERE r.service_type <> ?", (EXTENDED,)):
+                                  "JOIN hc_requests r ON r.id = i.request_id WHERE r.service_type <> ?", (target,)):
         by_req.setdefault(str(rid), []).append(str(code or ""))
-    reqs = {rid for rid, codes in by_req.items() if codes and all(is_extended_code(c) for c in codes)}
-    if visits:                                   # a request whose visit moved goes with it
-        for i in range(0, len(visits), 500):
-            chunk = visits[i:i + 500]
-            reqs |= {str(r[0]) for r in conn.execute(
-                f"SELECT id FROM hc_requests WHERE service_type <> ? AND visit_id IN ({','.join('?' * len(chunk))})",
-                (EXTENDED, *chunk))}
+    reqs = {rid for rid, codes in by_req.items() if codes and all(test(c) for c in codes)}
+    for i in range(0, len(visits), 500):          # a request whose visit moved goes with it
+        chunk = visits[i:i + 500]
+        reqs |= {str(r[0]) for r in conn.execute(
+            f"SELECT id FROM hc_requests WHERE service_type <> ? AND visit_id IN ({','.join('?' * len(chunk))})",
+            (target, *chunk))}
     prelist = [int(r[0]) for r in conn.execute(
         "SELECT id, service_code FROM hc_service_prelist WHERE service_type <> ? AND COALESCE(bundle_name, '') = ''",
-        (EXTENDED,)) if is_extended_code(r[1])]
+        (target,)) if test(r[1])]
     return visits, sorted(reqs), prelist
 
 
-def migrate_extended_service(backup: bool = True) -> dict[str, Any]:
-    """Move shift / package nursing visits and requests to the Extended Care service (once; backup first)."""
+def migrate_service_moves(backup: bool = True) -> dict[str, Any]:
+    """Run every move not done yet (each once). One encrypted backup first when any record changes; audited."""
     import time
 
     import db_core
     conn = db_core.get_connection()
     try:
-        if conn.execute("SELECT value FROM clinical_settings WHERE key = ?", (_FLAG,)).fetchone():
-            return {"visits": 0, "requests": 0, "backup": "", "skipped": True}
-        visits, reqs, prelist = _pending(conn)
+        done = {r[0] for r in conn.execute("SELECT key FROM clinical_settings")}
+        todo = [(m, _pending(conn, m[1], m[2])) for m in MOVES if m[0] not in done]
     finally:
         conn.close()
-    name = ""
-    if (visits or reqs) and backup:
-        name = db_core.backup_database(reason="pre_extended_service")["filename"]   # no backup, no change
+    out: dict[str, Any] = {"backup": "", "skipped": not todo}
+    for m in MOVES:
+        out[m[1]] = {"visits": 0, "requests": 0}
+    if not todo:
+        return out
+    if backup and any(v or r for _m, (v, r, _p) in todo):
+        out["backup"] = db_core.backup_database(reason="pre_service_move")["filename"]   # no backup, no change
     conn = db_core.get_connection()
     try:
         with conn:
-            for table, ids in (("clinical_visits", list(visits)), ("hc_requests", list(reqs))):
-                for i in range(0, len(ids), 500):
-                    chunk = ids[i:i + 500]
-                    conn.execute(f"UPDATE {table} SET service_type = ? WHERE id IN ({','.join('?' * len(chunk))})",
-                                 (EXTENDED, *chunk))
-            for pid in prelist:
-                conn.execute("UPDATE hc_service_prelist SET service_type = ? WHERE id = ?", (EXTENDED, pid))
-            if not conn.execute("SELECT 1 FROM hc_service_prelist WHERE service_type = ? AND is_starred = 1",
-                                (EXTENDED,)).fetchone():
-                for code in ("EGHOC-0093", "EGHOC-0083", "EGHOC-0085", "EGHOC-0051", "EGHOC-0059"):
-                    conn.execute("INSERT INTO hc_service_prelist (service_type, service_code, is_starred, bundle_name, "
-                                 "created_at) VALUES (?, ?, 1, '', ?)", (EXTENDED, code, time.time()))
-            if visits or reqs:
-                db_core.log_audit_event(
-                    conn, "service", EXTENDED, "reclassify",
-                    new_value={"visits": len(visits), "requests": len(reqs), "backup": name},
-                    note=f"Extended Care made its own service: {len(visits)} visit(s) and {len(reqs)} request(s) moved "
-                         f"from Nursing (backup {name or 'not needed'})")
-            conn.execute("INSERT OR REPLACE INTO clinical_settings (key, value) VALUES (?, '1')", (_FLAG,))
+            for (flag, target, _test, note, stars), (visits, reqs, prelist) in todo:
+                for table, ids in (("clinical_visits", list(visits)), ("hc_requests", list(reqs))):
+                    for i in range(0, len(ids), 500):
+                        chunk = ids[i:i + 500]
+                        conn.execute(f"UPDATE {table} SET service_type = ? WHERE id IN ({','.join('?' * len(chunk))})",
+                                     (target, *chunk))
+                for pid in prelist:
+                    conn.execute("UPDATE hc_service_prelist SET service_type = ? WHERE id = ?", (target, pid))
+                have = {r[0] for r in conn.execute("SELECT service_code FROM hc_service_prelist WHERE service_type = ? "
+                                                   "AND is_starred = 1", (target,))}
+                if not have & set(stars):
+                    for code in stars:
+                        conn.execute("INSERT INTO hc_service_prelist (service_type, service_code, is_starred, "
+                                     "bundle_name, created_at) VALUES (?, ?, 1, '', ?)", (target, code, time.time()))
+                if visits or reqs:
+                    db_core.log_audit_event(
+                        conn, "service", target, "reclassify",
+                        new_value={"visits": len(visits), "requests": len(reqs), "backup": out["backup"]},
+                        note=f"{note}: {len(visits)} visit(s) and {len(reqs)} request(s) moved "
+                             f"(backup {out['backup'] or 'not needed'})")
+                conn.execute("INSERT OR REPLACE INTO clinical_settings (key, value) VALUES (?, '1')", (flag,))
+                out[target] = {"visits": len(visits), "requests": len(reqs)}
     finally:
         conn.close()
-    return {"visits": len(visits), "requests": len(reqs), "backup": name, "skipped": False}
+    return out
+
+
+def migrate_extended_service(backup: bool = True) -> dict[str, Any]:
+    """Kept for callers of the first version: runs all moves, reports the Extended Care part."""
+    res = migrate_service_moves(backup=backup)
+    return {**res[EXTENDED], "backup": res["backup"], "skipped": res["skipped"]}

@@ -7,6 +7,7 @@
 - **Extended Care is its own service**: the 45 shift and multi-week package codes (local and foreign nurses, nurse aids, ICU, specialty, premium, in-hospital private care). On first start of this build the matching visits and requests move from Nursing to Extended Care, once, after an encrypted backup, with one audit event; amounts are not touched. On the live data this is 182 visits.
 - **Dashboard**: "By sub-category" and "Extended care" breakdowns (shifts, care hours, patients, packages still running, billed / unpaid, a line per item and per patient); the Extended care tab opens by itself when the service filter is Extended Care.
 - **Visits and requests**: "Sub-category" column in Completed Visits (Extended Care shows role, hours and package); new-request tariff can be filtered by sub-category and searched by Arabic name; nurses are offered first for Extended Care visits.
+- **Radiology service**: the 24 codes of the price list's Radiology sheet (ultrasound, Doppler, portable X-ray, ultrasound-guided procedures) now belong to the Radiology service instead of Lab, so it has a service list to choose from. Existing records move once at start-up after a backup (2 visits on the live data).
 - **Safety**: start-up no longer deletes visits of a service the running build does not know (an older copy would otherwise have removed every Extended Care visit).
 
 ### Open items closed (2026-11-18, evening)

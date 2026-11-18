@@ -2777,12 +2777,12 @@ class NativeUiTests(unittest.TestCase):
         conn = db_core.get_connection()
         with conn:
             conn.execute("INSERT OR IGNORE INTO clinical_patients (pin, name) VALUES ('EXT-1', 'Zz Extended Patient')")
-            for code, amount in (("EGHOC-0093", 2320), ("EGHOC-0093", 2320), ("EGHOC-0089", 1090)):
+            for code, amount in (("EGHOC-0093", 2320), ("EGHOC-0093", 2320), ("EGHOC-0089", 1090), ("EGHOC-0133", 4355)):
                 conn.execute("INSERT INTO clinical_visits (patient_pin, doctor_id, visit_date, next_visit_date, notes, "
                              "created_at, service_type, service_code, service_name, amount, amount_paid, remaining_amount) "
                              "VALUES ('EXT-1', '101017', '2026-11-10', '', '', 0, 'nursing', ?, 'x', ?, ?, 0)",
                              (code, amount, amount))
-            conn.execute("DELETE FROM clinical_settings WHERE key = 'svc_extended_v1'")
+            conn.execute("DELETE FROM clinical_settings WHERE key IN ('svc_extended_v1', 'svc_radiology_v1')")
             before = conn.execute("SELECT COUNT(*), SUM(amount) FROM clinical_visits").fetchone()
         conn.close()
         backups = len(db.list_database_backups())
@@ -2795,7 +2795,9 @@ class NativeUiTests(unittest.TestCase):
         try:
             self.assertEqual(tuple(conn.execute("SELECT COUNT(*), SUM(amount) FROM clinical_visits").fetchone()), tuple(before))
             got = dict(conn.execute("SELECT service_code, service_type FROM clinical_visits WHERE patient_pin = 'EXT-1'").fetchall())
-            self.assertEqual(got, {"EGHOC-0093": "extended", "EGHOC-0089": "nursing"})
+            self.assertEqual(got, {"EGHOC-0093": "extended", "EGHOC-0089": "nursing", "EGHOC-0133": "radiology"})
+            self.assertEqual(conn.execute("SELECT service_type FROM hc_service_catalog WHERE code = 'EGHOC-0155'").fetchone()[0],
+                             "radiology")
             self.assertEqual(conn.execute("SELECT service_type FROM hc_service_catalog WHERE code = 'EGHOC-0049'").fetchone()[0],
                              "extended")
         finally:
@@ -2818,11 +2820,16 @@ class NativeUiTests(unittest.TestCase):
         dash.service.setCurrentIndex(dash.service.findData("physio"))
         self.assertFalse(dash.break_tabs.isTabVisible(idx))
         req = next(s for k, _l, s in win.screens if k == "requests")
-        req.prefill_service("lab")
-        self.assertIn("radiology", [req.category.itemData(i) for i in range(req.category.count())])
-        req.category.setCurrentIndex(req.category.findData("radiology"))
+        req.prefill_service("doctor")
+        self.assertIn("wound_ortho", [req.category.itemData(i) for i in range(req.category.count())])
+        req.category.setCurrentIndex(req.category.findData("wound_ortho"))
         shown = [req._tariff[r]["category"] for r in range(req.tariff.rowCount()) if not req.tariff.isRowHidden(r)]
-        self.assertTrue(shown and set(shown) == {"radiology"})
+        self.assertTrue(shown and set(shown) == {"wound_ortho"})
+        # Radiology sheet codes are offered under the Radiology service, no longer under Lab
+        self.assertEqual(data.categories_for("radiology"), [("radiology", "Radiology")])
+        self.assertNotIn("radiology", dict(data.categories_for("lab")))
+        req.prefill_service("radiology")
+        self.assertEqual(len(req._tariff), 24)
         win.close()
 
 

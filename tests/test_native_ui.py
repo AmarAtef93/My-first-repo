@@ -2249,6 +2249,21 @@ class NativeUiTests(unittest.TestCase):
         shown = [r["id"] for r in tools.staff.table.rows]
         self.assertIn("ZZ-CS-1", shown)
         self.assertIn("ZZ-ER-1", shown)
+        # searching for a clinician (Ctrl+K) finds them, also those only in the clinical staff table, and shows them
+        from native_ui import search
+        idx = search.Index()
+        hits = search.search(idx, "zzmoawad")
+        self.assertEqual({h.target["id"] for h in hits if h.kind == "staff"}, {"ZZ-ER-1", "ZZ-CS-1"})
+        hit = next(h for h in hits if h.target.get("id") == "ZZ-CS-1")
+        self.win.go_to(hit)
+        self.assertIs(self.win.stack.currentWidget(), tools)
+        self.assertEqual(tools.tabs.currentWidget(), tools.staff)
+        self.assertEqual([r["id"] for r in tools.staff.table.rows], ["ZZ-CS-1"])
+        self.assertTrue(self.win.details.isVisible())
+        self.assertEqual(self.win.details._current[0], "clinician")
+        from PySide6.QtWidgets import QLabel
+        self.assertIn("Zzmoawad Only In Clinical", " ".join(l.text() for l in self.win.details.body.findChildren(QLabel)))
+        self.win.details.close_panel()
 
     def test_04j_patient_merge_hub_filters_preview_backup_audit_and_atomic_merge(self) -> None:
         import db_core

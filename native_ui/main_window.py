@@ -502,8 +502,10 @@ class MainWindow(QMainWindow):
                 self._screen_obj(target).show_search(rid)
                 self.show_screen(self._screen_index(target))
         elif hit.kind == "staff":
+            # the clinician's page: their details (visits, patients, open requests) beside the Staff directory
             self._screen_obj("tools").show_staff(t["name"])
             self.show_screen(self._screen_index("tools"))
+            self.details.show_entity("clinician", t["name"], {"staff_id": t["id"]})
 
     def _screen_index(self, key: str) -> int:
         return next(i for i, (k, _l, _s) in enumerate(self.screens) if k == key)

@@ -47,7 +47,11 @@ class Index:
                           COALESCE(r.scheduled_at,'') AS scheduled_at
                    FROM hc_requests r LEFT JOIN clinical_patients p ON p.pin = r.patient_pin""")]
             self.staff = [dict(r) for r in conn.execute(
-                "SELECT id, name, COALESCE(position,'') AS position FROM hc_staff_master")]
+                "SELECT id, name, COALESCE(position,'') AS position, COALESCE(arabic_name,'') AS arabic_name "
+                "FROM hc_staff_master "
+                "UNION ALL SELECT s.id, s.name, COALESCE(s.role_title,''), '' FROM clinical_staff s "
+                "WHERE NOT EXISTS (SELECT 1 FROM hc_staff_master m WHERE m.id = s.id)")
+                if "UNASSIGNED" not in str(r["id"]).upper()]
         finally:
             conn.close()
         for p in self.patients:
@@ -57,7 +61,7 @@ class Index:
             r["_id"] = normalize(r["id"])
             r["_rc"] = normalize(r["receipt"])
         for s in self.staff:
-            s["_h"] = normalize(f"{s['id']} {s['name']} {s['position']}")
+            s["_h"] = normalize(f"{s['id']} {s['name']} {s['arabic_name']} {s['position']}")
 
 
 def _score(tokens: list[str], hay: str, exact_keys: list[str]) -> int | None:

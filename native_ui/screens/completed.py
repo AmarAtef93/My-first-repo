@@ -66,6 +66,19 @@ class CompletedScreen(Screen):
             Column("total_amount", "Amount", 90, "right", fmt=lambda v, r: data.money(v)),
         ], "No visits to show.")
         lay.addWidget(self.table)
+        btns = QHBoxLayout()
+        self.edit_btn = QPushButton("Edit")
+        self.edit_btn.setToolTip("Edit the selected visit: patient, clinician and other staff, date, time, receipt, "
+                                 "payment, amount, notes")
+        self.edit_btn.clicked.connect(self.edit_selected)
+        self.delete_btn = QPushButton("Delete")
+        self.delete_btn.setObjectName("danger")
+        self.delete_btn.setToolTip("Delete the selected visit and its request (a backup is made first)")
+        self.delete_btn.clicked.connect(self.delete_selected)
+        btns.addWidget(self.edit_btn)
+        btns.addStretch(1)
+        btns.addWidget(self.delete_btn)
+        lay.addLayout(btns)
         root.addWidget(box, 1)
 
 
@@ -80,6 +93,46 @@ class CompletedScreen(Screen):
         total = sum(float(r.get("total_amount") or 0) for r in rows)
         self.summary.setText(f"{len(rows)} visit(s)  ·  {data.money(total)} EGP")
         self._rows = rows
+
+    def edit_selected(self, *_: object) -> bool:
+        """Open the request editor on the selected completed visit; True when something was saved."""
+        import db
+        from ..dialogs import EditRequestDialog
+        from ..widgets import BUS
+        r = self.table.selected_row()
+        if not r:
+            info(self, "Edit", "Select a visit first.")
+            return False
+        full = {**r, **(db.get_request(r["id"]) or {})}
+        if not EditRequestDialog(self, full).exec():
+            return False
+        BUS.data_changed.emit()
+        self.refresh()
+        self.status.emit(f"{r['id']} saved")
+        return True
+
+    def delete_selected(self, *_: object, confirmed: bool = False) -> bool:
+        """Delete the selected completed visit and its request, after a backup (the audit log keeps the old rows)."""
+        import db
+        from ..widgets import BUS, confirm
+        r = self.table.selected_row()
+        if not r:
+            info(self, "Delete", "Select a visit first.")
+            return False
+        what = (f"{r['id']}  ·  {r.get('patient_name') or r.get('patient_pin')}  ·  {str(r.get('scheduled_at') or '')[:10]}"
+                f"  ·  {data.money(r.get('total_amount'))} EGP")
+        if not confirmed and not confirm(self, "Delete visit", i18n.tr(
+                f"Delete this completed visit and its request?\n\n{what}\n\nA backup is made first and the audit log "
+                "keeps the deleted data, but the visit disappears from every list and total."), "Delete"):
+            return False
+        res = db.delete_done_request(r["id"])
+        if not res.get("success"):
+            warn(self, "Could not delete", str(res.get("error") or "Unknown error"))
+            return False
+        BUS.data_changed.emit()
+        self.refresh()
+        self.status.emit(f"{r['id']} deleted (backup {res.get('backup')})")
+        return True
 
     def combine_same_day(self, *_: object, choice: str | None = None) -> None:
         """Combine the selected patient's visits of the same day (or of every such day) into one visit each."""

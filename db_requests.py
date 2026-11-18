@@ -1028,6 +1028,38 @@ def delete_request(request_id: str, delete_linked_visit: bool = True) -> dict[st
     return {"success": True, "deleted_id": rid, "deleted_visit_id": visit_id}
 
 
+def delete_done_request(request_id: str) -> dict[str, Any]:
+    """Delete a completed request and its visit, after an encrypted backup; the audit event keeps both old rows."""
+    rid = str(request_id or "").strip()
+    conn = get_connection()
+    try:
+        req = conn.execute("SELECT * FROM hc_requests WHERE id = ?", (rid,)).fetchone()
+        if not req:
+            return {"success": False, "error": f"Request {rid} not found"}
+        req_d = dict(req)
+        visit = conn.execute("SELECT * FROM clinical_visits WHERE id = ?", (req_d.get("visit_id") or 0,)).fetchone()
+        visit_d = dict(visit) if visit else None
+        items = [dict(r) for r in conn.execute("SELECT * FROM hc_request_items WHERE request_id = ?", (rid,))]
+    finally:
+        conn.close()
+    backup = db_core.backup_database(reason="pre_delete_visit")["filename"]   # no backup, no delete
+    conn = get_connection()
+    try:
+        with conn:
+            if visit_d:
+                conn.execute("DELETE FROM clinical_visits WHERE id = ?", (visit_d["id"],))
+            conn.execute("DELETE FROM hc_request_items WHERE request_id = ?", (rid,))
+            conn.execute("DELETE FROM hc_requests WHERE id = ?", (rid,))
+            db_core.log_audit_event(
+                conn, "request", rid, "delete", request_id=rid, from_status=str(req_d.get("status") or ""),
+                old_value={"request": req_d, "items": items, "visit": visit_d}, new_value={"backup": backup},
+                note=f"Completed visit deleted ({req_d.get('patient_pin')}, {str(req_d.get('scheduled_at') or '')[:10]}, "
+                     f"{float(req_d.get('total_amount') or 0):,.2f} EGP); backup {backup}")
+    finally:
+        conn.close()
+    return {"success": True, "deleted_id": rid, "deleted_visit_id": visit_d["id"] if visit_d else None, "backup": backup}
+
+
 def batch_update_requests(request_ids: list[str], updates: dict[str, Any]) -> dict[str, Any]:
     """Applies bulk updates or deletion across multiple requests atomically."""
     if not request_ids:
@@ -1183,8 +1215,16 @@ def update_request(request_id: str, updates: dict[str, Any]) -> dict[str, Any]:
                     v_params.append(str(updates[rk]).strip())
             if "total_amount" in updates and updates["total_amount"] is not None and str(updates["total_amount"]).strip() != "":
                 try:
+                    new_amt = max(0.0, float(updates["total_amount"]))
+                    old = conn.execute("SELECT amount, amount_paid, remaining_amount FROM clinical_visits WHERE id = ?",
+                                       (int(req["visit_id"]),)).fetchone()
                     v_sets.append("amount = ?")
-                    v_params.append(max(0.0, float(updates["total_amount"])))
+                    v_params.append(new_amt)
+                    if old is not None and abs(float(old["amount"] or 0) - new_amt) > 0.005:
+                        # a settled visit stays settled; an open balance follows the new amount
+                        paid = new_amt if float(old["remaining_amount"] or 0) < 0.01 else min(new_amt, float(old["amount_paid"] or 0))
+                        v_sets += ["amount_paid = ?", "remaining_amount = ?"]
+                        v_params += [round(paid, 2), round(max(0.0, new_amt - paid), 2)]
                 except (TypeError, ValueError):
                     pass
             if add_staff_json is not None:

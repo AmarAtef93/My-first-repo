@@ -2,6 +2,10 @@
 
 ## [Unreleased] — branch `hardening/phase1`
 
+### Edit and delete in Completed Visits (2026-11-18, night)
+- **Edit** opens the request editor on a completed visit: patient (hospital PIN, name, merge), clinician, **other staff** (add / clear, e.g. the second nurse of a combined day), date, time, receipt, payment, amount, notes. Changing the amount of a settled visit keeps it settled; an open balance follows the new amount.
+- **Delete** removes the visit and its request after an encrypted backup; the audit event keeps the deleted request, items and visit.
+
 ### Combine same-day visits; visit type in the sub-category (2026-11-18, night)
 - **Combine same-day visits** (Completed Visits): a patient's visits of one day and one service become one visit and one request with every staff member on it (for example a morning and an evening nurse-aid shift). Backup first, audited with the old rows; amounts are added up; the visit remembers how many shifts it covers (`units`), so package counting, Extended Care shifts and care hours do not change, and the package recalculation keeps a combined visit's exact amount. "This day only" or "all such days of this patient".
 - **Every staff member shown everywhere**: Completed Visits (and its Excel export), Arrangement, the details panel (visit tables and the request's Clinician), Dashboard overdue and today's schedule, the printed daily schedule, the patient statement and the merge picker all show "Hanan Aly + Sherine Abdelrahman", not only the main clinician.

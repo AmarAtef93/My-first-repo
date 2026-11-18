@@ -278,6 +278,21 @@ class EditRequestDialog(QDialog):
         self.notes = QPlainTextEdit(req.get("notes") or "")
         self.notes.setFixedHeight(70)
         form.addRow("Clinician", self.staff)
+        # other staff on the same visit (e.g. the second nurse of a combined day)
+        self.extra_ids = data._extra_ids(req.get("additional_staff_ids"))
+        self.extra_label = QLabel("")
+        self.extra_label.setWordWrap(True)
+        self.extra_label.setProperty("is_data", True)
+        add_extra = QPushButton("Add…")
+        add_extra.clicked.connect(self._add_extra)
+        clear_extra = QPushButton("Clear")
+        clear_extra.clicked.connect(lambda: (self.extra_ids.clear(), self._show_extra()))
+        xrow = QHBoxLayout()
+        xrow.addWidget(self.extra_label, 1)
+        xrow.addWidget(add_extra)
+        xrow.addWidget(clear_extra)
+        form.addRow("Other staff", xrow)
+        self._show_extra()
         form.addRow("Visit date", self.date)
         form.addRow("Visit time", trow)
         form.addRow("Receipt #", self.receipt)
@@ -295,6 +310,19 @@ class EditRequestDialog(QDialog):
         lay.addLayout(form)
         lay.addWidget(_buttons(self))
         i18n.apply(self)
+
+    def _show_extra(self) -> None:
+        names = data._staff_name_map() if self.extra_ids else {}
+        self.extra_label.setText(", ".join(names.get(i, i) for i in self.extra_ids) or "—")
+
+    def _add_extra(self) -> None:
+        combo = staff_combo(self.req.get("service_type", ""), include_blank=False)
+        options = [(combo.itemText(i), combo.itemData(i)) for i in range(combo.count())
+                   if combo.itemData(i) and combo.itemData(i) not in self.extra_ids]
+        sid = ask_choice(self, "Other staff", "Staff member who was also on this visit:", options)
+        if sid and str(sid) != str(self.staff.currentData() or ""):
+            self.extra_ids.append(str(sid))
+            self._show_extra()
 
     # ---- patient identity ------------------------------------------------------------------------
     def _pin_changed(self, *_: object) -> None:
@@ -376,6 +404,7 @@ class EditRequestDialog(QDialog):
             "total_amount": self.amount.value(),
             "notes": self.notes.toPlainText().strip(),
             "scheduled_time": self.time.time().toString("HH:mm") if self.use_time.isChecked() else "",
+            "additional_staff_ids": [i for i in self.extra_ids if i != str(self.staff.currentData() or "")],
         }
         if self.has_date:
             out["scheduled_at"] = self.date.date().toString("yyyy-MM-dd")

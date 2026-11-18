@@ -27,6 +27,7 @@
   "Add user…": "إضافة مستخدم…",
   "Add verified visits": "إضافة الزيارات المعتمدة",
   "Add visits": "إضافة زيارات",
+  "Add…": "إضافة…",
   "Admin": "مسؤول",
   "Administrative": "إداري",
   "Administrators only": "للمسؤولين فقط",
@@ -158,6 +159,7 @@
   "Coordinator": "منسق",
   "Could not change the account": "تعذّر تغيير الحساب",
   "Could not create the schedule": "تعذّر إنشاء الجدول",
+  "Could not delete": "تعذر الحذف",
   "Could not plan the route": "تعذّر تخطيط المسار",
   "Could not read the file": "تعذّرت قراءة الملف",
   "Could not read the folder permissions": "تعذّرت قراءة صلاحيات المجلد",
@@ -191,6 +193,8 @@
   "Deactivate / activate": "إيقاف / تفعيل",
   "Delete": "حذف",
   "Delete requests": "حذف الطلبات",
+  "Delete the selected visit and its request (a backup is made first)": "حذف الزيارة المحددة وطلبها (تُؤخذ نسخة احتياطية أولاً)",
+  "Delete visit": "حذف الزيارة",
   "Department": "القسم",
   "Detail": "التفاصيل",
   "Details": "التفاصيل",
@@ -219,6 +223,7 @@
   "East Coast": "الساحل الشرقي",
   "Edit": "تعديل",
   "Edit patient": "تعديل مريض",
+  "Edit the selected visit: patient, clinician and other staff, date, time, receipt, payment, amount, notes": "تعديل الزيارة المحددة: المريض، والممارس والطاقم الآخر، والتاريخ، والوقت، والإيصال، والدفع، والمبلغ، والملاحظات",
   "Edit user": "تعديل مستخدم",
   "Edit user…": "تعديل مستخدم…",
   "Edit visit…": "تعديل الزيارة…",
@@ -495,6 +500,7 @@
   "Other": "أخرى",
   "Other (note required)": "أخرى (الملاحظة مطلوبة)",
   "Other Alexandria": "الإسكندرية (أخرى)",
+  "Other staff": "طاقم آخر",
   "Out of coverage area": "خارج نطاق التغطية",
   "Outstanding (EGP)": "المستحق (ج.م)",
   "Outstanding unpaid balance": "رصيد غير مسدد",
@@ -735,6 +741,7 @@
   "Staff": "الموظفون",
   "Staff directory": "دليل الكادر",
   "Staff ID": "رقم الموظف",
+  "Staff member who was also on this visit:": "فرد من الطاقم كان أيضاً في هذه الزيارة:",
   "Staff record not found": "لم يُعثر على سجل الموظف",
   "Stage": "المرحلة",
   "Standard": "قياسي",
@@ -1359,6 +1366,18 @@
   [
    "{} shifts",
    "{} وردية"
+  ],
+  [
+   "Delete this completed visit and its request?\n\n{}\n\nA backup is made first and the audit log keeps the deleted data, but the visit disappears from every list and total.",
+   "حذف هذه الزيارة المكتملة وطلبها؟\n\n{}\n\nتُؤخذ نسخة احتياطية أولاً ويحتفظ سجل التدقيق بالبيانات المحذوفة، لكن الزيارة تختفي من كل القوائم والإجماليات."
+  ],
+  [
+   "{} saved",
+   "تم حفظ {}"
+  ],
+  [
+   "{} deleted (backup {})",
+   "تم حذف {} (نسخة احتياطية {})"
   ]
  ],
  "pathway_descriptions": {

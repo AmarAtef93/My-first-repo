@@ -2814,6 +2814,66 @@ class NativeUiTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             visit_combine.combine_visits(ids, backup=False)
 
+    def test_04zb_completed_visits_edit_and_delete(self) -> None:
+        """Completed Visits: Edit (other staff, amount keeps a settled visit settled) and Delete (backup + audit)."""
+        import db_core
+        from native_ui.dialogs import EditRequestDialog
+        conn = db_core.get_connection()
+        with conn:
+            conn.execute("INSERT OR IGNORE INTO clinical_patients (pin, name) VALUES ('CED-1', 'Zz Edit Delete Patient')")
+            vids = []
+            for day in ("2026-11-03", "2026-11-04"):
+                cur = conn.execute(
+                    "INSERT INTO clinical_visits (patient_pin, doctor_id, visit_date, next_visit_date, notes, created_at, "
+                    "service_type, service_code, service_name, amount, amount_paid, remaining_amount) "
+                    "VALUES ('CED-1', '101017', ?, '', '', 0, 'nursing', 'EGHOC-0089', 'Short', 1090, 1090, 0)", (day,))
+                vids.append(cur.lastrowid)
+                db_core.sync_visit_to_request(conn, cur.lastrowid)
+        conn.close()
+        win = MainWindow()
+        scr = next(s for k, _l, s in win.screens if k == "completed")
+        scr.tabs.setCurrentIndex(0)
+        scr.search.setText("CED-1")
+        scr.refresh()
+        self.assertEqual(len(scr._rows), 2)
+        # edit: other staff + a new amount on a settled visit
+        rid = next(r["id"] for r in scr._rows if r["visit_id"] == vids[0])
+        full = {**next(r for r in scr._rows if r["id"] == rid), **(db.get_request(rid) or {})}
+        dlg = EditRequestDialog(None, full)
+        dlg.extra_ids.append("101038")
+        dlg.amount.setValue(1200)
+        self.assertIn("101038", dlg.values()["additional_staff_ids"])
+        dlg.accept()
+        conn = db_core.get_connection()
+        try:
+            v = conn.execute("SELECT amount, amount_paid, remaining_amount, additional_staff_ids FROM clinical_visits "
+                             "WHERE id = ?", (vids[0],)).fetchone()
+        finally:
+            conn.close()
+        self.assertEqual((v[0], v[1], v[2]), (1200, 1200, 0))
+        self.assertIn("101038", v[3])
+        scr.refresh()
+        row = next(r for r in scr._rows if r["id"] == rid)
+        self.assertIn(" + ", data.all_staff(row.get("staff_name"), row))
+        # delete: the selected visit and its request go, after a backup, with an audit event
+        backups = len(db.list_database_backups())
+        idx = next(i for i, r in enumerate(scr.table.rows) if r["visit_id"] == vids[1])
+        scr.table.table.selectRow(idx)
+        doomed = scr.table.selected_row()["id"]
+        self.assertTrue(scr.delete_selected(confirmed=True))
+        self.assertEqual(len(db.list_database_backups()), backups + 1)
+        self.assertEqual([r["visit_id"] for r in scr._rows], [vids[0]])
+        conn = db_core.get_connection()
+        try:
+            self.assertIsNone(conn.execute("SELECT 1 FROM clinical_visits WHERE id = ?", (vids[1],)).fetchone())
+            self.assertIsNone(conn.execute("SELECT 1 FROM hc_requests WHERE id = ?", (doomed,)).fetchone())
+        finally:
+            conn.close()
+        events = db_core.query_audit_events(record_type="request", limit=20)
+        self.assertTrue(any(e["action"] == "delete" and e["record_id"] == doomed for e in events))
+        self.assertTrue(scr.edit_btn.isVisible() or not scr.isVisible())
+        win.close()
+
     def test_05_no_web_stack_in_native_entry(self) -> None:
         # The native entry point must not import the web server or webview.
         import ast

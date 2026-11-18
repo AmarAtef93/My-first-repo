@@ -9,6 +9,7 @@ import tempfile
 import unittest
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+os.environ.setdefault("SGH_NO_MAP_TILES", "1")          # the route map never calls the tile server in tests
 _TMP = os.environ.get("HOMECARE_DATA_DIR") or tempfile.mkdtemp(prefix="sgh_hc_native_")
 os.environ["HOMECARE_DATA_DIR"] = _TMP
 
@@ -2139,6 +2140,93 @@ class NativeUiTests(unittest.TestCase):
         QTest.qWait(30)
         self.assertEqual(table.table.columnWidth(0), 300)
         table.close()
+
+    def test_04v_street_map_tiles_math_cache_backoff_and_offline_fallback(self) -> None:
+        from PySide6.QtCore import QBuffer, QIODevice
+        from PySide6.QtGui import QColor, QImage
+        from PySide6.QtTest import QTest
+        from native_ui import geo, tiles
+        from native_ui.screens import route_view
+
+        # tile maths (Web Mercator)
+        self.assertEqual(tiles.tile_xy(0.0, 0.0, 1), (1.0, 1.0))
+        lat, lon = tiles.tile_corner(0, 0, 1)
+        self.assertAlmostEqual(lat, 85.0511, places=3)
+        self.assertEqual(lon, -180.0)
+        x, y = tiles.tile_xy(31.2, 29.92, 11)
+        la, lo = tiles.tile_corner(int(x), int(y), 11)
+        self.assertGreaterEqual(la, 31.2)
+        self.assertLessEqual(lo, 29.92)
+        self.assertLess(tiles.zoom_for(500), tiles.zoom_for(5000))
+        self.assertEqual((tiles.zoom_for(0), tiles.zoom_for(1e9)), (tiles.MIN_ZOOM, tiles.MAX_ZOOM))
+
+        # the tile layer: fetch in the background, cache on disk, back off after a failure (no network used here)
+        png = QBuffer()
+        png.open(QIODevice.WriteOnly)
+        img = QImage(256, 256, QImage.Format_RGB32)
+        img.fill(QColor("#aad3df"))
+        img.save(png, "PNG")
+        calls = []
+        real_fetch = tiles.fetch
+        self.addCleanup(lambda: setattr(tiles, "fetch", real_fetch))
+
+        def fake_fetch(z, xx, yy, timeout=6.0):
+            calls.append((z, xx, yy))
+            if (xx, yy) == (999, 999):
+                raise OSError("offline")
+            return bytes(png.data())
+        tiles.fetch = fake_fetch
+        layer = tiles.TileLayer()
+        layer.enabled = True
+        self.addCleanup(layer.shutdown)
+        self.assertIsNone(layer.get(9, 400, 400))
+        for _ in range(40):
+            QTest.qWait(50)
+            if layer.get(9, 400, 400) is not None:
+                break
+        self.assertIsNotNone(layer.get(9, 400, 400))
+        self.assertTrue(os.path.exists(tiles.cache_path(9, 400, 400)))
+        n = len(calls)
+        layer.get(9, 400, 400)
+        self.assertEqual(len(calls), n)                                   # served from the cache, not fetched again
+        self.assertIsNone(layer.get(9, 999, 999))                         # a failing tile: tried once, then left alone
+        QTest.qWait(300)
+        layer.get(9, 999, 999)
+        QTest.qWait(300)
+        self.assertEqual(calls.count((9, 999, 999)), 1)
+        self.assertIn((9, 999, 999), layer._failed)
+        layer.enabled = False                                             # switched off: nothing new is requested
+        before = len(calls)
+        layer.get(9, 401, 401)
+        QTest.qWait(200)
+        self.assertEqual(len(calls), before)
+
+        # the map canvas: the street map only appears when tiles exist; the plain grid is the fallback; the switch works
+        tools = self._screen("tools")
+        tab = tools.route
+        tools.tabs.setCurrentWidget(tab)
+        cv = tab.canvas
+        cv.resize(800, 400)
+        cv.tiles.enabled = False
+        cv.grab()
+        self.assertFalse(cv._tiles_shown)                                 # nothing cached and fetching off: grid only
+        cv.tiles = layer
+        layer.enabled = False
+        cv.grab()
+        tab.street.setChecked(False)
+        self.assertFalse(cv.use_tiles)
+        tab.street.setChecked(True)
+        self.assertTrue(cv.use_tiles)
+        d = {p.key: p for p in geo.district_points()}
+        tab.clear_stops()
+        for name in ("Smouha", "Miami"):
+            tab.add_stop(d[name])
+        cv.grab()
+        tab.clear_stops()
+        # whole-city view around the base: far outliers do not shrink the map
+        lat0, lat1, lon0, lon1 = cv._bounds()
+        self.assertLess(lat1 - lat0, 0.5)
+        self.assertLess(lon1 - lon0, 0.7)
 
     def test_04j_patient_merge_hub_filters_preview_backup_audit_and_atomic_merge(self) -> None:
         import db_core

@@ -90,6 +90,8 @@ EXTRA: dict[str, str] = {
     "By clinician": "حسب الأخصائي", "By payment": "حسب طريقة الدفع", "Paid": "المسدد", "Breakdown": "التفاصيل",
     "No visits in this period.": "لا توجد زيارات في هذه الفترة.",
     "Admin": "مسؤول",
+    "Street map (needs internet)": "خريطة الشوارع (تحتاج إنترنت)",
+    "Show real streets behind the route. Only the map tiles for the visible area are requested; no patient data is sent. Without internet the plain map is shown.": "تعرض الشوارع الحقيقية خلف المسار. تُطلب فقط بلاطات المنطقة الظاهرة ولا تُرسل أي بيانات مرضى. بدون إنترنت تظهر الخريطة البسيطة.",
     "Load visits from the schedule…": "تحميل الزيارات من الجدول…",
     "Fill the stops with the patients scheduled on a day (their district), optionally for one clinician": "املأ المحطات بالمرضى المجدولين في يوم (حسب منطقتهم)، ولأخصائي واحد إن رغبت",
     "Load visits from the schedule": "تحميل الزيارات من الجدول",

@@ -18,7 +18,7 @@ from PySide6.QtWidgets import (
 )
 
 import alexandria_router
-from .. import data, geo, i18n, reporting, sop
+from .. import data, geo, i18n, reporting, sop, tiles
 from ..widgets import Column, DataTable, card, kpi, warn
 from .base import Screen
 from .reports import export_report
@@ -49,6 +49,10 @@ class MapCanvas(QWidget):
         self._hits: list[tuple[QPointF, geo.Point, str]] = []   # screen position, point, kind
         self.zoom = 1.0
         self.pan = QPointF(0, 0)
+        self.use_tiles = not tiles.disabled()
+        self.tiles = tiles.TileLayer(self)
+        self.tiles.updated.connect(self.update)
+        self._tiles_shown = False
         self.selected: int | None = None   # index of the highlighted stop
         self._drag_from: QPointF | None = None
         self._dragged = False
@@ -60,8 +64,9 @@ class MapCanvas(QWidget):
         if self.plan:
             for l in self.plan.legs:
                 pts.extend(l.coords)
-        if not self.stops:   # nothing planned yet: show the whole city so the map is never an empty box
-            pts += [(d.lat, d.lon) for d in self._districts] + [(la, lo) for la, lo, _n in alexandria_router.ALEX_CORRIDOR_WAYPOINTS]
+        if not self.stops:   # nothing planned yet: show the city around the base, not far outliers (Borg El Arab, Abu Qir...)
+            near = [d for d in self._districts if self.hub is None or geo.haversine_m(self.hub, d) <= 22000]
+            pts += [(d.lat, d.lon) for d in near]
         if not pts:
             pts = [(31.2, 29.92)]
         lats, lons = [p[0] for p in pts], [p[1] for p in pts]
@@ -116,12 +121,31 @@ class MapCanvas(QWidget):
         # the part of the world that is on screen (the grid and districts follow zoom and pan, never stop at the fit area)
         a0, a1 = proj(lat0, lon0), proj(lat1, lon1)
         dx, dy = (a1.x() - a0.x()) or 1e-9, (a1.y() - a0.y()) or 1e-9
+        px_per_deg = abs(dx) / max(1e-9, lon1 - lon0)
         vis_lon0, vis_lon1 = (lon0 + (x - a0.x()) * (lon1 - lon0) / dx for x in (0, self.width()))
         vis_lat0, vis_lat1 = (lat0 + (y - a0.y()) * (lat1 - lat0) / dy for y in (self.height(), 0))
         lat0, lat1, lon0, lon1 = vis_lat0, vis_lat1, vis_lon0, vis_lon1
 
+        # street map underneath (when switched on and available); the grid is the offline fallback
+        self._tiles_shown = False
+        if self.use_tiles and self.tiles.enabled:
+            z = tiles.zoom_for(px_per_deg)
+            x_a, y_a = tiles.tile_xy(lat1, lon0, z)
+            x_b, y_b = tiles.tile_xy(lat0, lon1, z)
+            if (int(x_b) - int(x_a) + 1) * (int(y_b) - int(y_a) + 1) <= 36:
+                for tx in range(int(x_a), int(x_b) + 1):
+                    for ty in range(int(y_a), int(y_b) + 1):
+                        img = self.tiles.get(z, tx, ty)
+                        if img is None:
+                            continue
+                        n0, n1 = proj(*tiles.tile_corner(tx, ty, z)), proj(*tiles.tile_corner(tx + 1, ty + 1, z))
+                        p.drawImage(QRectF(n0, n1), img)
+                        self._tiles_shown = True
+                if self._tiles_shown:
+                    p.fillRect(self.rect(), QColor(255, 255, 255, 60))       # soften the map so the route stands out
+
         # graticule: 0.05 degrees, finer when zoomed in, always across the whole canvas
-        grid = QPen(QColor("#dbe5f0"), 1)
+        grid = QPen(QColor("#dbe5f0") if not self._tiles_shown else QColor(120, 140, 170, 40), 1)
         p.setPen(grid)
         step = 0.05 if self.zoom < 3 else (0.02 if self.zoom < 8 else 0.005)
         lat = math.floor(lat0 / step) * step
@@ -248,6 +272,10 @@ class MapCanvas(QWidget):
         p.drawLine(QPointF(14, y), QPointF(14 + px, y))
         p.setFont(small)
         p.drawText(QPointF(14, y - 4), f"{km:g} km")
+        if self._tiles_shown:
+            attrib = "© OpenStreetMap contributors"
+            p.setPen(QColor("#475569"))
+            p.drawText(QPointF(self.width() - p.fontMetrics().horizontalAdvance(attrib) - 12, self.height() - 24), attrib)
         hint = i18n.tr("Scroll to zoom, drag to move the map")
         p.setPen(QColor("#94a3b8"))
         p.drawText(QPointF(self.width() - p.fontMetrics().horizontalAdvance(hint) - 12, self.height() - 10), hint)
@@ -611,9 +639,16 @@ class RouteTab(QWidget):
         self.labels = QCheckBox("Show district names")
         self.labels.setChecked(True)
         self.labels.toggled.connect(self._set_labels)
+        self.street = QCheckBox("Street map (needs internet)")
+        self.street.setChecked(not tiles.disabled())
+        self.street.setEnabled(not tiles.disabled())
+        self.street.setToolTip("Show real streets behind the route. Only the map tiles for the visible area are requested; "
+                               "no patient data is sent. Without internet the plain map is shown.")
+        self.street.toggled.connect(self._set_street)
         self.note = QLabel("")
         self.note.setObjectName("muted")
         lbl_row.addWidget(self.labels)
+        lbl_row.addWidget(self.street)
         lbl_row.addWidget(self.note, 1)
         self.zoom_in_btn, self.zoom_out_btn = QPushButton("+"), QPushButton("−")
         for b, f in ((self.zoom_out_btn, 0.8), (self.zoom_in_btn, 1.25)):
@@ -666,6 +701,7 @@ class RouteTab(QWidget):
         w = self._worker
         if w is not None and w.isRunning():
             w.wait(4000)
+        self.canvas.tiles.shutdown()
 
     @staticmethod
     def _h(text: str) -> QLabel:
@@ -742,6 +778,10 @@ class RouteTab(QWidget):
                 mins.append(self.stop_minutes[j])
             self.stop_procs, self.stop_minutes = procs, mins
             self.recompute()
+
+    def _set_street(self, on: bool) -> None:
+        self.canvas.use_tiles = on
+        self.canvas.update()
 
     def _set_labels(self, on: bool) -> None:
         self.canvas.show_labels = on

@@ -1,0 +1,6 @@
+# Packages the desktop app (app_native.py / HomeCarePortal.exe) needs. Locked with hashes in requirements-desktop.lock:
+#   python -m piptools compile --generate-hashes requirements-desktop.in -o requirements-desktop.lock
+PySide6-Essentials==6.12.0
+openpyxl==3.1.5
+argon2-cffi==25.1.0
+cryptography==50.0.2

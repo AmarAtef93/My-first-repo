@@ -111,8 +111,8 @@ class ImportTab(QWidget):
         verdict = f"{ready} new visit(s) ready to add." if ready else "Nothing new to add."
         self.summary.setText(counts_line + "\n" + verdict)
         order = {"error": 0, "warning": 1, "info": 2}
-        self.issues.set_rows(sorted(res["issues"], key=lambda i: order.get(i.get("severity"), 3)),
-                             row_color=lambda r: {"error": "#c0392b", "warning": "#b45309"}.get(r.get("severity")))
+        self.issues.set_rows(sorted(res["issues"], key=lambda i: order.get(str(i.get("severity") or ""), 3)),
+                             row_color=lambda r: {"error": "#c0392b", "warning": "#b45309"}.get(str(r.get("severity") or "")))
         self.preview.set_rows(res.get("preview_visits", []))
         self.add_btn.setText(f"Add {ready} verified visit(s)" if ready else "Add verified visits")
         self.add_btn.setEnabled(ready > 0)

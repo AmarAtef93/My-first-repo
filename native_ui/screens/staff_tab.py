@@ -9,7 +9,6 @@ from PySide6.QtWidgets import (
     QComboBox, QDialog, QDialogButtonBox, QFileDialog, QHBoxLayout, QLabel, QLineEdit, QPushButton, QVBoxLayout, QWidget,
 )
 
-import db
 import security_auth
 from .. import data, i18n, staff_import
 from ..widgets import Column, DataTable, confirm, info, warn
@@ -74,17 +73,7 @@ class StaffTab(QWidget):
         lay.addWidget(self.table, 1)
 
     def refresh(self) -> None:
-        conn = db.get_connection()
-        try:
-            self._all = [dict(r) for r in conn.execute(
-                "SELECT id, name, COALESCE(arabic_name,'') AS arabic_name, COALESCE(position,'') AS position, "
-                "COALESCE(department,'') AS department, COALESCE(service_type,'') AS service_type "
-                "FROM hc_staff_master ORDER BY name COLLATE NOCASE")]
-        finally:
-            conn.close()
-        known = {r["id"] for r in self._all}                 # people who exist only in the clinical staff table
-        self._all += [{**r, "arabic_name": "", "department": ""} for r in data.staff("") if r["id"] not in known]
-        self._all.sort(key=lambda r: str(r["name"]).casefold())
+        self._all = data.staff_directory()
         keep = self.dept.currentData()
         self.dept.blockSignals(True)
         self.dept.clear()
@@ -154,7 +143,7 @@ class StaffImportDialog(QDialog):
 
     def __init__(self, parent, result: dict, filename: str) -> None:
         super().__init__(parent)
-        self.result, self.filename, self.summary = result, filename, {"added": 0, "updated": 0}
+        self.plan_result, self.filename, self.summary = result, filename, {"added": 0, "updated": 0}
         self.setWindowTitle("Import staff from Excel")
         self.setMinimumSize(820, 520)
         lay = QVBoxLayout(self)
@@ -191,7 +180,7 @@ class StaffImportDialog(QDialog):
 
     def accept(self) -> None:  # noqa: D102
         try:
-            self.summary = staff_import.apply(self.result, self.filename)
+            self.summary = staff_import.apply(self.plan_result, self.filename)
         except Exception as exc:
             warn(self, "Import failed", f"{exc}\n\nNothing was changed.")
             return

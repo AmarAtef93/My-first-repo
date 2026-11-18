@@ -18,7 +18,7 @@ from PySide6.QtWidgets import (
 )
 
 import alexandria_router
-from .. import geo, i18n, reporting, sop, tiles
+from .. import data, geo, i18n, reporting, sop, tiles
 from ..widgets import Column, DataTable, card, kpi, warn
 from .base import Screen
 from .reports import export_report
@@ -426,20 +426,7 @@ def schedule_stops(day: str, staff_id: str = "") -> tuple[list[tuple[dict, geo.P
     """Visits scheduled on `day` (optionally for one clinician) as route stops, in visiting-time order.
 
     Returns ([(request, district point, pathway key)], visits left out because their district is not on the map)."""
-    import db
-    conn = db.get_connection()
-    try:
-        q = ("SELECT r.id, r.patient_pin, p.name AS patient_name, COALESCE(p.district, '') AS district, r.service_type, "
-             "r.scheduled_time, r.assigned_staff_id FROM hc_requests r LEFT JOIN clinical_patients p ON p.pin = r.patient_pin "
-             "WHERE r.status = 'arranging' AND substr(r.scheduled_at, 1, 10) = ?")
-        params: list = [day]
-        if staff_id:
-            q += " AND r.assigned_staff_id = ?"
-            params.append(str(staff_id))
-        q += " ORDER BY COALESCE(NULLIF(r.scheduled_time, ''), '99:99'), r.id"
-        rows = [dict(r) for r in conn.execute(q, params).fetchall()]
-    finally:
-        conn.close()
+    rows = data.scheduled_visits(day, staff_id)
     found, missing = [], []
     for r in rows:
         point = geo.match_district(str(r["district"]).split(" (")[0])
@@ -781,7 +768,7 @@ class RouteTab(QWidget):
             return
         self.stops[i], self.stops[i + step] = self.stops[i + step], self.stops[i]
         for lst in (self.stop_procs, self.stop_minutes, self.stop_info):
-            lst[i], lst[i + step] = lst[i + step], lst[i]
+            lst[i], lst[i + step] = lst[i + step], lst[i]  # type: ignore[index, assignment]
         self.recompute()
         self.stop_table.table.selectRow(i + step)
 

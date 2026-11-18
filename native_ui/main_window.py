@@ -62,7 +62,7 @@ class ScreenStack(QStackedWidget):
 
     def currentWidget(self) -> QWidget:  # noqa: N802
         w = super().currentWidget()
-        return w.widget() if isinstance(w, QScrollArea) else w
+        return w.widget() if isinstance(w, QScrollArea) else w  # type: ignore[return-value]
 
 
 class MainWindow(QMainWindow):
@@ -236,7 +236,7 @@ class MainWindow(QMainWindow):
         BUS.entity_requested.connect(self.details.request)
         BUS.data_changed.connect(self._after_data_changed)
         # privacy cover after inactivity
-        self.cover = PrivacyCover(self.centralWidget())
+        self.cover = PrivacyCover(self.centralWidget())  # type: ignore[arg-type]  # set just above
         self._last_activity = time.monotonic()
         self._idle_timer = QTimer(self)
         self._idle_timer.timeout.connect(self.check_idle)

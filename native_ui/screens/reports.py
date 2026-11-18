@@ -169,7 +169,7 @@ class ReportTab(QWidget):
                 lay.addWidget(h)
             first_text = next((i for i, (_k, _t, kind) in enumerate(sec.columns) if kind == "text"), len(sec.columns) - 1)
             cols = [Column(k, t, max(110, 8 * len(i18n.tr(t)) + 34), _ALIGN.get(kind, "left"),
-                           fmt=(lambda v, r, kind=kind: reporting.fmt(v, kind)), stretch=(i == first_text))
+                           fmt=(lambda v, r, kind=kind: reporting.fmt(v, kind)), stretch=(i == first_text))  # type: ignore[misc]
                     for i, (k, t, kind) in enumerate(sec.columns)]
             table = DataTable(cols, "No data for this selection.")
             table.set_rows(list(sec.rows) + ([sec.totals] if sec.totals else []))
@@ -266,7 +266,7 @@ class ReportsScreen(Screen):
         return e
 
     def _current(self) -> ReportTab:
-        return self.tabs.currentWidget()
+        return self.tabs.currentWidget()  # type: ignore[return-value]  # every tab is a ReportTab
 
     def _statement(self) -> reporting.Report:
         idx = self.pat.currentIndex()

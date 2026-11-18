@@ -80,10 +80,10 @@ class MergeDialog(QDialog):
         ], "")
         self.table.setMinimumHeight(170)
         lay.addWidget(self.table)
-        self.result = QLabel("")
-        self.result.setWordWrap(True)
-        self.result.setStyleSheet("font-weight:600;")
-        lay.addWidget(self.result)
+        self.result_label = QLabel("")
+        self.result_label.setWordWrap(True)
+        self.result_label.setStyleSheet("font-weight:600;")
+        lay.addWidget(self.result_label)
 
         box = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
         self.ok = box.button(QDialogButtonBox.Ok)
@@ -107,7 +107,7 @@ class MergeDialog(QDialog):
         self.table.set_rows(rows, row_color=lambda r: "#15803d" if r["role"] == "Keep" else "#c0392b")
         moved_v = sum(r["visits_count"] for r in self.rows if r["pin"] != keep)
         moved_r = sum(r["requests_count"] for r in self.rows if r["pin"] != keep)
-        self.result.setText(i18n.tr(f"{len(self.rows) - 1} record(s) will be merged: {moved_v} visit(s) and "
+        self.result_label.setText(i18n.tr(f"{len(self.rows) - 1} record(s) will be merged: {moved_v} visit(s) and "
                                     f"{moved_r} request(s) move to {keep}."))
 
 
@@ -128,7 +128,7 @@ class PatientsScreen(Screen):
         self.pill_temp = QLabel("")
         self.pill_dups = QPushButton("")
         self.pill_dups.setFlat(True)
-        self.pill_dups.clicked.connect(lambda: self.filter.setCurrentIndex(self.filter.findData("duplicates")))
+        self.pill_dups.clicked.connect(lambda: self.filter.setCurrentIndex(self.filter.findData("duplicates")))  # type: ignore[has-type]
         for w in (self.pill_total, self.pill_clinical, self.pill_temp):
             w.setObjectName("muted")
             pills.addWidget(w)

@@ -1603,9 +1603,9 @@ class NativeUiTests(unittest.TestCase):
         tab = tools.privacy
         tools.tabs.setCurrentWidget(tab)
         tab.refresh()
-        tab.mask.setChecked(True)
+        tab.mask_box.setChecked(True)
         self.assertTrue(privacy.prefs()["mask_exports"])
-        tab.mask.setChecked(False)
+        tab.mask_box.setChecked(False)
         tab.cover.setValue(7)
         self.assertEqual(privacy.prefs()["cover_minutes"], 7)
         self.assertTrue(any("guard_test" in (r.get("user_note") or "") for r in tab.table.rows))
@@ -2382,6 +2382,187 @@ class NativeUiTests(unittest.TestCase):
             cur = b
         return order
 
+    def test_04x_click_through_request_to_done_with_real_mouse_and_keyboard(self) -> None:
+        """A request goes from intake to Done driven only by clicks and key presses on the real widgets."""
+        from PySide6.QtCore import QPoint, Qt
+        from PySide6.QtWidgets import QLabel
+        from PySide6.QtTest import QTest
+        from PySide6.QtWidgets import QPushButton
+
+        from PySide6.QtCore import QTimer
+        from PySide6.QtWidgets import QApplication
+        win = self.win
+        win.resize(1500, 950)
+        db.add_physio_patient("CLK-1", "Click Through Patient", 5, "nursing", "01088887777", "Smouha", "")
+        popped = []
+
+        def close_modal():                       # an unexpected dialog must fail the test, never hang it
+            m = QApplication.activeModalWidget()
+            if m is not None:
+                popped.append(m.windowTitle() + ": " + " ".join(l.text() for l in m.findChildren(QLabel)))
+                m.reject() if hasattr(m, "reject") else m.close()
+        guard = QTimer()
+        guard.timeout.connect(close_modal)
+        guard.start(500)
+        self.addCleanup(guard.stop)
+
+        def button(screen, text):
+            found = [b for b in screen.findChildren(QPushButton) if b.text() == text and b.isVisibleTo(screen)]
+            return next((b for b in found if b.objectName() == "primary"), found[0])   # the main action when two share a name
+
+        def click_row(table, row):
+            table.table.scrollToItem(table.table.item(row, 0))
+            rect = table.table.visualItemRect(table.table.item(row, 0))
+            QTest.mouseClick(table.table.viewport(), Qt.LeftButton, Qt.NoModifier, rect.center())
+
+        # 1. Requests: pick the patient by typing the mobile, tick a service with the keyboard, send to arrangement
+        QTest.mouseClick(win.nav["requests"], Qt.LeftButton)
+        req = self._screen("requests")
+        self.assertIs(win.stack.currentWidget(), req)
+        req.refresh()
+        req.patient.lineEdit().clear()
+        QTest.keyClicks(req.patient.lineEdit(), "01088887777")
+        QTest.keyClick(req.patient.lineEdit(), Qt.Key_Return)
+        QTest.qWait(300)
+        self.assertEqual(req._patient_pin(), "CLK-1")
+        self.assertTrue(req.patient_card.isVisibleTo(req))
+        req.tariff.setFocus()
+        req.tariff.setCurrentCell(0, 0)
+        QTest.keyClick(req.tariff, Qt.Key_Space)
+        if req.tariff.item(0, 0).checkState() != Qt.Checked:          # some styles toggle on click instead
+            rect = req.tariff.visualItemRect(req.tariff.item(0, 0))
+            QTest.mouseClick(req.tariff.viewport(), Qt.LeftButton, Qt.NoModifier, QPoint(rect.left() + 10, rect.center().y()))
+        self.assertEqual(req.tariff.item(0, 0).checkState(), Qt.Checked)
+        before = {r["id"] for r in data.requests("arranging")}
+        self.assertEqual(req.form_send_btn.text(), "Send to arrangement")
+        QTest.mouseClick(req.form_send_btn, Qt.LeftButton)
+        new_ids = {r["id"] for r in data.requests("arranging")} - before
+        self.assertEqual(popped, [])
+        self.assertEqual(len(new_ids), 1)
+        rid = new_ids.pop()
+        self.assertEqual(db.get_request(rid)["patient_pin"], "CLK-1")
+
+        # 2. Arrangement: the request is listed; give it what Done needs, select it with the mouse, click Mark done
+        db.update_request(rid, {"assigned_staff_id": next(s["id"] for s in data.staff("nursing")),
+                                "scheduled_at": "2026-11-10", "receipt_number": "CLK-R-1"})
+        QTest.mouseClick(win.nav["arrangement"], Qt.LeftButton)
+        arr = self._screen("arrangement")
+        self.assertIs(win.stack.currentWidget(), arr)
+        arr.search.setText("CLK-1")
+        arr.refresh()
+        row = next(i for i, r in enumerate(arr.table.rows) if r["id"] == rid)
+        click_row(arr.table, row)
+        self.assertEqual(arr.table.selected_row()["id"], rid)
+        QTest.mouseClick(button(arr, "Mark done"), Qt.LeftButton)
+        self.assertEqual(popped, [])
+        self.assertEqual(db.get_request(rid)["status"], "done")
+        arr.search.setText("")
+
+        # 3. Completed Visits shows it; clicking the patient name opens the details panel
+        QTest.mouseClick(win.nav["completed"], Qt.LeftButton)
+        comp = self._screen("completed")
+        comp.show_search("CLK-1")
+        comp.refresh()
+        row = next(i for i, r in enumerate(comp.table.rows) if r["id"] == rid)
+        col = [c.key for c in comp.table.columns].index("patient_name")
+        comp.table.table.scrollToItem(comp.table.table.item(row, col))
+        rect = comp.table.table.visualItemRect(comp.table.table.item(row, col))
+        QTest.mouseClick(comp.table.table.viewport(), Qt.LeftButton, Qt.NoModifier, rect.center())
+        QTest.qWait(80)
+        self.assertTrue(win.details.isVisible())
+        self.assertEqual(win.details._current[0], "patient")
+        win.activateWindow()
+        QTest.qWait(30)
+        esc = next(act for act in win.actions() if act.shortcut().toString() == "Esc")
+        esc.trigger()                                                 # the Esc shortcut closes the panel
+        QTest.qWait(30)
+        self.assertFalse(win.details.isVisible())
+        comp.show_search("")
+        win.show_screen(0)
+
+    def test_04y_catalogue_receipt_triggers_bell_and_arabic_staff_names(self) -> None:
+        import datetime
+        import sqlite3
+        import db_core
+        sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "scripts"))
+        import check_translations
+        from native_ui import alerts, i18n, staff_import, translit
+
+        # one translation catalogue, valid and loaded
+        self.assertEqual(check_translations.problems(), [])
+        self.assertEqual(i18n.AR.get("Dashboard"), "لوحة المعلومات")
+        self.assertTrue(i18n.TEMPLATES)
+
+        # the receipt rule is enforced by the database itself
+        db.add_physio_patient("TRG-1", "Trigger One", 5, "nursing", "01011110001", "", "")
+        db.add_physio_patient("TRG-2", "Trigger Two", 5, "nursing", "01011110002", "", "")
+        ins = ("INSERT INTO clinical_visits (patient_pin, doctor_id, visit_date, next_visit_date, created_at, service_type, "
+               "receipt_number) VALUES (?, 'x', '2026-11-01', '2026-11-01', 0, 'nursing', ?)")
+        conn = db.get_connection()
+        try:
+            with conn:
+                conn.execute(ins, ("TRG-1", "TRG-R-1"))
+                conn.execute(ins, ("TRG-1", " trg-r-1"))            # same patient: allowed (several services, one receipt)
+                conn.execute(ins, ("TRG-2", "Inpatient Bill"))
+                conn.execute(ins, ("TRG-1", "Inpatient Bill"))      # the label is exempt
+            with self.assertRaises(sqlite3.IntegrityError):
+                with conn:
+                    conn.execute(ins, ("TRG-2", "TRG-R-1"))
+            with self.assertRaises(sqlite3.IntegrityError):
+                with conn:
+                    conn.execute("UPDATE clinical_visits SET receipt_number = 'TRG-R-1' WHERE patient_pin = 'TRG-2'")
+        finally:
+            conn.close()
+        db.merge_physio_patients(["TRG-1"], "TRG-2")                 # moving a patient's visits together is fine
+
+        # notification bell: overdue request, near-target package, backup age
+        old = db.create_request({"patient_pin": "TRG-2", "service_type": "nursing", "status": "arranging",
+                                 "scheduled_at": (datetime.date.today() - datetime.timedelta(days=3)).isoformat()})
+        found = alerts.collect()
+        self.assertTrue(any(a.kind == "overdue" and a.target.get("request") == old["id"] for a in found))
+        age = alerts.backup_age_hours()
+        self.assertTrue(age is None or age >= 0)
+        later = alerts.collect(now=datetime.datetime.now() + datetime.timedelta(days=10))
+        self.assertTrue(any(a.kind == "backup" for a in later))
+        win = self.win
+        win.refresh_alerts()
+        self.assertNotEqual(win.bell_btn.text(), "")
+        win.open_alert(next(a for a in win._alerts if a.kind == "overdue" and a.target.get("request") == old["id"]))
+        self.assertIs(win.stack.currentWidget(), self._screen("arrangement"))
+        self.assertEqual(win.details._current[1], old["id"])
+        win.details.close_panel()
+        win.open_alert(alerts.Alert("backup", "x"))
+        tools = self._screen("tools")
+        self.assertEqual(tools.tabs.currentWidget(), tools.backups)
+        n_backups = len(db.list_database_backups())
+        orig = alerts.backup_age_hours
+        alerts.backup_age_hours = lambda now=None: 30.0
+        self.addCleanup(lambda: setattr(alerts, "backup_age_hours", orig))
+        win._auto_backup()                                            # open for more than a day: a backup is made
+        self.assertGreater(len(db.list_database_backups()), n_backups)
+        alerts.backup_age_hours = orig
+        win.show_screen(0)
+
+        # Arabic staff names: filled where missing, never where typed by hand
+        conn = db.get_connection()
+        with conn:
+            conn.execute("INSERT OR REPLACE INTO hc_staff_master (id, name, position, service_type, arabic_name) "
+                         "VALUES ('AR-1', 'Sara Ahmed Abdel Rahman', 'Nurse', 'nursing', '')")
+            conn.execute("INSERT OR REPLACE INTO hc_staff_master (id, name, position, service_type, arabic_name) "
+                         "VALUES ('AR-2', 'Mona Ali', 'Nurse', 'nursing', 'منى (يدوي)')")
+        conn.close()
+        res = staff_import.fill_missing_arabic_names()
+        self.assertGreaterEqual(res["filled"], 1)
+        conn = db.get_connection()
+        a1 = conn.execute("SELECT arabic_name FROM hc_staff_master WHERE id = 'AR-1'").fetchone()[0]
+        a2 = conn.execute("SELECT arabic_name FROM hc_staff_master WHERE id = 'AR-2'").fetchone()[0]
+        conn.close()
+        self.assertEqual(a1, "سارة أحمد عبد الرحمن")
+        self.assertEqual(a2, "منى (يدوي)")
+        self.assertEqual(staff_import.fill_missing_arabic_names()["filled"], 0)
+        self.assertEqual(translit.to_arabic("Rania Moussad"), "رانيا موسد")       # doubled letters written once
+        self.assertEqual(translit.to_arabic("Esraa El Naqeb"), "إسراء النقب")     # "El" + unknown word
+
     def test_04j_patient_merge_hub_filters_preview_backup_audit_and_atomic_merge(self) -> None:
         import db_core
         from native_ui.screens import patients as pat_mod
@@ -2439,7 +2620,7 @@ class NativeUiTests(unittest.TestCase):
         self.assertEqual(suggest_target(rows)["pin"], "MRG-A")
         dlg = MergeDialog(self.win, rows)
         self.assertEqual((dlg.target_pin(), dlg.source_pins()), ("MRG-A", ["WA-MRG-B"]))
-        self.assertIn("3 visit(s)", dlg.result.text())
+        self.assertIn("3 visit(s)", dlg.result_label.text())
         dlg.keep.setCurrentIndex(dlg.keep.findData("WA-MRG-B"))
         self.assertEqual(dlg.source_pins(), ["MRG-A"])
         dlg.keep.setCurrentIndex(dlg.keep.findData("MRG-A"))

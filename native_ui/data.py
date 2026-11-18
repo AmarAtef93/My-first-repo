@@ -113,3 +113,81 @@ def money(value: Any) -> str:
         return f"{float(value or 0):,.2f}"
     except (TypeError, ValueError):
         return "0.00"
+
+
+# ---- small read-only lookups used by screens and dialogs -----------------------------------------------------
+def _rows(sql: str, params: tuple | list = ()) -> list[dict[str, Any]]:
+    conn = db.get_connection()
+    try:
+        return [dict(r) for r in conn.execute(sql, params).fetchall()]
+    finally:
+        conn.close()
+
+
+def patient_row(pin: str) -> dict[str, Any]:
+    rows = _rows("SELECT pin, name, COALESCE(name_ar,'') AS name_ar, COALESCE(phone,'') AS phone, "
+                 "COALESCE(district,'') AS district, COALESCE(target_sessions,0) AS target_sessions "
+                 "FROM clinical_patients WHERE pin = ?", (str(pin or "").strip(),))
+    return rows[0] if rows else {}
+
+
+def pins_starting_with(prefix: str) -> set[str]:
+    return {r["pin"] for r in _rows("SELECT pin FROM clinical_patients WHERE pin LIKE ?", (prefix + "%",))}
+
+
+def patient_summary(pin: str) -> dict[str, Any]:
+    """Record plus a short history (visits, last visit, unpaid, open requests) for the new-request card."""
+    p = patient_row(pin)
+    if not p:
+        return {}
+    v = _rows("SELECT COUNT(*) n, MAX(visit_date) last, COALESCE(SUM(remaining_amount),0) rem "
+              "FROM clinical_visits WHERE patient_pin = ?", (pin,))[0]
+    r = _rows("SELECT COUNT(*) n FROM hc_requests WHERE patient_pin = ? AND status IN ('received','arranging')", (pin,))[0]
+    return {**p, "visits": v["n"], "last": v["last"] or "", "unpaid": v["rem"], "open_requests": r["n"]}
+
+
+def scheduled_visits(day: str, staff_id: str = "") -> list[dict[str, Any]]:
+    """Requests in Arrangement on one day (optionally one clinician), in visit-time order."""
+    q = ("SELECT r.id, r.patient_pin, p.name AS patient_name, COALESCE(p.district, '') AS district, r.service_type, "
+         "r.scheduled_time, r.assigned_staff_id FROM hc_requests r LEFT JOIN clinical_patients p ON p.pin = r.patient_pin "
+         "WHERE r.status = 'arranging' AND substr(r.scheduled_at, 1, 10) = ?")
+    params: list[Any] = [day]
+    if staff_id:
+        q += " AND r.assigned_staff_id = ?"
+        params.append(str(staff_id))
+    q += " ORDER BY COALESCE(NULLIF(r.scheduled_time, ''), '99:99'), r.id"
+    return _rows(q, params)
+
+
+def visits_for_merge(pin: str | None, text: str = "") -> list[dict[str, Any]]:
+    """Visits a request could be merged with: one patient's (pin) or everyone's, optionally filtered by text."""
+    q = ("SELECT v.id, v.visit_date, v.patient_pin, p.name AS patient_name, v.service_type, "
+         "COALESCE(sm.name, cs.name, v.doctor_id) AS staff_name, v.receipt_number, v.amount, "
+         "COALESCE((SELECT GROUP_CONCAT(r.id) FROM hc_requests r WHERE r.visit_id = v.id), '') AS linked "
+         "FROM clinical_visits v LEFT JOIN clinical_patients p ON p.pin = v.patient_pin "
+         "LEFT JOIN hc_staff_master sm ON sm.id = v.doctor_id LEFT JOIN clinical_staff cs ON cs.id = v.doctor_id WHERE 1=1")
+    params: list[Any] = []
+    if pin:
+        q += " AND v.patient_pin = ?"
+        params.append(pin)
+    if text.strip():
+        like = f"%{text.strip().lower()}%"
+        q += (" AND (LOWER(v.receipt_number) LIKE ? OR v.visit_date LIKE ? OR LOWER(COALESCE(p.name,'')) LIKE ? "
+              "OR LOWER(COALESCE(sm.name, cs.name, '')) LIKE ?)")
+        params += [like] * 4
+    q += " ORDER BY v.visit_date DESC, v.id DESC LIMIT 300"
+    return _rows(q, params)
+
+
+def staff_directory() -> list[dict[str, Any]]:
+    """The Staff directory: the master list plus people known only from the clinical staff table."""
+    rows = _rows("SELECT id, name, COALESCE(arabic_name,'') AS arabic_name, COALESCE(position,'') AS position, "
+                 "COALESCE(department,'') AS department, COALESCE(service_type,'') AS service_type FROM hc_staff_master")
+    known = {r["id"] for r in rows}
+    rows += [{**r, "arabic_name": "", "department": ""} for r in staff("") if r["id"] not in known]
+    rows.sort(key=lambda r: str(r["name"]).casefold())
+    return rows
+
+
+def request_total() -> int:
+    return int(_rows("SELECT COUNT(*) AS n FROM hc_requests")[0]["n"])

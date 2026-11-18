@@ -142,7 +142,7 @@ def _word_to_english(word: str) -> str:
     if key.startswith("ال") and len(key) > 3:           # the definite article: El + name
         rest = _word_to_english(key[2:])
         return "El" + rest.lower() if rest else ""
-    out = []
+    out: list[str] = []
     for i, ch in enumerate(key):
         latin = _AR_LETTERS.get(ch, "")
         # no short vowels in Arabic: put an "a" between two consonants so the result can be read

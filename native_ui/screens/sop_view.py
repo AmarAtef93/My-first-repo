@@ -65,16 +65,16 @@ class SopTab(QWidget):
         bar = QHBoxLayout()
         self.search = QLineEdit()
         self.search.setPlaceholderText("Search procedures by name, role or code")
-        self.search.textChanged.connect(self.render)
+        self.search.textChanged.connect(self.render_steps)
         self.all_box = QCheckBox("Search all procedures")
         self.all_box.setChecked(True)
         self.all_box.setToolTip("When ticked, a search looks through every pathway, not only the one selected")
-        self.all_box.toggled.connect(self.render)
+        self.all_box.toggled.connect(self.render_steps)
         self.setting = QComboBox()
         self.setting.addItem("All care settings", "all")
         self.setting.addItem("Hospital hub", "in_hospital")
         self.setting.addItem("Patient home / field", "outside_hospital")
-        self.setting.currentIndexChanged.connect(self.render)
+        self.setting.currentIndexChanged.connect(self.render_steps)
         self.count = QLabel("")
         self.count.setObjectName("muted")
         bar.addWidget(self.search, 1)
@@ -131,7 +131,7 @@ class SopTab(QWidget):
         self.k_safe.value_label.setText(str(m["safety_critical"]))
         self.k_role.value_label.setText(m["primary_role"])
         self.k_role.value_label.setStyleSheet("font-size:11pt; font-weight:600;")
-        self.render()
+        self.render_steps()
 
     def _across_all(self) -> bool:
         return bool(self.search.text().strip()) and self.all_box.isChecked()
@@ -144,7 +144,7 @@ class SopTab(QWidget):
             steps = [{**s, "pathway_key": self.key, "pathway_name": name} for s in sop.pathway(self.key)["steps"]]
         return sop.filter_steps(steps, self.search.text(), self.setting.currentData())
 
-    def render(self) -> None:
+    def render_steps(self) -> None:
         rows = []
         for st in self.filtered():
             rows.append({**st, "minutes": round(float(st.get("work_duration_sec") or 0) / 60.0, 1),
@@ -155,7 +155,7 @@ class SopTab(QWidget):
         self.count.setText(f"{len(rows)} of {total}")
 
     def refresh(self) -> None:
-        self.render()
+        self.render_steps()
 
     # ---- output -------------------------------------------------------------------------
     def _report(self) -> reporting.Report:

@@ -30,10 +30,10 @@ class PrivacyTab(QWidget):
         bl.setContentsMargins(14, 12, 14, 12)
         self.confirm = QCheckBox("Ask for confirmation before any export or print")
         self.watermark = QCheckBox("Add a confidentiality notice (user and time) to every export")
-        self.mask = QCheckBox("Mask PIN, mobile and patient names in exports")
+        self.mask_box = QCheckBox("Mask PIN, mobile and patient names in exports")
         self.capture = QCheckBox("Block screenshots, screen recording and screen sharing of this window")
         self.harden = QCheckBox("Restrict the data folder to this Windows user at start-up")
-        for c in (self.confirm, self.watermark, self.mask, self.capture, self.harden):
+        for c in (self.confirm, self.watermark, self.mask_box, self.capture, self.harden):
             c.toggled.connect(self._changed)
             bl.addWidget(c)
         row = QHBoxLayout()
@@ -77,7 +77,7 @@ class PrivacyTab(QWidget):
         self._loading = True
         self.confirm.setChecked(p["confirm_export"])
         self.watermark.setChecked(p["watermark"])
-        self.mask.setChecked(p["mask_exports"])
+        self.mask_box.setChecked(p["mask_exports"])
         self.capture.setChecked(p["block_capture"])
         self.harden.setChecked(p["harden_folder"])
         self.cover.setValue(int(p["cover_minutes"]))
@@ -95,7 +95,7 @@ class PrivacyTab(QWidget):
         if self._loading:
             return
         privacy.save(confirm_export=self.confirm.isChecked(), watermark=self.watermark.isChecked(),
-                     mask_exports=self.mask.isChecked(), block_capture=self.capture.isChecked(),
+                     mask_exports=self.mask_box.isChecked(), block_capture=self.capture.isChecked(),
                      harden_folder=self.harden.isChecked(), cover_minutes=self.cover.value())
         win = self.window()
         if hasattr(win, "apply_privacy_prefs"):

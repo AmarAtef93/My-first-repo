@@ -1,6 +1,6 @@
 """Details side panel: click a patient, clinician, service, receipt or request anywhere and see everything related.
 
-`build(kind, value, row)` gathers the data (read-only SQL over the existing tables) into a plain model;
+`build(kind, value, row)` turns the data from details_queries.py (read-only SQL) into a plain model;
 `DetailPanel` draws it. Tables inside the panel are ordinary DataTables, so clicking a name, receipt or request
 number inside the panel moves the panel on to that item (with a Back button).
 """
@@ -15,6 +15,7 @@ from PySide6.QtWidgets import (
 )
 
 import db
+import details_queries as Q
 from db_visits import HOMECARE_SERVICES
 from . import data, i18n
 from .widgets import BUS, Column, DataTable
@@ -27,19 +28,6 @@ KIND_ICONS = {"patient": "patients", "clinician": "patients", "service": "chart"
 
 def _blank(v: Any) -> bool:
     return v is None or str(v).strip() in ("", "—", "-")
-
-
-def _q(sql: str, params: tuple = ()) -> list[dict[str, Any]]:
-    conn = db.get_connection()
-    try:
-        return [dict(r) for r in conn.execute(sql, params).fetchall()]
-    finally:
-        conn.close()
-
-
-def _one(sql: str, params: tuple = ()) -> dict[str, Any]:
-    rows = _q(sql, params)
-    return rows[0] if rows else {}
 
 
 def _money(v: Any) -> str:
@@ -63,17 +51,6 @@ def _visit_cols(patient: bool = True, clinician: bool = True) -> list[Column]:
     return cols
 
 
-_VISIT_SQL = """
-    SELECT v.visit_date, v.patient_pin, p.name AS patient_name, v.service_type, v.doctor_id,
-           COALESCE(sm.name, cs.name, v.doctor_id) AS staff_name, v.receipt_number, v.amount, v.amount_paid,
-           v.remaining_amount, v.payment_method, v.request_id
-    FROM clinical_visits v
-    LEFT JOIN clinical_patients p ON p.pin = v.patient_pin
-    LEFT JOIN hc_staff_master sm ON sm.id = v.doctor_id
-    LEFT JOIN clinical_staff cs ON cs.id = v.doctor_id
-"""
-
-
 def _request_cols(patient: bool = True) -> list[Column]:
     cols = [Column("id", "Request", 105), Column("status", "Status", 75, fmt=lambda v, r: str(v or "").replace("_", " ").title())]
     if patient:
@@ -81,13 +58,6 @@ def _request_cols(patient: bool = True) -> list[Column]:
     cols += [Column("service_type", "Service", 115, fmt=lambda v, r: data.service_name(v)),
              Column("scheduled_at", "Visit date", 92, fmt=lambda v, r: _day(v))]
     return cols
-
-
-_REQ_SQL = """
-    SELECT r.id, r.status, r.patient_pin, p.name AS patient_name, r.service_type, r.scheduled_at, r.total_amount,
-           r.assigned_staff_id, r.receipt_number
-    FROM hc_requests r LEFT JOIN clinical_patients p ON p.pin = r.patient_pin
-"""
 
 
 def _status_counts(rows: list[dict]) -> str:
@@ -108,16 +78,12 @@ def build(kind: str, value: str, row: dict | None = None) -> dict[str, Any]:
 def _patient(value: str, row: dict) -> dict[str, Any]:
     pin = str(row.get("patient_pin") or row.get("pin") or "").strip()
     if not pin:  # only a name was clicked
-        found = _one("SELECT pin FROM clinical_patients WHERE name = ? COLLATE NOCASE OR name_ar = ?", (value, value))
-        pin = found.get("pin", "")
-    p = _one("SELECT * FROM clinical_patients WHERE pin = ?", (pin,))
-    if not p:
+        pin = Q.find_patient_pin(value)
+    d = Q.patient(pin)
+    if not d:
         return {"kind": "patient", "title": value or "—", "subtitle": "", "facts": [("Status", "Patient record not found")],
                 "tables": [], "links": []}
-    tot = _one("SELECT COUNT(*) n, COALESCE(SUM(amount),0) billed, COALESCE(SUM(amount_paid),0) paid, "
-               "COALESCE(SUM(remaining_amount),0) rem, MIN(visit_date) first, MAX(visit_date) last "
-               "FROM clinical_visits WHERE patient_pin = ?", (pin,))
-    by_status = _q("SELECT status, COUNT(*) n FROM hc_requests WHERE patient_pin = ? GROUP BY status", (pin,))
+    p, tot, by_status = d["patient"], d["totals"], d["by_status"]
     temp = pin.startswith("WA-")
     facts = [("Hospital PIN", pin + ("  (temporary)" if temp else "")), ("Name", p.get("name") or "—"),
              ("Arabic name", p.get("name_ar") or "—"), ("Mobile", p.get("phone") or "—"),
@@ -125,8 +91,7 @@ def _patient(value: str, row: dict) -> dict[str, Any]:
              ("Visits", tot["n"]), ("Billed (EGP)", _money(tot["billed"])), ("Paid (EGP)", _money(tot["paid"])),
              ("Unpaid (EGP)", _money(tot["rem"])), ("First visit", _day(tot["first"])), ("Last visit", _day(tot["last"])),
              ("Requests", _status_counts(by_status))]
-    visits = _q(_VISIT_SQL + " WHERE v.patient_pin = ? ORDER BY v.visit_date DESC, v.id DESC LIMIT 25", (pin,))
-    reqs = _q(_REQ_SQL + " WHERE r.patient_pin = ? ORDER BY r.created_at DESC LIMIT 25", (pin,))
+    visits, reqs = d["visits"], d["requests"]
     return {"kind": "patient", "title": p.get("name") or pin, "subtitle": pin, "facts": facts,
             "context": {"pin": pin},
             "tables": [("Recent visits", _visit_cols(patient=False), visits),
@@ -136,21 +101,19 @@ def _patient(value: str, row: dict) -> dict[str, Any]:
 def _clinician(value: str, row: dict) -> dict[str, Any]:
     sid = str(row.get("assigned_staff_id") or row.get("staff_id") or row.get("doctor_id") or "").strip()
     if not sid:
-        sid = _one("SELECT id FROM hc_staff_master WHERE name = ? COLLATE NOCASE OR arabic_name = ?", (value, value)).get("id", "")
+        sid = Q.find_staff_id(value)
     sid = str(sid)
-    s = _one("SELECT * FROM hc_staff_master WHERE id = ?", (sid,)) or _one("SELECT id, name, service_type, role_title AS position FROM clinical_staff WHERE id = ?", (sid,))
-    if not s:
+    d = Q.clinician(sid)
+    if not d:
         return {"kind": "clinician", "title": value or "—", "subtitle": "", "facts": [("Status", "Staff record not found")],
                 "tables": [], "links": []}
-    tot = _one("SELECT COUNT(*) n, COUNT(DISTINCT patient_pin) pts, COALESCE(SUM(amount),0) billed, MAX(visit_date) last "
-               "FROM clinical_visits WHERE doctor_id = ?", (sid,))
+    s, tot = d["staff"], d["totals"]
     facts = [("Staff ID", sid), ("Name", s.get("name") or "—"), ("Arabic name", s.get("arabic_name") or "—"),
              ("Position", s.get("position") or "—"), ("Department", s.get("department") or "—"),
              ("Section", s.get("section") or "—"), ("Service", data.service_name(s.get("service_type") or "")),
              ("Visits", tot["n"]), ("Patients seen", tot["pts"]), ("Billed (EGP)", _money(tot["billed"])),
              ("Last visit", _day(tot["last"]))]
-    visits = _q(_VISIT_SQL + " WHERE v.doctor_id = ? ORDER BY v.visit_date DESC, v.id DESC LIMIT 25", (sid,))
-    open_reqs = _q(_REQ_SQL + " WHERE r.assigned_staff_id = ? AND r.status NOT IN ('done') ORDER BY r.created_at DESC LIMIT 25", (sid,))
+    visits, open_reqs = d["visits"], d["open_requests"]
     return {"kind": "clinician", "title": s.get("name") or sid, "subtitle": s.get("position") or sid, "facts": facts,
             "tables": [("Recent visits", _visit_cols(clinician=False), visits),
                        ("Open requests", _request_cols(), open_reqs)], "links": []}
@@ -162,24 +125,15 @@ def _service(value: str, row: dict) -> dict[str, Any]:
         key = next((k for k, v in HOMECARE_SERVICES.items()
                     if value.lower() in (k, str(v.get("short_name", "")).lower(), str(v.get("name", "")).lower())), key or value.lower())
     name = data.service_name(key)
-    v = _one("SELECT COUNT(*) n, COUNT(DISTINCT patient_pin) pts, COUNT(DISTINCT doctor_id) docs, COALESCE(SUM(amount),0) billed, "
-             "COALESCE(SUM(amount_paid),0) paid, COALESCE(SUM(remaining_amount),0) rem, MAX(visit_date) last "
-             "FROM clinical_visits WHERE service_type = ?", (key,))
-    by_status = _q("SELECT status, COUNT(*) n FROM hc_requests WHERE service_type = ? GROUP BY status", (key,))
+    d = Q.service(key)
+    v, by_status = d["totals"], d["by_status"]
     info = HOMECARE_SERVICES.get(key, {})
     facts = [("Service", name), ("Code", key), ("Requests", _status_counts(by_status)), ("Visits", v["n"]),
              ("Patients", v["pts"]), ("Clinicians", v["docs"]), ("Billed (EGP)", _money(v["billed"])),
              ("Paid (EGP)", _money(v["paid"])), ("Unpaid (EGP)", _money(v["rem"])), ("Last visit", _day(v["last"]))]
     if info.get("description"):
         facts.append(("About", info["description"]))
-    top_staff = _q("SELECT v.doctor_id, COALESCE(sm.name, cs.name, v.doctor_id) AS staff_name, COUNT(*) AS visits, "
-                   "COALESCE(SUM(v.amount),0) AS amount FROM clinical_visits v "
-                   "LEFT JOIN hc_staff_master sm ON sm.id = v.doctor_id LEFT JOIN clinical_staff cs ON cs.id = v.doctor_id "
-                   "WHERE v.service_type = ? GROUP BY v.doctor_id ORDER BY visits DESC LIMIT 8", (key,))
-    top_pts = _q("SELECT v.patient_pin, p.name AS patient_name, COUNT(*) AS visits, COALESCE(SUM(v.amount),0) AS amount "
-                 "FROM clinical_visits v LEFT JOIN clinical_patients p ON p.pin = v.patient_pin WHERE v.service_type = ? "
-                 "GROUP BY v.patient_pin ORDER BY visits DESC LIMIT 8", (key,))
-    recent = _q(_REQ_SQL + " WHERE r.service_type = ? ORDER BY r.created_at DESC LIMIT 15", (key,))
+    top_staff, top_pts, recent = d["top_staff"], d["top_patients"], d["recent"]
     return {"kind": "service", "title": name, "subtitle": key, "facts": facts,
             "tables": [("Most active clinicians", [Column("staff_name", "Clinician", stretch=True), Column("visits", "Visits", 60, "right"),
                                                   Column("amount", "Amount", 80, "right", fmt=lambda v, r: _money(v))], top_staff),
@@ -190,8 +144,8 @@ def _service(value: str, row: dict) -> dict[str, Any]:
 
 def _receipt(value: str, row: dict) -> dict[str, Any]:
     rn = value
-    visits = _q(_VISIT_SQL + " WHERE v.receipt_number = ? ORDER BY v.visit_date, v.id", (rn,))
-    reqs = _q(_REQ_SQL + " WHERE r.receipt_number = ? ORDER BY r.created_at", (rn,))
+    d = Q.receipt(rn)
+    visits, reqs = d["visits"], d["requests"]
     pins = {v["patient_pin"] for v in visits} | {r["patient_pin"] for r in reqs}
     amount = sum(float(v["amount"] or 0) for v in visits)
     paid = sum(float(v["amount_paid"] or 0) for v in visits)
@@ -211,11 +165,10 @@ def _receipt(value: str, row: dict) -> dict[str, Any]:
 
 def _request(value: str, row: dict) -> dict[str, Any]:
     rid = value
-    r = _one("SELECT r.*, p.name AS patient_name, p.phone AS patient_phone, s.name AS staff_name, s.position AS staff_position "
-             "FROM hc_requests r LEFT JOIN clinical_patients p ON p.pin = r.patient_pin "
-             "LEFT JOIN hc_staff_master s ON s.id = r.assigned_staff_id WHERE r.id = ?", (rid,))
-    if not r:
+    d = Q.request(rid)
+    if not d:
         return {"kind": "request", "title": rid, "subtitle": "", "facts": [("Status", "Request not found")], "tables": [], "links": []}
+    r = d["request"]
     reason = r.get("not_done_reason") or ""
     facts = [("Request", rid), ("Status", str(r["status"]).replace("_", " ").title()), ("Service", data.service_name(r["service_type"])),
              ("Priority", str(r.get("priority") or "").title() or "—"), ("Channel", r.get("channel") or "—"),
@@ -234,9 +187,7 @@ def _request(value: str, row: dict) -> dict[str, Any]:
         facts.append(("Notes", r["notes"]))
     if r.get("package_id"):
         facts.append(("Package", f"{r['package_id']}  (session {r.get('package_seq') or 1} of {r.get('package_total_sessions') or 1})"))
-    items = _q("SELECT service_code, service_name, qty, unit_price, line_total FROM hc_request_items WHERE request_id = ?", (rid,))
-    events = _q("SELECT created_str, event_type, from_status, to_status, user_note, user_id FROM hc_request_events "
-                "WHERE request_id = ? ORDER BY created_at DESC, id DESC LIMIT 30", (rid,))
+    items, events = d["items"], d["events"]
     links = []
     if r.get("patient_pin"):
         links.append((r.get("patient_name") or r["patient_pin"], "patient", r["patient_pin"], {"patient_pin": r["patient_pin"]}))
@@ -246,10 +197,8 @@ def _request(value: str, row: dict) -> dict[str, Any]:
     links.append((data.service_name(r["service_type"]), "service", r["service_type"], {"service_type": r["service_type"]}))
     if r.get("receipt_number"):
         links.append((r["receipt_number"], "receipt", r["receipt_number"], {}))
-    schedule = []
-    if r.get("schedule_id"):
-        schedule = _q("SELECT id, status, scheduled_at, scheduled_time, schedule_seq, schedule_total FROM hc_requests "
-                      "WHERE schedule_id = ? ORDER BY schedule_seq, scheduled_at", (r["schedule_id"],))
+    schedule = d["schedule"]
+    if schedule:
         for x in schedule:
             x["visit_no"] = f"{x['schedule_seq']}/{x['schedule_total']}"
             x["when"] = (_day(x["scheduled_at"]) + " " + str(x["scheduled_time"] or "")).strip()
@@ -301,11 +250,11 @@ class DetailPanel(QFrame):
         hl.addWidget(self.kind_label, 1)
         hl.addWidget(self.close_btn)
         root.addWidget(head)
-        self.scroll = QScrollArea()
-        self.scroll.setWidgetResizable(True)
-        self.scroll.setFrameShape(QFrame.NoFrame)
-        self.scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
-        root.addWidget(self.scroll, 1)
+        self.scroll_area = QScrollArea()
+        self.scroll_area.setWidgetResizable(True)
+        self.scroll_area.setFrameShape(QFrame.NoFrame)
+        self.scroll_area.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+        root.addWidget(self.scroll_area, 1)
         self.body: QWidget | None = None
 
     # ---- navigation
@@ -388,6 +337,7 @@ class DetailPanel(QFrame):
 
     # ---- drawing
     def _render(self) -> None:
+        assert self._current is not None
         kind, value, row = self._current
         try:
             model = build(kind, value, row)
@@ -456,5 +406,5 @@ class DetailPanel(QFrame):
             lay.addWidget(t)
         lay.addStretch(1)
         i18n.apply(body)
-        self.scroll.setWidget(body)
+        self.scroll_area.setWidget(body)
         self.body = body

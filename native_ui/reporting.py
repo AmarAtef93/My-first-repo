@@ -115,7 +115,7 @@ def daily_schedule(date_iso: str) -> Report:
 
 def revenue(date_from: str, date_to: str, service_type: str = "") -> Report:
     """Rich revenue report: headline numbers, service / payment / clinician / patient breakdowns and the trend."""
-    q = {"date_from": date_from, "date_to": date_to, "service_type": service_type}
+    q: dict[str, Any] = {"date_from": date_from, "date_to": date_to, "service_type": service_type}
     rev = reports_queries.get_revenue_summary(**q)
     trend = reports_queries.get_visit_trend(**q)
     clinicians = reports_queries.get_clinician_summary(limit=15, **q)
@@ -128,7 +128,7 @@ def revenue(date_from: str, date_to: str, service_type: str = "") -> Report:
     pts = [p for p in trend["points"]]
     busiest = max(pts, key=lambda p: p["amount"]) if pts and any(p["amount"] for p in pts) else None
     names = {"day": "day", "week": "week of", "month": "month"}
-    distinct_patients = sum(1 for _ in reports_queries.get_top_patients(limit=100000, **q))
+    distinct_patients = len(reports_queries.get_top_patients(limit=100000, **q))
     summary_rows = [{
         "visits": visits, "billed": billed, "paid": paid, "unpaid": unpaid_amt,
         "rate": f"{100.0 * paid / billed:.1f}%" if billed else "—",
@@ -284,9 +284,9 @@ def write_xlsx(report: Report, path: str) -> None:
             for c, (key, _t, kind) in enumerate(sec.columns, start=1):
                 raw = r.get(key)
                 if kind == "money" and raw not in (None, ""):
-                    value: Any = round(float(raw), 2)
+                    value: Any = round(float(raw), 2)  # type: ignore[no-redef]
                 elif kind == "int" and raw not in (None, ""):
-                    value = int(raw)
+                    value = int(raw)  # type: ignore[assignment]
                 elif kind == "date":
                     value = str(raw or "")[:10]
                 else:
@@ -416,7 +416,7 @@ def sop_report(title: str, description: str, steps: list[dict[str, Any]], metric
     for i, st in enumerate(steps, start=1):
         rows.append({"n": st.get("step_id") or i, "code": st.get("procedure_code") or "", "task": st.get("name") or "",
                      "role": st.get("role") or "",
-                     "setting": sop_mod.SETTING_LABEL.get(st.get("setting"), st.get("setting") or ""),
+                     "setting": sop_mod.SETTING_LABEL.get(str(st.get("setting") or ""), str(st.get("setting") or "")),
                      "min": round(float(st.get("work_duration_sec") or 0) / 60.0, 1),
                      "safety": "Safety goal" if sop_mod.is_safety_critical(st) else ""})
     cols: list[Col] = [("n", "#", "int"), ("code", "Code", "text"), ("task", "Clinical protocol and action", "text"),

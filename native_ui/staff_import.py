@@ -75,7 +75,7 @@ def read_rows(path: str) -> tuple[list[dict[str, Any]], list[str]]:
         header = None
         for row in it:                              # the header may follow a few title rows
             cells = [_norm(c) for c in row]
-            mapping = {}
+            mapping: dict[int, str] = {}
             for idx, c in enumerate(cells):
                 for field, aliases in _HEADER_ALIASES.items():
                     if c and (c in (_norm(a) for a in aliases)) and field not in mapping.values():
@@ -90,7 +90,7 @@ def read_rows(path: str) -> tuple[list[dict[str, Any]], list[str]]:
         rownum = 0
         for row in it:
             rownum += 1
-            rec = {field: _clean(row[idx]) if idx < len(row) else "" for idx, field in header.items()}
+            rec: dict[str, Any] = {field: _clean(row[idx]) if idx < len(row) else "" for idx, field in header.items()}
             if not any(rec.values()):
                 continue
             rec["_row"] = rownum

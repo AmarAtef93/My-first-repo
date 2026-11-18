@@ -177,7 +177,7 @@ def install_hooks() -> None:
     orig_title = QWidget.setWindowTitle
     QWidget.setWindowTitle = lambda self, t: _set_tracked(self, orig_title, t)  # type: ignore[method-assign]
     orig_status = QStatusBar.showMessage
-    QStatusBar.showMessage = lambda self, t, ms=0: orig_status(self, tr(t), ms)  # type: ignore[method-assign]
+    QStatusBar.showMessage = lambda self, t, ms=0: orig_status(self, tr(t), ms)  # type: ignore[method-assign, assignment]
 
     orig_tab = QTabBar.setTabText
 

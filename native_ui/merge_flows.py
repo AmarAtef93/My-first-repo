@@ -73,28 +73,8 @@ class VisitPickerDialog(QDialog):
         i18n.apply(self)
 
     def _load(self, *_: object) -> None:
-        text = f"%{self.search.text().strip().lower()}%"
-        conn = db.get_connection()
-        try:
-            q = ("SELECT v.id, v.visit_date, v.patient_pin, p.name AS patient_name, v.service_type, "
-                 "COALESCE(sm.name, cs.name, v.doctor_id) AS staff_name, v.receipt_number, v.amount, "
-                 "COALESCE((SELECT GROUP_CONCAT(r.id) FROM hc_requests r WHERE r.visit_id = v.id), '') AS linked "
-                 "FROM clinical_visits v LEFT JOIN clinical_patients p ON p.pin = v.patient_pin "
-                 "LEFT JOIN hc_staff_master sm ON sm.id = v.doctor_id LEFT JOIN clinical_staff cs ON cs.id = v.doctor_id "
-                 "WHERE 1=1")
-            params: list = []
-            if self.same.isChecked():
-                q += " AND v.patient_pin = ?"
-                params.append(self.req.get("patient_pin"))
-            if self.search.text().strip():
-                q += (" AND (LOWER(v.receipt_number) LIKE ? OR v.visit_date LIKE ? OR LOWER(COALESCE(p.name,'')) LIKE ? "
-                      "OR LOWER(COALESCE(sm.name, cs.name, '')) LIKE ?)")
-                params += [text] * 4
-            q += " ORDER BY v.visit_date DESC, v.id DESC LIMIT 300"
-            rows = [dict(r) for r in conn.execute(q, params).fetchall()]
-        finally:
-            conn.close()
-        self.table.set_rows(rows)
+        pin = self.req.get("patient_pin") if self.same.isChecked() else None
+        self.table.set_rows(data.visits_for_merge(pin, self.search.text()))
 
     def accept(self) -> None:  # noqa: D102
         r = self.table.selected_row()

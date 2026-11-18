@@ -167,6 +167,7 @@ class RequestsScreen(Screen):
         send = QPushButton("Send to arrangement")
         send.setObjectName("primary")
         send.clicked.connect(lambda: self._submit(to_arrangement=True))
+        self.form_send_btn = send
         btns.addWidget(clear)
         btns.addStretch(1)
         btns.addWidget(save)
@@ -256,7 +257,7 @@ class RequestsScreen(Screen):
         comp = QCompleter(self.patient.model(), self.patient)
         comp.setCaseSensitivity(Qt.CaseInsensitive)
         comp.setFilterMode(Qt.MatchContains)
-        comp.activated[str].connect(self._completer_picked)
+        comp.activated[str].connect(self._completer_picked)  # type: ignore[index]
         self.patient.setCompleter(comp)
         self.patient.setCurrentIndex(-1)
         self.patient.setEditText(current)
@@ -381,19 +382,7 @@ class RequestsScreen(Screen):
 
     def patient_details(self, pin: str) -> dict:
         """The patient's record and a short history, for the card under the picker."""
-        conn = db.get_connection()
-        try:
-            p = conn.execute("SELECT pin, name, COALESCE(name_ar,'') name_ar, COALESCE(phone,'') phone, "
-                             "COALESCE(district,'') district FROM clinical_patients WHERE pin = ?", (pin,)).fetchone()
-            if not p:
-                return {}
-            v = conn.execute("SELECT COUNT(*) n, MAX(visit_date) last, COALESCE(SUM(remaining_amount),0) rem "
-                             "FROM clinical_visits WHERE patient_pin = ?", (pin,)).fetchone()
-            r = conn.execute("SELECT COUNT(*) FROM hc_requests WHERE patient_pin = ? AND status IN ('received','arranging')",
-                             (pin,)).fetchone()[0]
-            return {**dict(p), "visits": v["n"], "last": v["last"] or "", "unpaid": v["rem"], "open_requests": r}
-        finally:
-            conn.close()
+        return data.patient_summary(pin)
 
     def _lookup(self) -> None:
         """Fetch the patient from the database as soon as a PIN, mobile or name that matches is typed or picked."""

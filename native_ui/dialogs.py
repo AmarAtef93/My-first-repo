@@ -94,11 +94,7 @@ TEMP_PIN_PREFIX = "WA-"
 def temp_pin_for(phone: str) -> str:
     """Temporary PIN for a patient registered without a hospital PIN: 'WA-' + the phone digits (made unique)."""
     base = TEMP_PIN_PREFIX + (re.sub(r"\D", "", phone) or "NEW")
-    conn = db.get_connection()
-    try:
-        taken = {r[0] for r in conn.execute("SELECT pin FROM clinical_patients WHERE pin LIKE ?", (base + "%",))}
-    finally:
-        conn.close()
+    taken = data.pins_starting_with(base)
     pin, n = base, 1
     while pin in taken:
         n += 1
@@ -196,7 +192,7 @@ class PatientDialog(QDialog):
         try:
             if not pin:  # no hospital PIN yet: keep the current one when editing, otherwise issue a temporary one
                 pin = self.patient["pin"] if self.patient else temp_pin_for(phone)
-            kwargs = dict(
+            kwargs: dict[str, Any] = dict(
                 name=name, target_sessions=self._target, phone=self.phone.text().strip(),
                 district=self.district.currentData() or "", name_ar=self.name_ar.text().strip(),
             )
@@ -400,14 +396,7 @@ class EditRequestDialog(QDialog):
 
 
 def _patient_row(pin: str) -> dict:
-    conn = db.get_connection()
-    try:
-        r = conn.execute("SELECT pin, name, COALESCE(name_ar,'') AS name_ar, COALESCE(phone,'') AS phone, "
-                         "COALESCE(district,'') AS district, COALESCE(target_sessions,0) AS target_sessions "
-                         "FROM clinical_patients WHERE pin = ?", (str(pin or "").strip(),)).fetchone()
-        return dict(r) if r else {}
-    finally:
-        conn.close()
+    return data.patient_row(pin)
 
 
 def _to_qtime(text: str) -> QTime:

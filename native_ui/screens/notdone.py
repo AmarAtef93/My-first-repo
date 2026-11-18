@@ -139,7 +139,7 @@ class NotDoneScreen(Screen):
         self._rows = out
         self.table.set_rows(out)
 
-        total_all = db.get_connection().execute("SELECT COUNT(*) FROM hc_requests").fetchone()[0] or 1
+        total_all = data.request_total() or 1
         value = sum(float(r.get("total_amount") or 0) for r in out)
         by_reason: dict[str, dict] = {}
         for r in out:

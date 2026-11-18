@@ -51,8 +51,8 @@ class AuditTab(QWidget):
         go.clicked.connect(self.refresh)
         exp = QPushButton("Export CSV")
         exp.clicked.connect(self._export)
-        for w in (self.user, self.d_from, self.d_to, self.rtype):
-            bar.addWidget(w)
+        for box in (self.user, self.d_from, self.d_to, self.rtype):
+            bar.addWidget(box)
         bar.addWidget(self.q, 1)
         bar.addWidget(go)
         bar.addWidget(exp)

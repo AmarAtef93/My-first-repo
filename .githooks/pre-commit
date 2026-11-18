@@ -1,0 +1,14 @@
+#!/bin/sh
+# Quick checks before every commit (the full test suite runs in CI and before each build).
+# Enabled once per clone with:  git config core.hooksPath .githooks
+PY="${PYTHON:-python}"
+[ -x /c/Antigravity/.venv/Scripts/python.exe ] && PY=/c/Antigravity/.venv/Scripts/python.exe
+set -e
+echo "pre-commit: pyflakes"
+"$PY" -m pyflakes db.py db_*.py reports_queries.py details_queries.py security_auth.py app_native.py native_ui \
+  | grep -v "re-exported\|repeated with different values" && { echo "pre-commit: fix the warnings above"; exit 1; } || true
+echo "pre-commit: mypy"
+"$PY" -m mypy >/dev/null || { "$PY" -m mypy | tail -20; exit 1; }
+echo "pre-commit: translation catalogue"
+"$PY" scripts/check_translations.py
+echo "pre-commit: ok"

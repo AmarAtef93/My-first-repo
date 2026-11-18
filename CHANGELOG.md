@@ -3,6 +3,16 @@
 ## [Unreleased] — branch `hardening/phase1`
 
 ### Arrangement, patients and route map (2026-11-18)
+- **Merge from the details panel and Arrangement ("Merge…")**: merge a request with an existing visit (it becomes Done with that visit's clinician, date, receipt and amount; the placeholder request is removed so nothing is counted twice) or merge a patient into a registered one. Backup and audit first.
+- **Settled balances**: all visits are settled (the 0.08 EGP package-rounding remainder was cleared, and package re-calculation no longer recreates it).
+- **Patient statement** lists only patients with a hospital PIN.
+- **Daily schedule**: "Edit visit…" (or double-click) edits the visit behind a row; the clinician name and visit time now show correctly.
+- **Possible duplicates**: "Not a duplicate" clears the alert per patient (it returns if the name or phone changes); "Restore alert" undoes it.
+- **Staff directory**: "Import Excel…" updates staff data from an Excel file with a preview (new / update / skipped), blank cells never erase data, backup first; "Export staff to Excel" makes a ready template; Arabic name column and search.
+- **Clinical SOP** shows all 8 pathways, searches across every procedure, and shows long protocol texts in full.
+- **Route map**: "Load visits from the schedule…" turns a day's visits into stops; distance and time on each leg; controls panel scrolls.
+- **Tables**: columns share the width in proportion instead of the first column taking all the free space.
+- Request ids stay unique after a request is deleted (they were numbered by counting).
 - **Installer** no longer asks for administrator approval: it installs for the current user (`%LOCALAPPDATA%\Programs`); "all users" (Program Files) is still available when run as administrator.
 - **Fix**: clicking a clinician (or any name) inside the details panel's own tables crashed the app; the panel now updates after the click finishes.
 - **Visit time**: requests have an optional visit time (edit dialog, "Set date" with time, schedules); shown in Arrangement, Completed and the details panel.

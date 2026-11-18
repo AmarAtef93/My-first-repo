@@ -2228,6 +2228,28 @@ class NativeUiTests(unittest.TestCase):
         self.assertLess(lat1 - lat0, 0.5)
         self.assertLess(lon1 - lon0, 0.7)
 
+    def test_04w_clinician_lists_include_every_staff_member(self) -> None:
+        from native_ui.dialogs import staff_combo
+        conn = db.get_connection()
+        with conn:
+            conn.execute("INSERT OR REPLACE INTO hc_staff_master (id, name, position, service_type) VALUES ('ZZ-ER-1', 'Zzmoawad Emergency Nurse', 'ER Nurse', 'emergency')")
+            conn.execute("INSERT OR REPLACE INTO clinical_staff (id, name, service_type, role_title) VALUES ('ZZ-CS-1', 'Zzmoawad Only In Clinical', 'nursing', 'Charge Nurse')")
+        conn.close()
+        combo = staff_combo("nursing")
+        ids = [combo.itemData(i) for i in range(combo.count())]
+        self.assertIn("ZZ-ER-1", ids)                                  # another service's staff are still selectable
+        self.assertIn("ZZ-CS-1", ids)                                  # not in the master list, but in the clinical staff table
+        labels = [combo.itemText(i) for i in range(combo.count())]
+        self.assertTrue(any("Zzmoawad Emergency Nurse" in t and "(" in t for t in labels))
+        self.assertLess(ids.index("ZZ-CS-1"), ids.index("ZZ-ER-1"))   # the visit's own service comes first
+        self.assertFalse(any("UNASSIGNED" in str(i).upper() for i in ids))
+        tools = self._screen("tools")
+        tools.tabs.setCurrentWidget(tools.staff)
+        tools.staff.refresh()
+        shown = [r["id"] for r in tools.staff.table.rows]
+        self.assertIn("ZZ-CS-1", shown)
+        self.assertIn("ZZ-ER-1", shown)
+
     def test_04j_patient_merge_hub_filters_preview_backup_audit_and_atomic_merge(self) -> None:
         import db_core
         from native_ui.screens import patients as pat_mod

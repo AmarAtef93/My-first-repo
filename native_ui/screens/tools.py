@@ -351,6 +351,9 @@ class StaffTab(QWidget):
                 "FROM hc_staff_master ORDER BY name COLLATE NOCASE")]
         finally:
             conn.close()
+        known = {r["id"] for r in self._all}                 # people who exist only in the clinical staff table
+        self._all += [{**r, "arabic_name": "", "department": ""} for r in data.staff("") if r["id"] not in known]
+        self._all.sort(key=lambda r: str(r["name"]).casefold())
         keep = self.dept.currentData()
         self.dept.blockSignals(True)
         self.dept.clear()

@@ -44,6 +44,8 @@ def patients() -> list[dict[str, Any]]:
 
 
 def staff(service_type: str = "") -> list[dict[str, Any]]:
+    """Staff of one service (or everyone). Includes people who exist only in the clinical staff table, so nobody who
+    can be assigned to a visit is missing from the lists."""
     conn = db.get_connection()
     try:
         q = ("SELECT id, name, COALESCE(position, '') AS position, "
@@ -52,10 +54,30 @@ def staff(service_type: str = "") -> list[dict[str, Any]]:
         if service_type:
             q += " WHERE service_type = ?"
             params.append(service_type)
-        q += " ORDER BY name COLLATE NOCASE"
-        return [dict(r) for r in conn.execute(q, params).fetchall()]
+        rows = [dict(r) for r in conn.execute(q, params).fetchall()]
+        q2 = ("SELECT s.id, s.name, COALESCE(s.role_title, '') AS position, COALESCE(s.service_type, '') AS service_type "
+              "FROM clinical_staff s WHERE NOT EXISTS (SELECT 1 FROM hc_staff_master m WHERE m.id = s.id)")
+        params2: list[Any] = []
+        if service_type:
+            q2 += " AND s.service_type = ?"
+            params2.append(service_type)
+        rows += [dict(r) for r in conn.execute(q2, params2).fetchall()]
+        rows = [r for r in rows if "UNASSIGNED" not in str(r["id"]).upper() and str(r["id"]) not in ("", "0")]
+        rows.sort(key=lambda r: str(r["name"]).casefold())
+        return rows
     finally:
         conn.close()
+
+
+def staff_for_picker(service_type: str = "") -> list[dict[str, Any]]:
+    """Every staff member for a clinician drop-down: the people of the visit's own service first, then everyone else
+    (each marked with their service), so nobody is missing when the roster does not match the service."""
+    everyone = staff("")
+    mine = [r for r in everyone if r["service_type"] == service_type] if service_type else everyone
+    others = [r for r in everyone if r not in mine]
+    for r in others:
+        r["other_service"] = True
+    return mine + others
 
 
 def requests(status: str, service_type: str = "", search: str = "", limit: int = 2000) -> list[dict[str, Any]]:

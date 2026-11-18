@@ -33,8 +33,10 @@ def staff_combo(service_type: str = "", include_blank: bool = True) -> QComboBox
     combo.setInsertPolicy(QComboBox.NoInsert)
     if include_blank:
         combo.addItem("— Unassigned —", "")
-    for s in data.staff(service_type):
+    for s in data.staff_for_picker(service_type):
         label = f"{s['name']}  ·  {s['position']}" if s["position"] else s["name"]
+        if s.get("other_service") and s["service_type"]:
+            label += f"  ({data.service_name(s['service_type'])})"       # someone from another service, still available
         combo.addItem(label, s["id"])
     comp = QCompleter(combo.model(), combo)
     comp.setCaseSensitivity(Qt.CaseInsensitive)

@@ -4,7 +4,8 @@
 
 ### Combine same-day visits; visit type in the sub-category (2026-11-18, night)
 - **Combine same-day visits** (Completed Visits): a patient's visits of one day and one service become one visit and one request with every staff member on it (for example a morning and an evening nurse-aid shift). Backup first, audited with the old rows; amounts are added up; the visit remembers how many shifts it covers (`units`), so package counting, Extended Care shifts and care hours do not change, and the package recalculation keeps a combined visit's exact amount. "This day only" or "all such days of this patient".
-- **Clinician column** shows everyone on the visit ("Hanan Aly + Sherine Abdelrahman"), also in the Excel export.
+- **Every staff member shown everywhere**: Completed Visits (and its Excel export), Arrangement, the details panel (visit tables and the request's Clinician), Dashboard overdue and today's schedule, the printed daily schedule, the patient statement and the merge picker all show "Hanan Aly + Sherine Abdelrahman", not only the main clinician.
+- **Different times stay separate**: visits of the same day with different recorded times are never offered for combining and are refused (e.g. a patient seen morning and evening).
 - **Sub-category shows the type of visit**: "Nursing Procedures · Short Nursing Visit (2 Hours) + IV Fluid Infusion Bottle", "Extended Care · Nurse aid 8h · 4-week package · 2 shifts".
 
 ### Service sub-categories and Extended Care (2026-11-18, night)

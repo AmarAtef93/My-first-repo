@@ -84,6 +84,45 @@ def staff_for_picker(service_type: str = "") -> list[dict[str, Any]]:
     return mine + others
 
 
+def _staff_name_map() -> dict[str, str]:
+    names = {str(r["id"]): str(r["name"]) for r in _rows("SELECT id, name FROM clinical_staff")}
+    names.update({str(r["id"]): str(r["name"]) for r in _rows("SELECT id, name FROM hc_staff_master")})
+    return names
+
+
+def _extra_ids(raw: Any) -> list[str]:
+    import json
+    if isinstance(raw, list):
+        return [str(x.get("id") if isinstance(x, dict) else x).strip() for x in raw if x]
+    try:
+        val = json.loads(raw or "[]")
+    except (TypeError, ValueError):
+        return []
+    return [str(x).strip() for x in val if str(x).strip()] if isinstance(val, list) else []
+
+
+def with_all_staff(rows: list[dict[str, Any]], name_key: str = "staff_name", extra_key: str = "additional_staff_ids",
+                   out_key: str = "all_staff") -> list[dict[str, Any]]:
+    """Add out_key = the clinician plus everyone else on the visit ('Hanan Aly + Sherine Abdelrahman')."""
+    names: dict[str, str] | None = None
+    for r in rows:
+        extra = _extra_ids(r.get(extra_key))
+        if extra and names is None:
+            names = _staff_name_map()
+        first = str(r.get(name_key) or "").strip()
+        everyone = ([first] if first else []) + [(names or {}).get(i, i) for i in extra]
+        r[out_key] = " + ".join(dict.fromkeys(everyone))
+    return rows
+
+
+def all_staff(name: Any, row: dict[str, Any]) -> str:
+    """Clinician plus additional staff of one row (uses 'additional_staff_list' when the row has it)."""
+    if row.get("additional_staff_list"):
+        names = ([str(name)] if name else []) + [str(s.get("name") or s.get("id")) for s in row["additional_staff_list"] if s]
+        return " + ".join(dict.fromkeys(names)) or "—"
+    return with_all_staff([{"staff_name": name, "additional_staff_ids": row.get("additional_staff_ids")}])[0]["all_staff"] or "—"
+
+
 def category_of(code: str) -> str:
     """The price-list sub-category of a service code ('' when unknown)."""
     return service_categories.category_name(code)
@@ -213,6 +252,7 @@ def visits_for_merge(pin: str | None, text: str = "") -> list[dict[str, Any]]:
     """Visits a request could be merged with: one patient's (pin) or everyone's, optionally filtered by text."""
     q = ("SELECT v.id, v.visit_date, v.patient_pin, p.name AS patient_name, v.service_type, "
          "COALESCE(sm.name, cs.name, v.doctor_id) AS staff_name, v.receipt_number, v.amount, "
+         "COALESCE(v.additional_staff_ids, '[]') AS additional_staff_ids, "
          "COALESCE((SELECT GROUP_CONCAT(r.id) FROM hc_requests r WHERE r.visit_id = v.id), '') AS linked "
          "FROM clinical_visits v LEFT JOIN clinical_patients p ON p.pin = v.patient_pin "
          "LEFT JOIN hc_staff_master sm ON sm.id = v.doctor_id LEFT JOIN clinical_staff cs ON cs.id = v.doctor_id WHERE 1=1")

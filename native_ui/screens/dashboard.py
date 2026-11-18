@@ -335,7 +335,7 @@ class DashboardScreen(Screen):
             Column("patient_name", "Patient", stretch=True),
             Column("service_type", "Service", 140, fmt=lambda v, r: data.service_name(v)),
             Column("scheduled_at", "Was due", 95, fmt=lambda v, r: str(v or "")[:10]),
-            Column("staff_name", "Clinician", 150, fmt=lambda v, r: v or "—"),
+            Column("staff_name", "Clinician", 150, fmt=lambda v, r: data.all_staff(v, r)),
         ], "No overdue visits.")
         self.overdue.table.doubleClicked.connect(self._open_overdue)
         self.nearing = DataTable([
@@ -367,7 +367,9 @@ class DashboardScreen(Screen):
         self.today_title = self._heading("Today's schedule")
         lay.addWidget(self.today_title)
         self.today = DataTable([
-            Column("staff_name", "Clinician", stretch=True, fmt=lambda v, r: v or "Unassigned"),
+            Column("staff_name", "Clinician", stretch=True,
+                   fmt=lambda v, r: data.all_staff(v, r) if v or r.get("additional_staff_ids") not in (None, "", "[]")
+                   else "Unassigned"),
             Column("patient_name", "Patient", 170),
             Column("service_type", "Service", 100, fmt=lambda v, r: data.service_name(v)),
         ], "Nothing scheduled for today.")

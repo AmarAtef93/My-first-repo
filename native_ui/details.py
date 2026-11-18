@@ -45,7 +45,7 @@ def _visit_cols(patient: bool = True, clinician: bool = True) -> list[Column]:
         cols.append(Column("patient_name", "Patient", stretch=True))
     cols.append(Column("service_type", "Service", 115, fmt=lambda v, r: data.service_name(v)))
     if clinician:
-        cols.append(Column("staff_name", "Clinician", stretch=True, fmt=lambda v, r: v or "—"))
+        cols.append(Column("staff_name", "Clinician", stretch=True, fmt=lambda v, r: data.all_staff(v, r)))
     cols += [Column("receipt_number", "Receipt #", 105, fmt=lambda v, r: v or "—"),
              Column("amount", "Amount", 75, "right", fmt=lambda v, r: _money(v))]
     return cols
@@ -177,7 +177,8 @@ def _request(value: str, row: dict) -> dict[str, Any]:
              ("Visit date", (_day(r.get("scheduled_at")) + " " + str(r.get("scheduled_time") or "")).strip()),
              ("Patient", f"{r.get('patient_name') or '—'}  ({r.get('patient_pin') or '—'})"),
              ("Mobile", r.get("patient_phone") or "—"),
-             ("Clinician", r.get("staff_name") or "Not assigned"),
+             ("Clinician", data.all_staff(r.get("staff_name"), r) if r.get("staff_name") or r.get("additional_staff_ids")
+              not in (None, "", "[]") else "Not assigned"),
              ("Receipt", r.get("receipt_number") or "—"), ("Payment", r.get("payment_method") or "—"),
              ("Total (EGP)", _money(r.get("total_amount"))), ("Discount", f"{r.get('discount_pct') or 0}%  {r.get('discount_reason') or ''}".strip())]
     if reason:

@@ -2791,6 +2791,28 @@ class NativeUiTests(unittest.TestCase):
         self.assertEqual(data.service_detail("EGHOC-0089 + EGHOC-0103"),
                          "Nursing Procedures  ·  Short Nursing Visit (2 Hours) + IV Fluid Infusion Bottle")
         self.assertEqual(visit_combine.same_day_groups("CMB-1"), [])
+        # every staff member is shown wherever the visit is listed
+        import details_queries
+        names = data.with_all_staff([{"staff_name": "A", "additional_staff_ids": '["101038"]'}])[0]["all_staff"]
+        self.assertTrue(names.startswith("A + ") and "101038" not in names)
+        vrow = [v for v in details_queries._q(details_queries.VISIT_SQL + " WHERE v.id = ?", (res["visit_id"],))][0]
+        self.assertIn(" + ", data.all_staff(vrow["staff_name"], vrow))
+        # visits at different times of the same day are separate visits: never offered, refused when asked
+        conn = db_core.get_connection()
+        with conn:
+            ids = []
+            for t in ("08:00", "20:00"):
+                cur = conn.execute(
+                    "INSERT INTO clinical_visits (patient_pin, doctor_id, visit_date, next_visit_date, notes, created_at, "
+                    "service_type, service_code, service_name, amount, amount_paid, remaining_amount) "
+                    "VALUES ('CMB-1', '101017', '2026-11-05', '', '', 0, 'nursing', 'EGHOC-0097', 'BP', 145, 145, 0)")
+                rid = db_core.sync_visit_to_request(conn, cur.lastrowid)
+                conn.execute("UPDATE hc_requests SET scheduled_time = ? WHERE id = ?", (t, rid))
+                ids.append(cur.lastrowid)
+        conn.close()
+        self.assertEqual(visit_combine.same_day_groups("CMB-1"), [])
+        with self.assertRaises(ValueError):
+            visit_combine.combine_visits(ids, backup=False)
 
     def test_05_no_web_stack_in_native_entry(self) -> None:
         # The native entry point must not import the web server or webview.

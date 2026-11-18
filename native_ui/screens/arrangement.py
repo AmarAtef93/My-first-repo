@@ -65,7 +65,7 @@ class ArrangementScreen(Screen):
             Column("id", "Request", 110),
             Column("patient_name", "Patient", stretch=True),
             Column("service_type", "Service", 150, fmt=lambda v, r: data.service_name(v)),
-            Column("staff_name", "Clinician", stretch=True, fmt=lambda v, r: v or "—"),
+            Column("staff_name", "Clinician", stretch=True, fmt=lambda v, r: data.all_staff(v, r)),
             Column("scheduled_at", "Visit date", 135, fmt=lambda v, r: (str(v or "")[:10] + " " + str(r.get("scheduled_time") or "")).strip() or "—"),
             Column("schedule_label", "Visit #", 70, "right"),
             Column("receipt_number", "Receipt #", 140,

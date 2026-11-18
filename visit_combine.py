@@ -7,6 +7,7 @@ Typical case: a nurse-aid package with a morning and an evening shift logged as 
   * amount, paid and remaining are added up; other receipt numbers and notes are kept in the notes;
   * the other visits and their requests are removed (their audit history stays); one request remains, synced;
   * an encrypted backup is taken first and the change is audited with the old rows.
+Visits with different recorded times on the same day are separate visits and are never combined.
 """
 
 from __future__ import annotations
@@ -40,7 +41,9 @@ def same_day_groups(pin: str, conn: Any = None) -> list[dict[str, Any]]:
         rows = conn.execute(
             "SELECT v.id, v.visit_date, v.service_type, COALESCE(v.service_code, '') AS service_code, v.doctor_id, "
             "COALESCE(m.name, s.name, '') AS staff_name, COALESCE(v.amount, 0) AS amount, "
-            "MAX(1, COALESCE(v.units, 1)) AS units FROM clinical_visits v "
+            "MAX(1, COALESCE(v.units, 1)) AS units, "
+            "COALESCE((SELECT NULLIF(TRIM(r.scheduled_time), '') FROM hc_requests r WHERE r.visit_id = v.id LIMIT 1), '') "
+            "AS visit_time FROM clinical_visits v "
             "LEFT JOIN hc_staff_master m ON m.id = v.doctor_id LEFT JOIN clinical_staff s ON s.id = v.doctor_id "
             "WHERE v.patient_pin = ? ORDER BY v.visit_date, v.id", (str(pin),)).fetchall()
     finally:
@@ -51,6 +54,8 @@ def same_day_groups(pin: str, conn: Any = None) -> list[dict[str, Any]]:
         groups.setdefault((r["visit_date"], r["service_type"], r["service_code"].upper()), []).append(dict(r))
     out = []
     for (day, svc, code), vs in groups.items():
+        if len({v["visit_time"] for v in vs if v["visit_time"]}) > 1:
+            continue                               # visits at different times of the day stay separate visits
         if len(vs) > 1:
             out.append({"visit_date": day, "service_type": svc, "service_code": code, "visit_ids": [v["id"] for v in vs],
                         "staff": [v["staff_name"] or str(v["doctor_id"] or "—") for v in vs],
@@ -75,6 +80,14 @@ def combine_visits(visit_ids: list[int], backup: bool = True) -> dict[str, Any]:
     key = {(r["patient_pin"], r["visit_date"], str(r["service_code"] or "").strip().upper()) for r in rows}
     if len(key) != 1:
         raise ValueError("Only visits of the same patient, the same day and the same service can be combined.")
+    conn = db_core.get_connection()
+    try:
+        times = {str(t[0]).strip() for t in conn.execute(
+            f"SELECT scheduled_time FROM hc_requests WHERE visit_id IN ({marks})", ids) if str(t[0] or "").strip()}
+    finally:
+        conn.close()
+    if len(times) > 1:
+        raise ValueError("These visits were at different times of the day; they stay separate visits.")
     keep = next((r for r in rows if _real_staff(r["doctor_id"])), rows[0])
     others = [r for r in rows if r["id"] != keep["id"]]
 

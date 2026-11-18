@@ -13,7 +13,7 @@ import db_core
 VISIT_SQL = """
     SELECT v.visit_date, v.patient_pin, p.name AS patient_name, v.service_type, v.doctor_id,
            COALESCE(sm.name, cs.name, v.doctor_id) AS staff_name, v.receipt_number, v.amount, v.amount_paid,
-           v.remaining_amount, v.payment_method, v.request_id
+           v.remaining_amount, v.payment_method, v.request_id, COALESCE(v.additional_staff_ids, '[]') AS additional_staff_ids
     FROM clinical_visits v
     LEFT JOIN clinical_patients p ON p.pin = v.patient_pin
     LEFT JOIN hc_staff_master sm ON sm.id = v.doctor_id

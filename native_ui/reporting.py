@@ -92,12 +92,12 @@ def fmt(value: Any, kind: str) -> str:
 
 # ---- report builders ---------------------------------------------------------------------------
 def daily_schedule(date_iso: str) -> Report:
-    rows = reports_queries.get_daily_schedule(date_str=date_iso)
+    rows = data.with_all_staff(reports_queries.get_daily_schedule(date_str=date_iso))
     out = []
     for r in rows:
         sched = str(r.get("scheduled_at") or "")
         out.append({
-            "clinician": r.get("staff_name") or "Unassigned",
+            "clinician": r.get("all_staff") or "Unassigned",
             "time": str(r.get("scheduled_time") or "") or (sched[11:16] if len(sched) > 10 else ""),
             "patient": r.get("patient_name") or r.get("patient_pin") or "",
             "district": r.get("district") or "",
@@ -209,7 +209,7 @@ def patient_statement(pin: str) -> Report:
     s = st.get("summary", {})
     visits = sorted(st.get("visits", []), key=lambda v: (str(v.get("visit_date") or ""), v.get("id") or 0))
     rows = [{"date": v.get("visit_date"), "service": v.get("smart_name") or v.get("service_name") or "",
-             "clinician": v.get("doctor_name") or "", "receipt": v.get("receipt_number") or "",
+             "clinician": v.get("export_performer") or v.get("doctor_name") or "", "receipt": v.get("receipt_number") or "",
              "amount": v.get("amount"),
              "paid": v.get("amount_paid") if v.get("amount_paid") is not None else v.get("amount"),
              "remaining": v.get("remaining_amount") or 0} for v in visits]

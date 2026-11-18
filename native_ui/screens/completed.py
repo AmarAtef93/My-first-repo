@@ -16,9 +16,7 @@ from .base import Screen
 
 def _all_staff(name: object, row: dict) -> str:
     """The clinician plus everyone else on the visit ('Hanan Aly + Sherine Abdelrahman')."""
-    names = [str(name)] if name else []
-    names += [str(s.get("name") or s.get("id")) for s in row.get("additional_staff_list") or [] if s]
-    return " + ".join(dict.fromkeys(names)) or "—"
+    return data.all_staff(name, row)
 
 
 class CompletedScreen(Screen):

@@ -68,7 +68,7 @@ def get_overdue_visits(conn: sqlite3.Connection | None = None, today_str: str | 
         rows = conn.execute(f"""
             SELECT r.id AS request_id, r.patient_pin, COALESCE(p.name, '') AS patient_name,
                    r.service_type, r.status, r.scheduled_at, r.assigned_staff_id,
-                   COALESCE(s.name, '') AS staff_name
+                   COALESCE(s.name, '') AS staff_name, COALESCE(r.additional_staff_ids, '[]') AS additional_staff_ids
             FROM hc_requests r
             LEFT JOIN clinical_patients p ON p.pin = r.patient_pin
             LEFT JOIN clinical_staff s ON s.id = r.assigned_staff_id
@@ -161,7 +161,8 @@ def get_daily_schedule(conn: sqlite3.Connection | None = None, date_str: str = "
             SELECT r.id AS request_id, r.patient_pin, COALESCE(p.name, '') AS patient_name,
                    COALESCE(p.name_ar, '') AS patient_name_ar, COALESCE(p.district, '') AS district,
                    r.service_type, r.priority, r.scheduled_at, r.scheduled_time, r.assigned_staff_id, r.status,
-                   COALESCE(sm.name, s.name, '') AS staff_name, r.total_amount, r.payment_method, r.receipt_number
+                   COALESCE(sm.name, s.name, '') AS staff_name, r.total_amount, r.payment_method, r.receipt_number,
+                   COALESCE(r.additional_staff_ids, '[]') AS additional_staff_ids
             FROM hc_requests r
             LEFT JOIN clinical_patients p ON p.pin = r.patient_pin
             LEFT JOIN hc_staff_master sm ON sm.id = r.assigned_staff_id

@@ -61,7 +61,7 @@ class VisitPickerDialog(QDialog):
             Column("visit_date", "Visit date", 100, fmt=lambda v, r: str(v or "")[:10]),
             Column("patient_name", "Patient", stretch=True, entity=""),
             Column("service_type", "Service", 130, fmt=lambda v, r: data.service_name(v), entity=""),
-            Column("staff_name", "Clinician", stretch=True, entity="", fmt=lambda v, r: v or "—"),
+            Column("staff_name", "Clinician", stretch=True, entity="", fmt=lambda v, r: data.all_staff(v, r)),
             Column("receipt_number", "Receipt #", 120, entity="", fmt=lambda v, r: v or "—"),
             Column("amount", "Amount", 80, "right", fmt=lambda v, r: data.money(v)),
             Column("linked", "Linked request", 130, entity=""),

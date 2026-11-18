@@ -166,3 +166,35 @@ def nearest_district(lat: float, lon: float) -> tuple[Point, float]:
     probe = Point("probe", "", lat, lon)
     best = min(pts, key=lambda p: haversine_m(probe, p))
     return best, haversine_m(probe, best)
+
+
+def timetable(plan: "Plan", visit_minutes: list[float], start_minute: int = 8 * 60, prep_min: float = 0.0,
+              closing_min: float = 0.0) -> dict[str, Any]:
+    """Clock times for a trip: leave the base after `prep_min`, drive each leg, spend `visit_minutes[i]` at stop i.
+
+    Returns {"rows": [...one per stop...], "travel_min", "visit_min", "prep_min", "closing_min", "total_min",
+    "start", "finish"}. Times are minutes since midnight (and formatted as HH:MM in the rows).
+    """
+    def hhmm(m: float) -> str:
+        m = int(round(m))
+        return f"{(m // 60) % 24:02d}:{m % 60:02d}" + ("+1" if m >= 24 * 60 else "")
+
+    speed = max(1.0, plan.speed_kmh)
+    t = start_minute + prep_min
+    left_base = t
+    rows, travel, visits = [], 0.0, 0.0
+    n_stops = len(visit_minutes)
+    for i, lg in enumerate(plan.legs):
+        drive = lg.distance_m / 1000.0 / speed * 60.0
+        travel += drive
+        t += drive
+        if i < n_stops:                     # a leg that ends at a stop
+            stay = float(visit_minutes[i])
+            rows.append({"stop": i + 1, "label": lg.end.label, "drive_min": round(drive, 1), "arrive": hhmm(t),
+                         "visit_min": round(stay, 1), "leave": hhmm(t + stay), "arrive_min": t, "leave_min": t + stay})
+            visits += stay
+            t += stay
+    finish = t + closing_min
+    return {"rows": rows, "travel_min": round(travel, 1), "visit_min": round(visits, 1), "prep_min": round(prep_min, 1),
+            "closing_min": round(closing_min, 1), "total_min": round(finish - start_minute, 1),
+            "start": hhmm(start_minute), "left_base": hhmm(left_base), "finish": hhmm(finish)}

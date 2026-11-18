@@ -1051,6 +1051,10 @@ def batch_update_requests(request_ids: list[str], updates: dict[str, Any]) -> di
                 set_clauses.append("scheduled_at = ?")
                 params.append(str(updates["scheduled_at"]).strip())
 
+            if "scheduled_time" in updates:
+                set_clauses.append("scheduled_time = ?")
+                params.append(str(updates["scheduled_time"]).strip())
+
             if "payment_method" in updates:
                 set_clauses.append("payment_method = ?")
                 params.append(str(updates["payment_method"]).strip())
@@ -1103,7 +1107,7 @@ def update_request(request_id: str, updates: dict[str, Any]) -> dict[str, Any]:
 
     allowed_str_fields = {
         "channel", "priority", "service_type", "requested_at", "scheduled_at",
-        "assigned_staff_id", "receipt_number", "payment_method", "discount_reason", "notes",
+        "assigned_staff_id", "receipt_number", "payment_method", "discount_reason", "notes", "scheduled_time",
     }
     set_clauses = ["updated_at = ?"]
     params: list[Any] = [now]
@@ -1611,4 +1615,75 @@ def resolve_entity_detail(entity_type: str, entity_id: str) -> dict[str, Any]:
 
     conn.close()
     return res
+
+
+
+# ---------------------------------------------------------------------------------------------
+# Multi-visit schedules: one patient, several dated visits that are completed one by one
+# ---------------------------------------------------------------------------------------------
+def create_visit_schedule(
+    patient_pin: str,
+    service_type: str,
+    visits: list[dict[str, Any]],
+    assigned_staff_id: str = "",
+    amount_each: float = 0.0,
+    payment_method: str = "Cash",
+    receipt_number: str = "",
+    notes: str = "",
+    channel: str = "Call Center",
+    priority: str = "routine",
+    items: list[dict[str, Any]] | None = None,
+) -> dict[str, Any]:
+    """Creates one request per planned visit, all in Arrangement and linked by a schedule id.
+
+    `visits` is a list of {"scheduled_at": "YYYY-MM-DD", "scheduled_time": "HH:MM"} (time optional). Each visit is later
+    marked Done on its own (so each gets its own date, clinician and receipt if needed).
+    """
+    pin = str(patient_pin or "").strip()
+    if not pin:
+        raise ValueError("Patient PIN is required to schedule visits.")
+    planned = []
+    for v in visits or []:
+        day = str((v or {}).get("scheduled_at") or "").strip()[:10]
+        if day:
+            datetime.date.fromisoformat(day)   # raises ValueError for a bad date
+            planned.append((day, str((v or {}).get("scheduled_time") or "").strip()[:5]))
+    if not planned:
+        raise ValueError("Add at least one visit date.")
+    if len(planned) > 120:
+        raise ValueError("A schedule can have at most 120 visits.")
+    stamp = time.strftime("%Y%m%d%H%M%S")
+    schedule_id = f"SCH-{pin}-{stamp}"
+    created: list[str] = []
+    for seq, (day, hhmm) in enumerate(sorted(planned), start=1):
+        req = create_request({
+            "patient_pin": pin, "service_type": service_type, "channel": channel, "priority": priority,
+            "notes": notes, "status": "arranging", "assigned_staff_id": assigned_staff_id,
+            "scheduled_at": day, "payment_method": payment_method, "receipt_number": receipt_number,
+            "total_amount": amount_each, "items": items or [],
+        })
+        conn = get_connection()
+        try:
+            with conn:
+                conn.execute(
+                    "UPDATE hc_requests SET scheduled_time = ?, schedule_id = ?, schedule_seq = ?, schedule_total = ? WHERE id = ?",
+                    (hhmm, schedule_id, seq, len(planned), req["id"]))
+                db_core.log_audit_event(conn, "request", req["id"], "schedule",
+                                        new_value={"schedule_id": schedule_id, "visit": f"{seq}/{len(planned)}", "date": day, "time": hhmm},
+                                        note=f"Visit {seq} of {len(planned)} scheduled for {day} {hhmm}".strip(), request_id=req["id"])
+        finally:
+            conn.close()
+        created.append(req["id"])
+    return {"schedule_id": schedule_id, "request_ids": created, "count": len(created)}
+
+
+def list_schedule(schedule_id: str) -> list[dict[str, Any]]:
+    """The visits of one schedule, in order, with their status."""
+    conn = get_connection()
+    try:
+        return [dict(r) for r in conn.execute(
+            "SELECT id, status, scheduled_at, scheduled_time, schedule_seq, schedule_total, assigned_staff_id, receipt_number "
+            "FROM hc_requests WHERE schedule_id = ? ORDER BY schedule_seq, scheduled_at", (schedule_id,)).fetchall()]
+    finally:
+        conn.close()
 

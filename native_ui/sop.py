@@ -77,6 +77,20 @@ def metrics(steps: list[dict[str, Any]]) -> dict[str, Any]:
     }
 
 
+def home_minutes(key: str) -> float:
+    """Minutes of care at the patient's home for a pathway: the on-site steps, without the driving."""
+    steps = pathway(key).get("steps", [])
+    sec = sum(float(s.get("work_duration_sec") or 0) for s in steps
+              if s.get("setting") == "outside_hospital" and s.get("category") != "transport")
+    return round(sec / 60.0, 1)
+
+
+def hospital_minutes(key: str) -> float:
+    """Minutes of preparation and documentation at the hospital hub (once per trip, not per patient)."""
+    steps = pathway(key).get("steps", [])
+    return round(sum(float(s.get("work_duration_sec") or 0) for s in steps if s.get("setting") != "outside_hospital") / 60.0, 1)
+
+
 def filter_steps(steps: list[dict[str, Any]], text: str = "", setting: str = "all") -> list[dict[str, Any]]:
     q = (text or "").strip().lower()
     out = steps

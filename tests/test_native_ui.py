@@ -1405,6 +1405,7 @@ class NativeUiTests(unittest.TestCase):
             r = 0
             c = cols.index(key)
             arr.table.table.cellClicked.emit(r, c)
+            QTest.qWait(30)    # the panel updates right after the click finishes
 
         arr.table.table.sortByColumn(-1, Qt.AscendingOrder)
         click("id")
@@ -1427,6 +1428,14 @@ class NativeUiTests(unittest.TestCase):
         from native_ui.widgets import DataTable
         tables = panel.body.findChildren(DataTable)
         self.assertTrue(tables)
+        # regression: clicking a clinician inside the panel's own table used to crash the app
+        panel.show_entity("service", "nursing", {})
+        tbl = next(t for t in panel.body.findChildren(DataTable) if any(c.key == "staff_name" for c in t.columns))
+        if tbl.rows:
+            tbl.table.cellClicked.emit(0, [c.key for c in tbl.columns].index("staff_name"))
+            QTest.qWait(50)
+            self.assertEqual(panel._current[0], "clinician")
+            self.assertTrue(panel.back_btn.isVisible())
         # every kind builds without errors, including unknown values
         from native_ui import details
         pin = row["patient_pin"]
@@ -1596,6 +1605,235 @@ class NativeUiTests(unittest.TestCase):
         self.assertEqual(privacy.prefs()["cover_minutes"], 7)
         self.assertTrue(any("guard_test" in (r.get("user_note") or "") for r in tab.table.rows))
         self.assertIsInstance(privacy.folder_status(), str)
+
+    def test_04r_names_translate_edit_request_merge_time_schedule_and_lookup(self) -> None:
+        import datetime
+        from PySide6.QtCore import Qt
+        from PySide6.QtTest import QTest
+        from PySide6.QtWidgets import QLineEdit
+        from native_ui import dialogs, translit
+        from native_ui.dialogs import EditRequestDialog, VisitScheduleDialog, generate_dates, link_names
+
+        # ---- automatic English <-> Arabic names
+        self.assertEqual(translit.to_arabic("Farida Hassan Haroun"), "فريدة حسن هارون")
+        self.assertEqual(translit.to_english("محمد عبد الغني علي"), "Mohamed Abdelghany Aly")
+        self.assertEqual(translit.to_arabic("Abdel Rahman El Sayed"), "عبد الرحمن السيد")
+        self.assertEqual(translit.counterpart("Sara Ahmed")[0], "en")
+        self.assertTrue(translit.has_arabic(translit.to_arabic("Zorbas Pelman")))      # unknown names still get a suggestion
+        en, ar = QLineEdit(), QLineEdit()
+        link_names(en, ar)
+        en.textEdited.emit("Sara Ahmed")                  # a user edit in the English box
+        en.setText("Sara Ahmed")
+        en.textEdited.emit("Sara Ahmed")
+        self.assertEqual(ar.text(), "سارة أحمد")
+        ar.setText("يوسف علي"); ar.textEdited.emit("يوسف علي")                         # hand-typed Arabic is kept...
+        en.setText("Sara Ahmed"); en.textEdited.emit("Sara Ahmed")
+        self.assertEqual(ar.text(), "يوسف علي")                                         # ...and never overwritten
+        en2, ar2 = QLineEdit(), QLineEdit()
+        link_names(en2, ar2)
+        ar2.setText("فريدة حسن"); ar2.textEdited.emit("فريدة حسن")                      # Arabic first
+        self.assertEqual(en2.text(), "Farida Hassan")
+        en3, ar3 = QLineEdit(), QLineEdit()
+        link_names(en3, ar3)
+        en3.setText("محمود علي"); en3.textEdited.emit("محمود علي")                      # Arabic typed into the English box
+        self.assertEqual(ar3.text(), "محمود علي")
+        self.assertEqual(en3.text(), "Mahmoud Aly")
+
+        # ---- a patient without a hospital PIN, and a registered one
+        db.add_physio_patient("WA-01099887766", "Edit Test Person", 10, "nursing", "01099887766", "Smouha", "")
+        db.add_physio_patient("EDT-REAL-1", "Edit Registered Person", 10, "nursing", "01011112222", "Miami", "")
+        req = db.create_request({"patient_pin": "WA-01099887766", "service_type": "nursing", "status": "arranging",
+                                 "total_amount": 800, "scheduled_at": "2026-12-05"})
+        full = {**req, **(db.get_request(req["id"]) or {})}
+
+        # ---- visit time: stored on the request, shown in the list and the details
+        dlg = EditRequestDialog(None, full)
+        self.assertFalse(dlg.use_time.isChecked())
+        dlg.use_time.setChecked(True)
+        dlg.time.setTime(dlg.time.time().fromString("14:30", "HH:mm"))
+        # ---- hospital PIN + corrected name (the temporary PIN is replaced everywhere)
+        dlg.pin.setText("EDT-HOSP-9")
+        dlg.name.setText("Edit Test Corrected"); dlg.name.textEdited.emit("Edit Test Corrected")
+        self.assertNotEqual(dlg.name_ar.text(), "")                                     # Arabic suggested automatically
+        dlg.accept()
+        got = db.get_request(req["id"])
+        self.assertEqual((got["patient_pin"], got["scheduled_time"]), ("EDT-HOSP-9", "14:30"))
+        conn = db.get_connection()
+        row = conn.execute("SELECT name, name_ar FROM clinical_patients WHERE pin = 'EDT-HOSP-9'").fetchone()
+        gone = conn.execute("SELECT COUNT(*) FROM clinical_patients WHERE pin = 'WA-01099887766'").fetchone()[0]
+        conn.close()
+        self.assertEqual((row["name"], gone), ("Edit Test Corrected", 0))
+        self.assertTrue(row["name_ar"])
+        arr = self._screen("arrangement")
+        arr.refresh()
+        shown = next(r for r in arr.table.rows if r["id"] == req["id"])
+        col = next(c for c in arr.table.columns if c.key == "scheduled_at")
+        self.assertEqual(col.fmt(shown["scheduled_at"], shown), "2026-12-05 14:30")
+
+        # ---- typing a PIN that already belongs to a registered patient merges into that patient
+        orig_confirm = dialogs.confirm
+        self.addCleanup(lambda: setattr(dialogs, "confirm", orig_confirm))
+        dialogs.confirm = lambda *a, **k: True
+        orig_info = dialogs.info
+        self.addCleanup(lambda: setattr(dialogs, "info", orig_info))
+        dialogs.info = lambda *a, **k: None
+        full = {**db.get_request(req["id"])}
+        dlg2 = EditRequestDialog(None, full)
+        dlg2.pin.setText("EDT-REAL-1")
+        self.assertIn("registered patient", dlg2.pin_hint.text())
+        dlg2.accept()
+        self.assertEqual(db.get_request(req["id"])["patient_pin"], "EDT-REAL-1")
+        self.assertEqual(dlg2.merged_into, "EDT-REAL-1")
+        # ---- explicit merge button: pick a registered patient
+        db.add_physio_patient("WA-0100000555", "Temp Merge Person", 10, "nursing", "0100000555", "", "")
+        req2 = db.create_request({"patient_pin": "WA-0100000555", "service_type": "nursing", "status": "arranging"})
+        dlg3 = EditRequestDialog(None, {**db.get_request(req2["id"])})
+        orig_choice = dialogs.ask_choice
+        self.addCleanup(lambda: setattr(dialogs, "ask_choice", orig_choice))
+        dialogs.ask_choice = lambda *a, **k: "EDT-REAL-1"
+        dlg3._merge()
+        self.assertEqual(db.get_request(req2["id"])["patient_pin"], "EDT-REAL-1")
+        self.assertFalse(dlg3.merge_btn.isEnabled())
+
+        # ---- schedule dates
+        d0 = datetime.date(2026, 12, 7)                                                 # a Monday
+        self.assertEqual(generate_dates(d0, 3, "every", 2), [d0, d0 + datetime.timedelta(days=2), d0 + datetime.timedelta(days=4)])
+        mwf = generate_dates(d0, 5, "weekdays", 1, (0, 2, 4))
+        self.assertEqual([d.weekday() for d in mwf], [0, 2, 4, 0, 2])
+        self.assertEqual(len(generate_dates(d0, 500)), 120)
+
+        # ---- a multi-visit schedule: one request per visit, done one by one
+        db.add_physio_patient("EDT-SCH-1", "Schedule Test Person", 10, "nursing", "01055556666", "", "")
+        base = db.create_request({"patient_pin": "EDT-SCH-1", "service_type": "nursing", "status": "arranging",
+                                  "assigned_staff_id": next(s["id"] for s in data.staff("nursing")), "total_amount": 900})
+        sd = VisitScheduleDialog(None, {**db.get_request(base["id"])})
+        sd.start.setDate(sd.start.date().fromString("2026-12-07", "yyyy-MM-dd"))
+        sd.count.setValue(4)
+        sd.use_time.setChecked(True)
+        sd.time.setTime(sd.time.time().fromString("10:15", "HH:mm"))
+        self.assertEqual(len(sd.dates()), 4)
+        sd.list.setCurrentRow(0)
+        sd.list.item(0).setSelected(True)
+        sd._remove()
+        self.assertEqual(len(sd.dates()), 3)
+        sd.accept()
+        self.assertEqual(sd.created["count"], 3)
+        sched = db.list_schedule(sd.created["schedule_id"])
+        self.assertEqual([x["schedule_seq"] for x in sched], [1, 2, 3])
+        self.assertTrue(all(x["status"] == "arranging" and x["scheduled_time"] == "10:15" for x in sched))
+        self.assertIsNone(db.get_request(base["id"]))                                   # the original was replaced
+        arr.refresh()
+        labels = {r["id"]: r["schedule_label"] for r in arr.table.rows if r["id"] in sd.created["request_ids"]}
+        self.assertEqual(sorted(labels.values()), ["1/3", "2/3", "3/3"])
+        # visit by visit: finish the first one only
+        first = sched[0]["id"]
+        db.transition_request_status(first, "done", {"assigned_staff_id": sched[0]["assigned_staff_id"] or next(s["id"] for s in data.staff("nursing")),
+                                                    "scheduled_at": sched[0]["scheduled_at"], "receipt_number": "EDT-SCH-R1", "payment_method": "Cash"})
+        states = [x["status"] for x in db.list_schedule(sd.created["schedule_id"])]
+        self.assertEqual(states, ["done", "arranging", "arranging"])
+        # the details panel shows the whole schedule
+        from native_ui import details
+        m = details.build("request", sd.created["request_ids"][1], {})
+        self.assertTrue(any(t[0] == "Visit schedule" and len(t[2]) == 3 for t in m["tables"]))
+        self.assertTrue(any(k == "Visit date" and "10:15" in v for k, v in m["facts"]))
+
+        # ---- New request: the PIN or mobile fetches the patient
+        req_screen = self._screen("requests")
+        req_screen.refresh()
+        req_screen.patient.setEditText("01055556666")
+        req_screen._lookup()
+        self.assertTrue(req_screen.patient_card.isVisibleTo(req_screen))
+        self.assertIn("Schedule Test Person", req_screen.patient_card.text())
+        self.assertEqual(req_screen.phone.text(), "01055556666")
+        self.assertEqual(req_screen._patient_pin(), "EDT-SCH-1")
+        req_screen.patient.setEditText("EDT-SCH-1")
+        req_screen._lookup()
+        self.assertIn("EDT-SCH-1", req_screen.patient_card.text())
+        req_screen.patient.setEditText("01234567890")
+        req_screen._lookup()
+        self.assertIn("No registered patient", req_screen.patient_card.text())
+        self.assertEqual(req_screen._looks_like("01234567890"), "phone")
+        self.assertEqual(req_screen._looks_like("WA-0123"), "pin")
+        self.assertEqual(req_screen._looks_like("Sara"), "name")
+        pd = dialogs.PatientDialog(None, prefill={"phone": "01234567890"})
+        self.assertEqual(pd.phone.text(), "01234567890")
+        pd2 = dialogs.PatientDialog(None)
+        pd2.name.setText("Nada Ali"); pd2.name.textEdited.emit("Nada Ali")
+        self.assertEqual(pd2.name_ar.text(), "ندى علي")
+        req_screen._clear()
+
+    def test_04s_route_time_per_visit_procedure_timetable_and_report(self) -> None:
+        from native_ui import geo, reporting, sop
+
+        hub = geo.hub_points()[0]
+        d = {p.key: p for p in geo.district_points()}
+        plan = geo.build_plan(hub, [d["Smouha"], d["Miami"]], "haversine", True, 30.0)
+        tt = geo.timetable(plan, [30, 45], start_minute=8 * 60, prep_min=10, closing_min=5)
+        self.assertEqual(len(tt["rows"]), 2)
+        self.assertEqual(tt["visit_min"], 75)
+        self.assertAlmostEqual(tt["travel_min"], plan.minutes, delta=0.2)
+        self.assertEqual(tt["left_base"], "08:10")
+        self.assertAlmostEqual(tt["total_min"], plan.minutes + 75 + 15, delta=0.3)
+        r1, r2 = tt["rows"]
+        self.assertEqual(r1["leave_min"] - r1["arrive_min"], 30)
+        self.assertGreater(r2["arrive_min"], r1["leave_min"])          # the second stop comes after the first visit
+        one_way = geo.timetable(geo.build_plan(hub, [d["Smouha"]], "haversine", False, 30.0), [20])
+        self.assertEqual(len(one_way["rows"]), 1)
+        self.assertEqual(geo.timetable(geo.build_plan(hub, [], "haversine", True, 30.0), [])["rows"], [])
+
+        # procedure minutes come from the SOP: care at the patient's home, without the driving
+        self.assertEqual(sop.home_minutes("routine_visit"), 30.0)
+        self.assertEqual(sop.hospital_minutes("routine_visit"), 30.0)
+        self.assertGreater(sop.home_minutes("physiotherapy"), sop.home_minutes("lab_sampling"))
+
+        # the tab
+        tools = self._screen("tools")
+        tab = tools.route
+        tools.tabs.setCurrentWidget(tab)
+        tab.model_box.setCurrentIndex(tab.model_box.findData("haversine"))
+        tab.round_trip.setChecked(True)
+        tab.clear_stops()
+        tab.start_time.setTime(tab.start_time.time().fromString("09:00", "HH:mm"))
+        tab.add_stop(d["Smouha"])
+        tab.add_stop(d["Miami"])
+        self.assertEqual(tab.k_visit.value_label.text(), "60")           # 2 x 30 custom minutes
+        tab.proc.setCurrentIndex(tab.proc.findData("physiotherapy"))     # choose a procedure for every visit
+        expected = sop.home_minutes("physiotherapy")
+        self.assertEqual(float(tab.k_visit.value_label.text()), expected * 2)
+        self.assertFalse(tab.minutes.isEnabled() and bool(tab.proc.currentData()))
+        tab.stop_table.table.selectRow(1)                                  # one stop gets another procedure
+        tab.stop_proc.setCurrentIndex(tab.stop_proc.findData("lab_sampling"))
+        tab._apply_stop_proc()
+        self.assertEqual(float(tab.k_visit.value_label.text()), expected + sop.home_minutes("lab_sampling"))
+        self.assertEqual(tab.stop_table.rows[1]["proc"], "Diagnostic Lab Sampling")
+        tab.prep.setChecked(True)                                          # hospital preparation and documentation
+        self.assertGreater(tab.timetable["prep_min"] + tab.timetable["closing_min"], 0)
+        self.assertEqual(tab.timetable["start"], "09:00")
+        self.assertEqual(len(tab.canvas.stop_notes), 2)
+        self.assertIn("min", tab.canvas.stop_notes[0])
+        self.assertTrue(tab.legs.rows[0]["arrive"] and tab.legs.rows[-1]["arrive"] == tab.timetable["finish"])
+        self.assertEqual(tab.k_end.value_label.text(), tab.timetable["finish"])
+        # reordering keeps each stop's own procedure
+        tab.stop_table.table.selectRow(1)
+        tab.move_selected(-1)
+        self.assertEqual(tab.stop_procs, ["lab_sampling", ""])
+        tab.remove_selected()
+        self.assertEqual(len(tab.stop_procs), len(tab.stops))
+        tab.canvas.grab()
+        # the printed plan has the clock times and the totals
+        rep = reporting.route_report(tab.plan, tab.current_hub().label, tab.timetable, ["A", "B"])
+        keys = [c[0] for c in rep.sections[0].columns]
+        for k in ("procedure", "arrive", "stay", "leave"):
+            self.assertIn(k, keys)
+        self.assertTrue(any(l == "Whole trip" for l, _v in rep.meta))
+        out = tempfile.mkdtemp(prefix="sgh_hc_route2_")
+        self.addCleanup(lambda: shutil.rmtree(out, ignore_errors=True))
+        reporting.write_pdf(rep, os.path.join(out, "r.pdf"))
+        reporting.write_xlsx(rep, os.path.join(out, "r.xlsx"))
+        self.assertGreater(os.path.getsize(os.path.join(out, "r.pdf")), 1500)
+        tab.prep.setChecked(False)
+        tab.proc.setCurrentIndex(0)
+        tab.clear_stops()
 
     def test_04j_patient_merge_hub_filters_preview_backup_audit_and_atomic_merge(self) -> None:
         import db_core

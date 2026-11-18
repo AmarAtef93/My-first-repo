@@ -220,7 +220,7 @@ def _request(value: str, row: dict) -> dict[str, Any]:
              ("Priority", str(r.get("priority") or "").title() or "—"), ("Channel", r.get("channel") or "—"),
              ("Caller", " · ".join(x for x in (r.get("caller_name"), r.get("caller_phone")) if x) or "—"),
              ("Received", _day(r.get("received_at"))), ("Requested for", _day(r.get("requested_at"))),
-             ("Visit date", _day(r.get("scheduled_at"))),
+             ("Visit date", (_day(r.get("scheduled_at")) + " " + str(r.get("scheduled_time") or "")).strip()),
              ("Patient", f"{r.get('patient_name') or '—'}  ({r.get('patient_pin') or '—'})"),
              ("Mobile", r.get("patient_phone") or "—"),
              ("Clinician", r.get("staff_name") or "Not assigned"),
@@ -245,8 +245,19 @@ def _request(value: str, row: dict) -> dict[str, Any]:
     links.append((data.service_name(r["service_type"]), "service", r["service_type"], {"service_type": r["service_type"]}))
     if r.get("receipt_number"):
         links.append((r["receipt_number"], "receipt", r["receipt_number"], {}))
+    schedule = []
+    if r.get("schedule_id"):
+        schedule = _q("SELECT id, status, scheduled_at, scheduled_time, schedule_seq, schedule_total FROM hc_requests "
+                      "WHERE schedule_id = ? ORDER BY schedule_seq, scheduled_at", (r["schedule_id"],))
+        for x in schedule:
+            x["visit_no"] = f"{x['schedule_seq']}/{x['schedule_total']}"
+            x["when"] = (_day(x["scheduled_at"]) + " " + str(x["scheduled_time"] or "")).strip()
+        facts.append(("Visit schedule", f"visit {r.get('schedule_seq')} of {r.get('schedule_total')}"))
     return {"kind": "request", "title": rid, "subtitle": data.service_name(r["service_type"]), "facts": facts,
-            "tables": [("Items", [Column("service_name", "Service", stretch=True), Column("qty", "Qty", 50, "right"),
+            "tables": ([("Visit schedule", [Column("visit_no", "Visit #", 60), Column("id", "Request", 120),
+                                            Column("when", "Visit date", 125),
+                                            Column("status", "Status", 80, fmt=lambda v, r: str(v or "").replace("_", " ").title())],
+                         schedule)] if schedule else []) + [("Items", [Column("service_name", "Service", stretch=True), Column("qty", "Qty", 50, "right"),
                                   Column("line_total", "Total", 80, "right", fmt=lambda v, r: _money(v))], items),
                        ("History", [Column("created_str", "When", 125), Column("event_type", "Event", 90),
                                     Column("to_status", "To", 70), Column("user_note", "Note", stretch=True, fmt=lambda v, r: v or "")], events)],
@@ -296,6 +307,12 @@ class DetailPanel(QFrame):
         self.body: QWidget | None = None
 
     # ---- navigation
+    def request(self, kind: str, value: str, row: dict | None = None) -> None:
+        """Called from clicks. The page that was clicked is replaced, so do it after the click has finished
+        (replacing a table from inside its own click handler crashed the app)."""
+        from PySide6.QtCore import QTimer
+        QTimer.singleShot(0, lambda: self.show_entity(kind, value, row))
+
     def show_entity(self, kind: str, value: str, row: dict | None = None, push: bool = True) -> None:
         if _blank(value) and kind != "patient":
             return
@@ -358,7 +375,7 @@ class DetailPanel(QFrame):
                 btn.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Fixed)
                 btn.setStyleSheet("text-align:left;")
                 btn.setToolTip(i18n.tr(KIND_TITLES[k]) + ": " + str(label))
-                btn.clicked.connect(lambda _=False, k=k, v=v, extra=extra: self.show_entity(k, v, extra))
+                btn.clicked.connect(lambda _=False, k=k, v=v, extra=extra: self.request(k, v, extra))
                 chips.addWidget(btn, i // 2, i % 2)
             lay.addLayout(chips)
         grid = QGridLayout()

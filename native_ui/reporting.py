@@ -430,15 +430,36 @@ def sop_report(title: str, description: str, steps: list[dict[str, Any]], metric
     return Report("sop", "Clinical SOP", description, meta=meta, sections=[Section("", cols, rows)], landscape=True)
 
 
-def route_report(plan: Any, hub_label: str) -> Report:
-    """Printable route plan from a geo.Plan."""
-    rows = [{"leg": l.index, "from": l.start.label, "to": l.end.label,
-             "km": round(l.distance_m / 1000.0, 2), "source": l.source} for l in plan.legs]
+def route_report(plan: Any, hub_label: str, timetable: dict | None = None, procedures: list[str] | None = None) -> Report:
+    """Printable route plan from a geo.Plan, with the clock times and visit minutes when a timetable is given."""
+    tt = timetable or {}
+    by_stop = {r["stop"]: r for r in tt.get("rows", [])}
+    n_stops = len(by_stop)
+    rows = []
+    for l in plan.legs:
+        t = by_stop.get(l.index)
+        row = {"leg": l.index, "from": l.start.label, "to": l.end.label, "km": round(l.distance_m / 1000.0, 2),
+               "drive": round(l.distance_m / 1000.0 / max(1.0, plan.speed_kmh) * 60.0), "source": l.source}
+        if tt:
+            row.update({"procedure": (procedures[l.index - 1] if procedures and t else ""),
+                        "arrive": t["arrive"] if t else (tt.get("finish", "") if l.index > n_stops else ""),
+                        "stay": t["visit_min"] if t else "", "leave": t["leave"] if t else ""})
+        rows.append(row)
     cols: list[Col] = [("leg", "Leg", "int"), ("from", "From", "text"), ("to", "To", "text"),
-                       ("km", "Distance (km)", "text"), ("source", "Basis", "text")]
-    total = {"leg": "", "from": "Total", "to": "", "km": round(plan.total_m / 1000.0, 2), "source": ""}
+                       ("km", "Distance (km)", "text"), ("drive", "Drive (min)", "text")]
+    if tt:
+        cols += [("procedure", "Procedure", "text"), ("arrive", "Arrive", "text"), ("stay", "Visit (min)", "text"),
+                 ("leave", "Leave", "text")]
+    cols.append(("source", "Basis", "text"))
+    total = {"leg": "", "from": "Total", "to": "", "km": round(plan.total_m / 1000.0, 2),
+             "drive": tt.get("travel_min", round(plan.minutes)), "stay": tt.get("visit_min", ""), "source": ""}
     meta = [("Base", hub_label), ("Stops", str(max(0, len(plan.legs) - (1 if plan.round_trip else 0)))),
             ("Round trip", "Yes" if plan.round_trip else "No"), ("Average speed", f"{plan.speed_kmh:.1f} km/h"),
             ("Estimated travel time", f"{plan.minutes:.0f} min")]
+    if tt:
+        total_min = int(round(tt["total_min"]))
+        meta += [("Time at visits", f"{tt['visit_min']:g} min"), ("Hospital preparation and documentation", f"{tt['prep_min'] + tt['closing_min']:g} min"),
+                 ("Leaves the base", tt["left_base"]), ("Whole trip", f"{total_min // 60}:{total_min % 60:02d} h"),
+                 ("Back at base", tt["finish"])]
     return Report("route", "Visit route plan", "Planning estimate, not live traffic.", meta=meta,
-                  sections=[Section("", cols, rows, total if rows else None)], landscape=False)
+                  sections=[Section("", cols, rows, total if rows else None)], landscape=bool(tt))

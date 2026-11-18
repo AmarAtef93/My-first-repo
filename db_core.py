@@ -629,6 +629,25 @@ def init_db() -> None:
                 except sqlite3.OperationalError:
                     pass
 
+        # visit time and multi-visit schedules (independent of the catalogue "package" columns above)
+        for col_def in (
+            "scheduled_time TEXT DEFAULT ''",
+            "schedule_id TEXT DEFAULT ''",
+            "schedule_seq INTEGER DEFAULT 0",
+            "schedule_total INTEGER DEFAULT 0",
+        ):
+            try:
+                conn.execute(f"ALTER TABLE hc_requests ADD COLUMN {col_def};")
+            except sqlite3.OperationalError:
+                pass
+        conn.execute("CREATE INDEX IF NOT EXISTS idx_hc_requests_sched ON hc_requests(schedule_id);")
+        # lookups used by the details panel, receipt checks and reports
+        conn.execute("CREATE INDEX IF NOT EXISTS idx_visits_receipt ON clinical_visits(receipt_number);")
+        conn.execute("CREATE INDEX IF NOT EXISTS idx_visits_request ON clinical_visits(request_id);")
+        conn.execute("CREATE INDEX IF NOT EXISTS idx_visits_doctor_date ON clinical_visits(doctor_id, visit_date);")
+        conn.execute("CREATE INDEX IF NOT EXISTS idx_requests_receipt ON hc_requests(receipt_number);")
+        conn.execute("CREATE INDEX IF NOT EXISTS idx_requests_staff ON hc_requests(assigned_staff_id);")
+
         conn.execute("CREATE INDEX IF NOT EXISTS idx_physio_visits_pkg ON clinical_visits(package_id);")
         conn.execute("CREATE INDEX IF NOT EXISTS idx_hc_requests_pkg ON hc_requests(package_id);")
 

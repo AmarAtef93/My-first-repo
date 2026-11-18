@@ -2,14 +2,14 @@
 
 from __future__ import annotations
 
-from PySide6.QtCore import QDate, Qt, Signal
+from PySide6.QtCore import QDate, Qt, QTimer, Signal
 from PySide6.QtWidgets import (
     QAbstractItemView, QComboBox, QCompleter, QDateEdit, QDoubleSpinBox, QFormLayout, QHBoxLayout, QHeaderView,
     QLabel, QLineEdit, QPushButton, QSpinBox, QSplitter, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget,
 )
 
 import db
-from .. import data
+from .. import data, i18n
 from ..dialogs import PatientDialog, ask_choice
 from ..widgets import Column, DataTable, card, confirm, kpi, title_row, warn
 from .base import Screen
@@ -84,6 +84,22 @@ class RequestsScreen(Screen):
         prow.addWidget(self.patient, 1)
         prow.addWidget(new_pat)
         form.addRow("Patient *", prow)
+        # what the database knows about the PIN / mobile / name that was typed
+        self.patient_card = QLabel("")
+        self.patient_card.setObjectName("muted")
+        self.patient_card.setWordWrap(True)
+        self.patient_card.setProperty("is_data", True)
+        self.patient_card.setTextFormat(Qt.PlainText)
+        self.patient_card.setStyleSheet("background:#f1f6fb; border:1px solid #d6e3f0; border-radius:6px; padding:6px 8px;")
+        self.patient_card.hide()
+        form.addRow("", self.patient_card)
+        self._lookup_timer = QTimer(self)
+        self._lookup_timer.setSingleShot(True)
+        self._lookup_timer.setInterval(250)
+        self._lookup_timer.timeout.connect(self._lookup)
+        self.patient.lineEdit().textEdited.connect(lambda *_: self._lookup_timer.start())
+        self.patient.currentIndexChanged.connect(lambda *_: self._lookup())
+        self.patient.lineEdit().returnPressed.connect(self._lookup)
 
         self.caller = QLineEdit()
         self.caller.setMaxLength(120)
@@ -352,6 +368,71 @@ class RequestsScreen(Screen):
     def _patient_pin(self) -> str:
         return self.find_patient(self.patient.currentText())
 
+    @staticmethod
+    def _looks_like(text: str) -> str:
+        """What a typed value probably is: "phone" (a mobile), "pin" (a hospital PIN / temporary PIN) or "name"."""
+        t = (text or "").strip()
+        digits = "".join(ch for ch in t if ch.isdigit())
+        if t.upper().startswith("WA-"):
+            return "pin"
+        if digits and len(digits) >= len(t.replace(" ", "").replace("-", "").replace("+", "")) - 0:
+            return "phone" if (len(digits) >= 10 and digits[:2] in ("01", "20") or len(digits) >= 11) else "pin"
+        return "name"
+
+    def patient_details(self, pin: str) -> dict:
+        """The patient's record and a short history, for the card under the picker."""
+        conn = db.get_connection()
+        try:
+            p = conn.execute("SELECT pin, name, COALESCE(name_ar,'') name_ar, COALESCE(phone,'') phone, "
+                             "COALESCE(district,'') district FROM clinical_patients WHERE pin = ?", (pin,)).fetchone()
+            if not p:
+                return {}
+            v = conn.execute("SELECT COUNT(*) n, MAX(visit_date) last, COALESCE(SUM(remaining_amount),0) rem "
+                             "FROM clinical_visits WHERE patient_pin = ?", (pin,)).fetchone()
+            r = conn.execute("SELECT COUNT(*) FROM hc_requests WHERE patient_pin = ? AND status IN ('received','arranging')",
+                             (pin,)).fetchone()[0]
+            return {**dict(p), "visits": v["n"], "last": v["last"] or "", "unpaid": v["rem"], "open_requests": r}
+        finally:
+            conn.close()
+
+    def _lookup(self) -> None:
+        """Fetch the patient from the database as soon as a PIN, mobile or name that matches is typed or picked."""
+        text = self.patient.currentText().strip()
+        if not text:
+            self.patient_card.hide()
+            return
+        pin = self.find_patient(text)
+        if pin:
+            d = self.patient_details(pin)
+            if d:
+                i = self.patient.findData(pin)
+                if i >= 0 and self.patient.currentIndex() != i:
+                    self.patient.blockSignals(True)
+                    self.patient.setCurrentIndex(i)
+                    self.patient.blockSignals(False)
+                if d["phone"] and not self.phone.text().strip():
+                    self.phone.setText(d["phone"])           # contact number comes from the record
+                if d["name"] and not self.caller.text().strip():
+                    self.caller.setText(d["name"])
+                bits = [d["name"] + (f"  /  {d['name_ar']}" if d["name_ar"] else ""), f"{i18n.tr('Hospital PIN')}: {d['pin']}",
+                        f"{i18n.tr('Mobile')}: {d['phone'] or '—'}", f"{i18n.tr('District')}: {d['district'] or '—'}",
+                        f"{i18n.tr('Visits')}: {d['visits']}" + (f" ({i18n.tr('Last visit')}: {d['last'][:10]})" if d["last"] else ""),
+                        f"{i18n.tr('Open requests')}: {d['open_requests']}"]
+                if d["unpaid"]:
+                    bits.append(f"{i18n.tr('Unpaid (EGP)')}: {data.money(d['unpaid'])}")
+                if str(d["pin"]).upper().startswith("WA-"):
+                    bits.append(i18n.tr("Temporary PIN: the hospital PIN is needed before a visit can be marked Done."))
+                self.patient_card.setText("\n".join(bits))
+                self.patient_card.show()
+                return
+        kind = self._looks_like(text)
+        if kind == "phone" or (kind == "pin" and len(text) >= 7):
+            self.patient_card.setText(i18n.tr("No registered patient has this PIN or mobile number. Click New patient to register "
+                                              "them; what you typed is filled in."))
+            self.patient_card.show()
+        else:
+            self.patient_card.hide()
+
     def _submit(self, to_arrangement: bool) -> None:
         pin = self._patient_pin()
         if not pin:
@@ -393,12 +474,18 @@ class RequestsScreen(Screen):
         for w in (self.caller, self.phone, self.notes, self.discount_reason):
             w.clear()
         self.discount.setValue(0)
+        self.patient_card.hide()
         self.urgent.setChecked(False)
         self.date.setDate(QDate.currentDate())
         self._load_tariff()
 
     def _new_patient(self) -> None:
-        dlg = PatientDialog(self)
+        typed = self.patient.currentText().strip()
+        prefill = {}
+        if typed and not self.find_patient(typed):
+            kind = self._looks_like(typed)
+            prefill = {"phone": typed} if kind == "phone" else ({"pin": typed} if kind == "pin" else {"name": typed})
+        dlg = PatientDialog(self, prefill=prefill)
         if dlg.exec():
             self._reload_patients()
             for i in range(self.patient.count()):

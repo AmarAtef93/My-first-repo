@@ -225,7 +225,7 @@ class MainWindow(QMainWindow):
         self.details = DetailPanel()     # patient / clinician / service / receipt / request details (click any of them)
         body.addWidget(self.details)
         cl.addLayout(body, 1)
-        BUS.entity_requested.connect(self.details.show_entity)
+        BUS.entity_requested.connect(self.details.request)
         # privacy cover after inactivity
         self.cover = PrivacyCover(self.centralWidget())
         self._last_activity = time.monotonic()

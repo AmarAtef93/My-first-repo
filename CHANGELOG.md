@@ -2,6 +2,16 @@
 
 ## [Unreleased] — branch `hardening/phase1`
 
+### Arrangement, patients and route map (2026-11-18)
+- **Fix**: clicking a clinician (or any name) inside the details panel's own tables crashed the app; the panel now updates after the click finishes.
+- **Visit time**: requests have an optional visit time (edit dialog, "Set date" with time, schedules); shown in Arrangement, Completed and the details panel.
+- **Edit request**: enter the hospital PIN (replaces a temporary `WA-` PIN everywhere), correct the English/Arabic name, or merge the patient into a registered one ("Merge with a registered patient…", or type a PIN that already exists); backup and audit as in the merge hub.
+- **Names**: type a name in English or Arabic and the other box fills in (dictionary of common Egyptian names plus letter rules; hand-typed text is never overwritten). Works in New patient and Edit request.
+- **New request**: typing or picking a PIN, mobile number or name fetches the patient (name, Arabic name, PIN, mobile, district, visits, last visit, unpaid, open requests) and fills the phone and caller; an unknown PIN/mobile pre-fills New patient.
+- **Multi-visit schedule**: "Schedule visits…" in Arrangement creates one request per visit (every N days or chosen weekdays, optional time, clinician, amount), linked as "1/5, 2/5…"; each visit is marked Done on its own. The details panel lists the whole schedule.
+- **Route map**: choose the procedure (from the SOP) for every visit or per stop, or custom minutes; optional hospital preparation and documentation; start time; clock times at each stop, time at visits, whole-trip time and return time, in the table, on the map and in the PDF/Excel.
+- Lookup indexes on receipt, request id and clinician. `docs/NOT_DONE_ITEMS.md` lists the improvement recommendations that are still open.
+
 ### Data protection and leakage prevention (Settings & Tools > Privacy, administrators)
 - **Export guard**: every Excel, PDF, CSV export and print asks for confirmation first ("patient data is leaving the app") and is written to the audit log (who, what, rows, file, folder, time). The Privacy tab lists recent exports.
 - **Traceable files**: exports carry "CONFIDENTIAL ... exported by <user> on <time>" (PDF banner, Excel first row and footer, CSV first row).

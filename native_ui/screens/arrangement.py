@@ -6,7 +6,7 @@ from PySide6.QtWidgets import QComboBox, QHBoxLayout, QLabel, QLineEdit, QPushBu
 
 import db
 from .. import data
-from ..dialogs import EditRequestDialog, ask_choice, ask_date, staff_combo
+from ..dialogs import EditRequestDialog, VisitScheduleDialog, ask_choice, ask_date_time, staff_combo
 from ..widgets import Column, DataTable, card, confirm, title_row, warn
 from .base import Screen
 
@@ -66,7 +66,8 @@ class ArrangementScreen(Screen):
             Column("patient_name", "Patient", stretch=True),
             Column("service_type", "Service", 150, fmt=lambda v, r: data.service_name(v)),
             Column("staff_name", "Clinician", stretch=True, fmt=lambda v, r: v or "—"),
-            Column("scheduled_at", "Visit date", 100, fmt=lambda v, r: str(v or "")[:10] or "—"),
+            Column("scheduled_at", "Visit date", 135, fmt=lambda v, r: (str(v or "")[:10] + " " + str(r.get("scheduled_time") or "")).strip() or "—"),
+            Column("schedule_label", "Visit #", 70, "right"),
             Column("receipt_number", "Receipt #", 140,
                    fmt=lambda v, r: (v or "—") + ("  (duplicate)" if r.get("is_duplicate_receipt") else "")),
             Column("payment_method", "Payment", 80),
@@ -86,6 +87,9 @@ class ArrangementScreen(Screen):
         nd.clicked.connect(self._not_done)
         a_staff = QPushButton("Assign clinician")
         a_staff.clicked.connect(self._bulk_staff)
+        sched = QPushButton("Schedule visits…")
+        sched.setToolTip("Plan several visits for this patient at once; each is marked done on its own")
+        sched.clicked.connect(self._schedule)
         a_date = QPushButton("Set date")
         a_date.clicked.connect(self._bulk_date)
         a_pay = QPushButton("Set payment")
@@ -93,7 +97,7 @@ class ArrangementScreen(Screen):
         dele = QPushButton("Delete")
         dele.setObjectName("danger")
         dele.clicked.connect(self._delete)
-        for b in (edit, done, nd, a_staff, a_date, a_pay):
+        for b in (edit, done, nd, sched, a_staff, a_date, a_pay):
             btns.addWidget(b)
         btns.addStretch(1)
         btns.addWidget(dele)
@@ -116,6 +120,9 @@ class ArrangementScreen(Screen):
             rows = [r for r in rows if _ready(r)]
         elif preset == "legacy":
             rows = [r for r in rows if r.get("is_legacy")]
+        for r in rows:
+            n, tot = int(r.get("schedule_seq") or 0), int(r.get("schedule_total") or 0)
+            r["schedule_label"] = f"{n}/{tot}" if tot > 1 else ""
         self.table.set_rows(rows, row_color=lambda r: "#b45309" if r.get("is_duplicate_receipt") else None)
         self.count.setText(f"{len(rows)} request(s)")
 
@@ -143,6 +150,17 @@ class ArrangementScreen(Screen):
         full = db.get_request(r["id"]) or r
         full = {**r, **full}
         if EditRequestDialog(self, full).exec():
+            self.changed.emit()
+
+    def _schedule(self) -> None:
+        r = self.table.selected_row()
+        if not r:
+            warn(self, "Nothing selected", "Select a request first; its patient and service are used for the schedule.")
+            return
+        full = {**r, **(db.get_request(r["id"]) or {})}
+        dlg = VisitScheduleDialog(self, full)
+        if dlg.exec() and dlg.created:
+            self.status.emit(f"{dlg.created['count']} visit(s) scheduled")
             self.changed.emit()
 
     def _done(self) -> None:
@@ -201,9 +219,10 @@ class ArrangementScreen(Screen):
         rows = self._need_selection()
         if not rows:
             return
-        d = ask_date(self, f"Visit date for {len(rows)} request(s)")
-        if d:
-            self._bulk({"scheduled_at": d}, rows)
+        picked = ask_date_time(self, f"Visit date for {len(rows)} request(s)")
+        if picked:
+            day, hhmm = picked
+            self._bulk({"scheduled_at": day, "scheduled_time": hhmm}, rows)
 
     def _bulk_payment(self) -> None:
         rows = self._need_selection()

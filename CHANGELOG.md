@@ -2,6 +2,11 @@
 
 ## [Unreleased] — branch `hardening/phase1`
 
+### Combine same-day visits; visit type in the sub-category (2026-11-18, night)
+- **Combine same-day visits** (Completed Visits): a patient's visits of one day and one service become one visit and one request with every staff member on it (for example a morning and an evening nurse-aid shift). Backup first, audited with the old rows; amounts are added up; the visit remembers how many shifts it covers (`units`), so package counting, Extended Care shifts and care hours do not change, and the package recalculation keeps a combined visit's exact amount. "This day only" or "all such days of this patient".
+- **Clinician column** shows everyone on the visit ("Hanan Aly + Sherine Abdelrahman"), also in the Excel export.
+- **Sub-category shows the type of visit**: "Nursing Procedures · Short Nursing Visit (2 Hours) + IV Fluid Infusion Bottle", "Extended Care · Nurse aid 8h · 4-week package · 2 shifts".
+
 ### Service sub-categories and Extended Care (2026-11-18, night)
 - **Sub-categories from "Home Care 2026 Price list.xlsx"**: all 162 codes carry their price-list category (Doctor Visits, Nursing Procedures, Wound & Ortho Care, Diagnostics & Lab, Radiology, Equipment Rental, Extended Care, Foreign Nursing, Physiotherapy, ENT & Dental) and Arabic name (`service_categories.py`, generated from the sheet; prices were checked and match the catalogue).
 - **Extended Care is its own service**: the 45 shift and multi-week package codes (local and foreign nurses, nurse aids, ICU, specialty, premium, in-hospital private care). On first start of this build the matching visits and requests move from Nursing to Extended Care, once, after an encrypted backup, with one audit event; amounts are not touched. On the live data this is 182 visits.

@@ -506,6 +506,8 @@ def init_db() -> None:
             "ALTER TABLE hc_service_catalog ADD COLUMN is_package INTEGER DEFAULT 0;",
             "ALTER TABLE hc_service_catalog ADD COLUMN package_type TEXT DEFAULT 'Single Visit';",
             "ALTER TABLE hc_service_catalog ADD COLUMN unit_rate_egp REAL DEFAULT 0;",
+            # shifts / sessions one visit row covers (2 when two same-day shifts were combined into one visit)
+            "ALTER TABLE clinical_visits ADD COLUMN units INTEGER DEFAULT 1;",
             "ALTER TABLE hc_service_catalog ADD COLUMN category TEXT DEFAULT '';",
             "ALTER TABLE hc_service_catalog ADD COLUMN arabic_name TEXT DEFAULT '';",
         ):
@@ -895,9 +897,10 @@ def sync_visit_to_request(conn: sqlite3.Connection, visit_id: int) -> str | None
             """,
             (pin, st, doc, v_date, amt, rcpt, paym, notes, pkg_id, pkg_seq, pkg_tot, pkg_amt, add_staff, now, req_id),
         )
+        units = max(1, int(v["units"] or 1)) if "units" in v.keys() else 1
         conn.execute(
-            "UPDATE hc_request_items SET unit_price = ?, line_total = ? WHERE request_id = ?",
-            (amt, amt, req_id),
+            "UPDATE hc_request_items SET qty = ?, unit_price = ?, line_total = ? WHERE request_id = ?",
+            (units, round(amt / units, 2), amt, req_id),
         )
         if not v["request_id"]:
             conn.execute("UPDATE clinical_visits SET request_id = ? WHERE id = ?", (req_id, vid))
@@ -979,7 +982,8 @@ def reconcile_multi_visit_packages(conn: sqlite3.Connection | None = None) -> di
         placeholders = ",".join("?" for _ in pkg_catalog)
         rows = conn.execute(
             f"""
-            SELECT id, patient_pin, service_code, visit_date, amount, amount_paid, remaining_amount, package_id, package_total_amount
+            SELECT id, patient_pin, service_code, visit_date, amount, amount_paid, remaining_amount, package_id, package_total_amount,
+                   MAX(1, COALESCE(units, 1)) AS units
             FROM clinical_visits
             WHERE UPPER(TRIM(service_code)) IN ({placeholders})
             ORDER BY patient_pin ASC, UPPER(TRIM(service_code)) ASC, visit_date ASC, id ASC
@@ -998,17 +1002,24 @@ def reconcile_multi_visit_packages(conn: sqlite3.Connection | None = None) -> di
                 if inc_visits <= 1 or default_pkg_price <= 0:
                     continue
                 short_code = scode.replace("-", "")
-                for idx, v in enumerate(vlist):
-                    pkg_num = (idx // inc_visits) + 1
-                    seq = (idx % inc_visits) + 1
+                slot = 0                       # shifts counted so far; a combined visit (units = 2) takes 2 slots
+                for v in vlist:
+                    units = max(1, int(v["units"] or 1))
+                    first, last = slot, slot + units - 1
+                    slot += units
+                    pkg_num = (first // inc_visits) + 1
+                    seq = (last % inc_visits) + 1 if last // inc_visits == first // inc_visits else inc_visits
                     pkg_id = f"PKG-{pin}-{short_code}-{pkg_num:02d}"
                     existing_pkg_amt = float(v["package_total_amount"] or 0.0) if "package_total_amount" in v.keys() else 0.0
                     pkg_price = existing_pkg_amt if existing_pkg_amt > 0 else default_pkg_price
                     unit_amt = round(pkg_price / inc_visits, 2)
-                    if seq == inc_visits:
-                        visit_amt = round(pkg_price - unit_amt * (inc_visits - 1), 2)
-                    else:
-                        visit_amt = unit_amt
+                    visit_amt = 0.0
+                    for s in range(first, last + 1):
+                        s_seq = (s % inc_visits) + 1
+                        visit_amt += round(pkg_price - unit_amt * (inc_visits - 1), 2) if s_seq == inc_visits else unit_amt
+                    visit_amt = round(visit_amt, 2)
+                    if units > 1:              # a combined visit keeps the exact sum of the visits it replaced
+                        visit_amt = round(float(v["amount"] or 0.0), 2) or visit_amt
                     paid = float(v["amount_paid"] or 0.0)
                     # A visit that was already settled stays settled: splitting a package price into per-visit amounts
                     # leaves a few piasters of rounding on the last visit, which must not show up as an unpaid balance.

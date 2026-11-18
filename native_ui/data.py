@@ -89,14 +89,33 @@ def category_of(code: str) -> str:
     return service_categories.category_name(code)
 
 
-def service_detail(code: str) -> str:
-    """Sub-category, plus what an Extended Care item is ('Extended Care · Nurse aid 8h · 4-week package')."""
+def visit_type(code: str) -> str:
+    """Short name of what was done ('Short Nursing Visit (2 Hours) + IV Fluid Infusion Bottle')."""
+    from sgh_master_catalog import SGH_2026_PRICE_LIST_BY_CODE as cat
+    import re
+    names = []
+    for c in service_categories.split_codes(code):
+        item = cat.get(c)
+        n = str((item or {}).get("smart_name") or (item or {}).get("name") or c)
+        n = re.sub(r"^\s*home\s*care\s+", "", n, flags=re.I)
+        n = re.sub(r"\s*•\s*\d+\s+(Visits|Shifts|Days) Included", "", n)
+        names.append(n.strip())
+    return " + ".join(names)
+
+
+def service_detail(code: str, units: int = 1) -> str:
+    """Sub-category and the type of visit: 'Nursing Procedures · Short Nursing Visit (2 Hours)',
+    'Extended Care · Nurse aid 8h · 4-week package · 2 shifts'."""
     cat = service_categories.category_name(code)
     ext = service_categories.extended_info(code)
+    many = f"{units} shifts" if ext and units > 1 else (f"x{units}" if units > 1 else "")
+    bits: tuple[str, ...]
     if ext:
-        return "  ·  ".join(b for b in (cat, ext["label"], ext["plan"], ext["origin"] if ext["origin"] == "Foreign" else "",
-                                        ext["setting"] if ext["setting"] != "Home" else "") if b)
-    return cat
+        bits = (cat, ext["label"], ext["plan"], ext["origin"] if ext["origin"] == "Foreign" else "",
+                ext["setting"] if ext["setting"] != "Home" else "", many)
+    else:
+        bits = (cat, visit_type(code), many)
+    return "  ·  ".join(b for b in bits if b)
 
 
 def categories_for(service_type: str) -> list[tuple[str, str]]:
@@ -111,7 +130,7 @@ def requests(status: str, service_type: str = "", search: str = "", limit: int =
     for r in rows:
         code = r.get("main_service_code") or ""
         r["category"] = service_categories.category_name(code)
-        r["service_detail"] = service_detail(code)
+        r["service_detail"] = service_detail(code, int(r.get("visit_units") or 1))
     return rows
 
 

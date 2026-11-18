@@ -462,7 +462,8 @@ def list_requests(
                (SELECT count(*) FROM hc_request_items WHERE request_id = r.id) AS items_count,
                COALESCE(NULLIF((SELECT cv.service_code FROM clinical_visits cv WHERE cv.id = r.visit_id), ''),
                         (SELECT i.service_code FROM hc_request_items i WHERE i.request_id = r.id ORDER BY i.id LIMIT 1),
-                        '') AS main_service_code
+                        '') AS main_service_code,
+               COALESCE((SELECT MAX(1, COALESCE(cv.units, 1)) FROM clinical_visits cv WHERE cv.id = r.visit_id), 1) AS visit_units
         FROM hc_requests r
         LEFT JOIN clinical_patients p ON r.patient_pin = p.pin
         LEFT JOIN hc_staff_master s ON r.assigned_staff_id = s.id

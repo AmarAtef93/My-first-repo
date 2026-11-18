@@ -14,6 +14,13 @@ from ..widgets import Column, DataTable, card, info, title_row, warn
 from .base import Screen
 
 
+def _all_staff(name: object, row: dict) -> str:
+    """The clinician plus everyone else on the visit ('Hanan Aly + Sherine Abdelrahman')."""
+    names = [str(name)] if name else []
+    names += [str(s.get("name") or s.get("id")) for s in row.get("additional_staff_list") or [] if s]
+    return " + ".join(dict.fromkeys(names)) or "—"
+
+
 class CompletedScreen(Screen):
     def __init__(self) -> None:
         super().__init__()
@@ -21,7 +28,11 @@ class CompletedScreen(Screen):
         root.setContentsMargins(20, 16, 20, 12)
         self.export_btn = QPushButton("Export to Excel")
         self.export_btn.clicked.connect(self._export)
-        root.addLayout(title_row("Completed Visits", self.export_btn))
+        self.combine_btn = QPushButton("Combine same-day visits")
+        self.combine_btn.setToolTip("Make one visit (one request, every staff member on it) of a patient's visits of the "
+                                    "same day and service")
+        self.combine_btn.clicked.connect(self.combine_same_day)
+        root.addLayout(title_row("Completed Visits", self.combine_btn, self.export_btn))
 
         self.tabs = QTabBar()
         self.tabs.addTab("All")
@@ -51,7 +62,7 @@ class CompletedScreen(Screen):
             Column("patient_name", "Patient", stretch=True),
             Column("service_type", "Service", 150, fmt=lambda v, r: data.service_name(v)),
             Column("service_detail", "Sub-category", 190, fmt=lambda v, r: v or "—"),
-            Column("staff_name", "Clinician", stretch=True, fmt=lambda v, r: v or "—"),
+            Column("staff_name", "Clinician", stretch=True, fmt=lambda v, r: _all_staff(v, r)),
             Column("receipt_number", "Receipt #", 140, fmt=lambda v, r: v or "—"),
             Column("payment_method", "Payment", 80),
             Column("total_amount", "Amount", 90, "right", fmt=lambda v, r: data.money(v)),
@@ -71,6 +82,48 @@ class CompletedScreen(Screen):
         total = sum(float(r.get("total_amount") or 0) for r in rows)
         self.summary.setText(f"{len(rows)} visit(s)  ·  {data.money(total)} EGP")
         self._rows = rows
+
+    def combine_same_day(self, *_: object, choice: str | None = None) -> None:
+        """Combine the selected patient's visits of the same day (or of every such day) into one visit each."""
+        import visit_combine
+        from ..dialogs import ask_choice
+        from ..widgets import BUS, confirm
+        r = self.table.selected_row()
+        if not r:
+            info(self, "Combine same-day visits", "Select a visit of the patient first.")
+            return
+        pin, day = str(r.get("patient_pin") or ""), str(r.get("scheduled_at") or "")[:10]
+        groups = visit_combine.same_day_groups(pin)
+        if not groups:
+            info(self, "Combine same-day visits", "This patient has no day with two visits of the same service.")
+            return
+        today = [g for g in groups if g["visit_date"] == day]
+        options = []
+        for g in today:
+            options.append((i18n.tr(f"This day only: {day} ({len(g['visit_ids'])} visits: {' + '.join(g['staff'])})"), "day"))
+        options.append((i18n.tr(f"All {len(groups)} day(s) of this patient with two or more visits"), "all"))
+        if choice is None:
+            choice = ask_choice(self, "Combine same-day visits", i18n.tr(
+                f"{r.get('patient_name') or pin}: the visits of one day become one visit and one request with every "
+                "staff member on it. Amounts are added up and package shifts still count. A backup is made first."),
+                options)
+            if not choice or not confirm(self, "Combine same-day visits",
+                                         "Combine these visits now? The extra visit rows are removed (the audit log "
+                                         "keeps them).", "Combine"):
+                return
+        try:
+            if choice == "day" and today:
+                res = visit_combine.combine_visits(today[0]["visit_ids"])
+                msg = f"Combined {len(res['removed_visits']) + 1} visits of {day} into one ({res['units']} shift(s))."
+            else:
+                res = visit_combine.combine_all_same_day(pin)
+                msg = f"Combined the visits of {res['days']} day(s); {res['removed']} extra visit row(s) removed."
+        except ValueError as exc:
+            warn(self, "Combine same-day visits", str(exc))
+            return
+        BUS.data_changed.emit()
+        self.refresh()
+        self.status.emit(msg)
 
     def _export(self) -> None:
         rows = getattr(self, "_rows", [])
@@ -102,7 +155,7 @@ class CompletedScreen(Screen):
                 ws.append(privacy.mask_row_values(heads, [
                     r["id"], str(r.get("scheduled_at") or "")[:10], r.get("patient_pin"),
                     r.get("patient_name") or "", data.service_name(r.get("service_type", "")),
-                    r.get("staff_name") or "", r.get("receipt_number") or "", r.get("payment_method") or "",
+                    _all_staff(r.get("staff_name"), r), r.get("receipt_number") or "", r.get("payment_method") or "",
                     float(r.get("total_amount") or 0), r.get("not_done_reason") or ""]))
             for col, width in zip("ABCDEFGHIJ", (14, 12, 12, 32, 18, 28, 16, 12, 14, 28)):
                 ws.column_dimensions[col].width = width

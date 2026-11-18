@@ -478,7 +478,7 @@ def get_extended_summary(conn: sqlite3.Connection | None = None, date_from: str 
                    COALESCE(v.service_code, '') AS service_code, COALESCE(v.amount, 0) AS amount,
                    COALESCE(v.amount_paid, 0) AS paid, COALESCE(v.remaining_amount, 0) AS remaining,
                    COALESCE(v.package_id, '') AS package_id, COALESCE(v.package_seq, 0) AS package_seq,
-                   COALESCE(v.package_total_sessions, 0) AS package_total
+                   COALESCE(v.package_total_sessions, 0) AS package_total, MAX(1, COALESCE(v.units, 1)) AS units
             FROM clinical_visits v LEFT JOIN clinical_patients p ON p.pin = v.patient_pin
             WHERE 1=1{extra} ORDER BY v.visit_date""", params).fetchall()
     finally:
@@ -491,8 +491,9 @@ def get_extended_summary(conn: sqlite3.Connection | None = None, date_from: str 
     for r in rows:
         info = sc.extended_info(r["service_code"]) or {"label": "Other", "plan": "", "hours": 0, "origin": "Local",
                                                        "setting": "Home", "role": "Other", "code": r["service_code"]}
-        hours = int(info["hours"] or 0)
-        totals["shifts"] += 1
+        units = int(r["units"] or 1)
+        hours = int(info["hours"] or 0) * units
+        totals["shifts"] += units
         totals["hours"] += hours
         totals["amount"] += float(r["amount"])
         totals["paid"] += float(r["paid"])
@@ -502,14 +503,14 @@ def get_extended_summary(conn: sqlite3.Connection | None = None, date_from: str 
         it = items.setdefault(info["code"], {"code": info["code"], "item": info["label"], "plan": info["plan"],
                                              "origin": info["origin"], "setting": info["setting"], "shifts": 0,
                                              "hours": 0, "patients": set(), "amount": 0.0})
-        it["shifts"] += 1
+        it["shifts"] += units
         it["hours"] += hours
         it["patients"].add(r["patient_pin"])
         it["amount"] += float(r["amount"])
         pt = patients.setdefault(r["patient_pin"], {"patient_pin": r["patient_pin"], "patient_name": r["patient_name"],
                                                     "shifts": 0, "hours": 0, "amount": 0.0, "remaining": 0.0,
                                                     "first": r["visit_date"], "last": r["visit_date"], "items": set()})
-        pt["shifts"] += 1
+        pt["shifts"] += units
         pt["hours"] += hours
         pt["amount"] += float(r["amount"])
         pt["remaining"] += float(r["remaining"])

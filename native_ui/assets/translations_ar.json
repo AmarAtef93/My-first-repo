@@ -142,6 +142,9 @@
   "Collapse or expand the side panel (Ctrl+B)": "طيّ اللوحة الجانبية أو توسيعها (Ctrl+B)",
   "Collapse the side panel (Ctrl+B)": "طيّ اللوحة الجانبية (Ctrl+B)",
   "Collection rate": "نسبة التحصيل",
+  "Combine": "دمج",
+  "Combine same-day visits": "دمج زيارات نفس اليوم",
+  "Combine these visits now? The extra visit rows are removed (the audit log keeps them).": "دمج هذه الزيارات الآن؟ ستُحذف صفوف الزيارات الزائدة (ويحتفظ بها سجل التدقيق).",
   "Command": "أمر",
   "Commands": "الأوامر",
   "Company": "شركة",
@@ -336,6 +339,7 @@
   "Louran": "لوران",
   "Louran Hospital Hub": "مركز مستشفى لوران",
   "Make a backup now": "خذ نسخة احتياطية الآن",
+  "Make one visit (one request, every staff member on it) of a patient's visits of the same day and service": "اجعل زيارات المريض في نفس اليوم ولنفس الخدمة زيارة واحدة (طلب واحد يضم كل أفراد الطاقم)",
   "Mandara": "المندرة",
   "Mansheya": "المنشية",
   "Mark done": "تحديد كمكتمل",
@@ -676,6 +680,7 @@
   "Select a row first.": "اختر صفًا أولًا.",
   "Select a stop in the list first.": "حدّد محطة في القائمة أولًا.",
   "Select a visit first.": "اختر زيارة أولًا.",
+  "Select a visit of the patient first.": "اختر زيارة للمريض أولاً.",
   "Select one or more requests in the queue.": "اختر طلبًا واحدًا أو أكثر من القائمة.",
   "Select one or more rows first.": "اختر صفًا واحدًا أو أكثر أولًا.",
   "Select patients": "اختر مرضى",
@@ -772,6 +777,7 @@
   "This backup needs its passphrase:": "هذه النسخة تحتاج إلى عبارة المرور:",
   "This month": "هذا الشهر",
   "This month by service": "هذا الشهر حسب الخدمة",
+  "This patient has no day with two visits of the same service.": "لا يوجد يوم لهذا المريض به زيارتان لنفس الخدمة.",
   "This patient with a registered patient": "هذا المريض مع مريض مسجّل",
   "This receipt number is used by more than one patient": "رقم الإيصال هذا مستخدم لأكثر من مريض",
   "This request is already completed and linked to a visit.": "هذا الطلب مكتمل ومرتبط بزيارة بالفعل.",
@@ -1325,6 +1331,30 @@
   [
    "Premium nurse {}h",
    "ممرض مميز {} ساعة"
+  ],
+  [
+   "This day only: {} ({} visits: {})",
+   "هذا اليوم فقط: {} ({} زيارة: {})"
+  ],
+  [
+   "All {} day(s) of this patient with two or more visits",
+   "كل الأيام ({}) لهذا المريض التي بها زيارتان أو أكثر"
+  ],
+  [
+   "{}: the visits of one day become one visit and one request with every staff member on it. Amounts are added up and package shifts still count. A backup is made first.",
+   "{}: تصبح زيارات اليوم الواحد زيارة واحدة وطلباً واحداً يضم كل أفراد الطاقم. تُجمع المبالغ وتظل ورديات الباقة محسوبة. تُؤخذ نسخة احتياطية أولاً."
+  ],
+  [
+   "Combined {} visits of {} into one ({} shift(s)).",
+   "تم دمج {} زيارة بتاريخ {} في زيارة واحدة ({} وردية)."
+  ],
+  [
+   "Combined the visits of {} day(s); {} extra visit row(s) removed.",
+   "تم دمج زيارات {} يوم؛ وحُذف {} صف زيارة زائد."
+  ],
+  [
+   "{} shifts",
+   "{} وردية"
   ]
  ],
  "pathway_descriptions": {

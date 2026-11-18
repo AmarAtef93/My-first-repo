@@ -2747,6 +2747,51 @@ class NativeUiTests(unittest.TestCase):
         self.assertNotIn("WA-MRG-B", {p["pin"] for p in screen._all})
         screen.search.setText("")
 
+    def test_04z_combine_same_day_visits(self) -> None:
+        """Two same-day shifts become one visit + one request with both staff; money and shift count unchanged."""
+        import db_core
+        import visit_combine
+        conn = db_core.get_connection()
+        with conn:
+            conn.execute("INSERT OR IGNORE INTO clinical_patients (pin, name) VALUES ('CMB-1', 'Zz Combine Patient')")
+            for day, staff in (("2026-11-01", "101017"), ("2026-11-01", "101038"), ("2026-11-02", "101017")):
+                cur = conn.execute(
+                    "INSERT INTO clinical_visits (patient_pin, doctor_id, visit_date, next_visit_date, notes, created_at, "
+                    "service_type, service_code, service_name, amount, amount_paid, remaining_amount, receipt_number) "
+                    "VALUES ('CMB-1', ?, ?, '', '', 0, 'extended', 'EGHOC-0062', 'Nurse aid', 855.71, 855.71, 0, "
+                    "'Inpatient Bill')", (staff, day))
+                db_core.sync_visit_to_request(conn, cur.lastrowid)
+            before = conn.execute("SELECT COUNT(*), SUM(amount) FROM clinical_visits WHERE patient_pin = 'CMB-1'").fetchone()
+        conn.close()
+        groups = visit_combine.same_day_groups("CMB-1")
+        self.assertEqual([g["visit_date"] for g in groups], ["2026-11-01"])
+        res = visit_combine.combine_visits(groups[0]["visit_ids"])
+        self.assertEqual(res["units"], 2)
+        self.assertEqual(res["staff"], ["101038"])
+        self.assertTrue(res["backup"])
+        db_core.reconcile_multi_visit_packages()
+        conn = db_core.get_connection()
+        try:
+            after = conn.execute("SELECT COUNT(*), ROUND(SUM(amount), 2), SUM(units) FROM clinical_visits "
+                                 "WHERE patient_pin = 'CMB-1'").fetchone()
+            self.assertEqual(after[0], 2)
+            self.assertAlmostEqual(after[1], round(before[1], 2), places=2)
+            self.assertEqual(after[2], 3)
+            self.assertEqual(conn.execute("SELECT COUNT(*) FROM hc_requests WHERE patient_pin = 'CMB-1'").fetchone()[0], 2)
+            qty = conn.execute("SELECT qty FROM hc_request_items WHERE request_id = ?", (res["request_id"],)).fetchone()[0]
+            self.assertEqual(qty, 2)
+        finally:
+            conn.close()
+        with self.assertRaises(ValueError):
+            visit_combine.combine_visits([res["visit_id"]])
+        rows = [r for r in data.requests("done", "extended", "CMB-1") if r["id"] == res["request_id"]]
+        self.assertEqual([s["id"] for s in rows[0]["additional_staff_list"]], ["101038"])
+        self.assertIn("2 shifts", rows[0]["service_detail"])
+        self.assertIn("Nurse aid 8h", rows[0]["service_detail"])
+        self.assertEqual(data.service_detail("EGHOC-0089 + EGHOC-0103"),
+                         "Nursing Procedures  ·  Short Nursing Visit (2 Hours) + IV Fluid Infusion Bottle")
+        self.assertEqual(visit_combine.same_day_groups("CMB-1"), [])
+
     def test_05_no_web_stack_in_native_entry(self) -> None:
         # The native entry point must not import the web server or webview.
         import ast

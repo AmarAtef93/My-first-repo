@@ -40,11 +40,11 @@ DEFAULT_NOT_DONE_REASONS = [
 
 DEFAULT_STARRED_SERVICES = {
     "physio": ["EGHOC-0127", "EGHOC-0128", "EGHOC-0129"],
-    "nursing": ["EGHOC-0089", "EGHOC-0008", "EGHOC-0028", "EGHOC-0009", "EGHOC-0085"],
+    "nursing": ["EGHOC-0089", "EGHOC-0008", "EGHOC-0028", "EGHOC-0009"],
+    "extended": ["EGHOC-0093", "EGHOC-0083", "EGHOC-0085", "EGHOC-0051", "EGHOC-0059"],
     "doctor": ["EGHOC-0017", "EGHOC-0024", "EGHOC-0026", "EGHOC-0164"],
     "lab": ["EGHOC-0046", "EGHOC-0001", "EGHOC-0045", "EGHOC-0003"],
     "radiology": ["EGHOC-0155", "EGHOC-0154", "EGHOC-0133", "EGHOC-0136", "EGHOC-0002"],
-    "emergency": ["EGHOC-0049", "EGHOC-0050"],
 }
 
 DEFAULT_BUNDLES = {
@@ -459,7 +459,10 @@ def list_requests(
                p.district AS patient_district,
                s.name AS staff_name,
                s.position AS staff_position,
-               (SELECT count(*) FROM hc_request_items WHERE request_id = r.id) AS items_count
+               (SELECT count(*) FROM hc_request_items WHERE request_id = r.id) AS items_count,
+               COALESCE(NULLIF((SELECT cv.service_code FROM clinical_visits cv WHERE cv.id = r.visit_id), ''),
+                        (SELECT i.service_code FROM hc_request_items i WHERE i.request_id = r.id ORDER BY i.id LIMIT 1),
+                        '') AS main_service_code
         FROM hc_requests r
         LEFT JOIN clinical_patients p ON r.patient_pin = p.pin
         LEFT JOIN hc_staff_master s ON r.assigned_staff_id = s.id
@@ -881,7 +884,9 @@ def get_service_prelist(service_type: str = "") -> dict[str, Any]:
     starred_codes = {r[0] for r in conn.execute(q_starred, p_starred).fetchall()}
 
     # 2. Catalog services
-    q_cat = "SELECT code, name, cash_26, international_26, service_type, smart_name, included_visits, is_package, package_type, unit_rate_egp FROM hc_service_catalog WHERE 1=1"
+    q_cat = ("SELECT code, name, cash_26, international_26, service_type, smart_name, included_visits, is_package, "
+             "package_type, unit_rate_egp, COALESCE(category, '') AS category, COALESCE(arabic_name, '') AS arabic_name "
+             "FROM hc_service_catalog WHERE 1=1")
     p_cat: list[Any] = []
     if st and st != "all":
         q_cat += " AND service_type = ?"

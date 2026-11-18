@@ -418,7 +418,7 @@ class MapCanvas(QWidget):
             self.update()
 
 
-_SERVICE_PATHWAY = {"nursing": "routine_visit", "physio": "physiotherapy", "doctor": "doctor_visit", "lab": "lab_sampling",
+_SERVICE_PATHWAY = {"nursing": "routine_visit", "extended": "routine_visit", "physio": "physiotherapy", "doctor": "doctor_visit", "lab": "lab_sampling",
                     "emergency": "emergency_transfer"}
 
 

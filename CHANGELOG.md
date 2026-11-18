@@ -2,6 +2,13 @@
 
 ## [Unreleased] — branch `hardening/phase1`
 
+### Service sub-categories and Extended Care (2026-11-18, night)
+- **Sub-categories from "Home Care 2026 Price list.xlsx"**: all 162 codes carry their price-list category (Doctor Visits, Nursing Procedures, Wound & Ortho Care, Diagnostics & Lab, Radiology, Equipment Rental, Extended Care, Foreign Nursing, Physiotherapy, ENT & Dental) and Arabic name (`service_categories.py`, generated from the sheet; prices were checked and match the catalogue).
+- **Extended Care is its own service**: the 45 shift and multi-week package codes (local and foreign nurses, nurse aids, ICU, specialty, premium, in-hospital private care). On first start of this build the matching visits and requests move from Nursing to Extended Care, once, after an encrypted backup, with one audit event; amounts are not touched. On the live data this is 182 visits.
+- **Dashboard**: "By sub-category" and "Extended care" breakdowns (shifts, care hours, patients, packages still running, billed / unpaid, a line per item and per patient); the Extended care tab opens by itself when the service filter is Extended Care.
+- **Visits and requests**: "Sub-category" column in Completed Visits (Extended Care shows role, hours and package); new-request tariff can be filtered by sub-category and searched by Arabic name; nurses are offered first for Extended Care visits.
+- **Safety**: start-up no longer deletes visits of a service the running build does not know (an older copy would otherwise have removed every Extended Care visit).
+
 ### Open items closed (2026-11-18, evening)
 - **Arabic staff names**: all 566 staff got a suggested Arabic name (larger name dictionary, "Abdel…/El…" handling, doubled letters); typed names are never changed; "Fill missing Arabic names" in the Staff directory.
 - **Receipt rule in the database**: triggers refuse a receipt number that already belongs to another patient (blank and "Inpatient Bill" exempt), so no screen, import or script can break it.

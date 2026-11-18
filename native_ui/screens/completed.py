@@ -50,6 +50,7 @@ class CompletedScreen(Screen):
             Column("scheduled_at", "Visit date", 135, fmt=lambda v, r: (str(v or "")[:10] + " " + str(r.get("scheduled_time") or "")).strip() or "—"),
             Column("patient_name", "Patient", stretch=True),
             Column("service_type", "Service", 150, fmt=lambda v, r: data.service_name(v)),
+            Column("service_detail", "Sub-category", 190, fmt=lambda v, r: v or "—"),
             Column("staff_name", "Clinician", stretch=True, fmt=lambda v, r: v or "—"),
             Column("receipt_number", "Receipt #", 140, fmt=lambda v, r: v or "—"),
             Column("payment_method", "Payment", 80),

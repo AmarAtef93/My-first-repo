@@ -10,9 +10,12 @@ from __future__ import annotations
 from typing import Any
 
 import db
+import service_categories
 from db_visits import HOMECARE_SERVICES
 
-SERVICE_ORDER = ["physio", "nursing", "doctor", "lab", "radiology", "emergency"]
+SERVICE_ORDER = ["physio", "nursing", "extended", "doctor", "lab", "radiology", "emergency"]
+# Staff whose own service also covers another one (shift nurses and nurse aids come from Nursing)
+STAFF_POOL = {"extended": ("extended", "nursing")}
 PAYMENT_METHODS = ["Cash", "Visa", "Insurance", "Company", "Transfer", "OFFLINE-VERIFIED"]
 CHANNELS = ["Call Center", "Phone", "Walk-in", "WhatsApp", "Doctor Referral", "Email"]
 
@@ -73,15 +76,43 @@ def staff_for_picker(service_type: str = "") -> list[dict[str, Any]]:
     """Every staff member for a clinician drop-down: the people of the visit's own service first, then everyone else
     (each marked with their service), so nobody is missing when the roster does not match the service."""
     everyone = staff("")
-    mine = [r for r in everyone if r["service_type"] == service_type] if service_type else everyone
+    pool = STAFF_POOL.get(service_type, (service_type,))
+    mine = [r for r in everyone if r["service_type"] in pool] if service_type else everyone
     others = [r for r in everyone if r not in mine]
     for r in others:
         r["other_service"] = True
     return mine + others
 
 
+def category_of(code: str) -> str:
+    """The price-list sub-category of a service code ('' when unknown)."""
+    return service_categories.category_name(code)
+
+
+def service_detail(code: str) -> str:
+    """Sub-category, plus what an Extended Care item is ('Extended Care · Nurse aid 8h · 4-week package')."""
+    cat = service_categories.category_name(code)
+    ext = service_categories.extended_info(code)
+    if ext:
+        return "  ·  ".join(b for b in (cat, ext["label"], ext["plan"], ext["origin"] if ext["origin"] == "Foreign" else "",
+                                        ext["setting"] if ext["setting"] != "Home" else "") if b)
+    return cat
+
+
+def categories_for(service_type: str) -> list[tuple[str, str]]:
+    """(key, name) of the price-list sub-categories that have codes in one service, in price-list order."""
+    keys = {r["category"] for r in _rows("SELECT DISTINCT COALESCE(category, '') AS category FROM hc_service_catalog "
+                                         "WHERE service_type = ?", (service_type,)) if r["category"]}
+    return [(k, n) for k, n, _a, _d in service_categories.CATEGORIES if k in keys]
+
+
 def requests(status: str, service_type: str = "", search: str = "", limit: int = 2000) -> list[dict[str, Any]]:
-    return db.list_requests(status=status, service_type=service_type or None, search=search or None, limit=limit)
+    rows = db.list_requests(status=status, service_type=service_type or None, search=search or None, limit=limit)
+    for r in rows:
+        code = r.get("main_service_code") or ""
+        r["category"] = service_categories.category_name(code)
+        r["service_detail"] = service_detail(code)
+    return rows
 
 
 def prelist(service_type: str) -> list[dict[str, Any]]:

@@ -124,7 +124,13 @@ class RequestsScreen(Screen):
         self.filter = QLineEdit()
         self.filter.setPlaceholderText("Filter services by code or name")
         self.filter.textChanged.connect(self._apply_filter)
-        lay.addWidget(self.filter)
+        self.category = QComboBox()
+        self.category.setToolTip("Price-list sub-category")
+        self.category.currentIndexChanged.connect(self._apply_filter)
+        frow = QHBoxLayout()
+        frow.addWidget(self.filter, 1)
+        frow.addWidget(self.category)
+        lay.addLayout(frow)
         self.tariff = QTableWidget(0, len(_TARIFF_COLS))
         self.tariff.setHorizontalHeaderLabels(_TARIFF_COLS)
         self.tariff.verticalHeader().setVisible(False)
@@ -281,7 +287,15 @@ class RequestsScreen(Screen):
         self.queue.set_rows(rows, row_color=lambda r: "#c0392b" if r.get("priority") == "urgent" else None)
 
     def _load_tariff(self) -> None:
-        self._tariff = data.prelist(self.service.currentData() or "physio")
+        svc = self.service.currentData() or "physio"
+        self._tariff = data.prelist(svc)
+        self.category.blockSignals(True)
+        self.category.clear()
+        self.category.addItem("All sub-categories", "")
+        for key, cat_name in data.categories_for(svc):
+            self.category.addItem(cat_name, key)
+        self.category.setVisible(self.category.count() > 2)
+        self.category.blockSignals(False)
         self._building = True
         self.tariff.setRowCount(len(self._tariff))
         for r, s in enumerate(self._tariff):
@@ -291,7 +305,8 @@ class RequestsScreen(Screen):
             self.tariff.setItem(r, 0, chk)
             code = QTableWidgetItem(str(s["code"]))
             name = QTableWidgetItem(str(s.get("smart_name") or s.get("name") or ""))
-            name.setToolTip(name.text())
+            tip = [name.text(), data.category_of(str(s["code"])), str(s.get("arabic_name") or "")]
+            name.setToolTip("\n".join(t for t in tip if t))
             price = QTableWidgetItem(data.money(s.get("cash_26")))
             price.setTextAlignment(Qt.AlignRight | Qt.AlignVCenter)
             for it in (code, name, price):
@@ -313,9 +328,12 @@ class RequestsScreen(Screen):
 
     def _apply_filter(self) -> None:
         needle = self.filter.text().strip().casefold()
+        cat = self.category.currentData() or ""
         for r in range(self.tariff.rowCount()):
-            hay = f"{self.tariff.item(r, 1).text()} {self.tariff.item(r, 2).text()}".casefold()
-            self.tariff.setRowHidden(r, bool(needle) and needle not in hay)
+            s = self._tariff[r] if r < len(self._tariff) else {}
+            hay = f"{self.tariff.item(r, 1).text()} {self.tariff.item(r, 2).text()} {s.get('arabic_name') or ''}".casefold()
+            hide = (bool(needle) and needle not in hay) or (bool(cat) and s.get("category") != cat)
+            self.tariff.setRowHidden(r, hide)
 
     def _selected_items(self) -> list[dict]:
         items = []

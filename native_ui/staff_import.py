@@ -34,6 +34,7 @@ _HEADER_ALIASES = {
 }
 _SERVICE_WORDS = {
     "nursing": ("nursing", "nurse", "nurses", "تمريض", "ممرض", "ممرضة"),
+    "extended": ("extended", "extended care", "shift nursing", "nurse aid", "رعاية ممتدة", "الرعاية الممتدة"),
     "physio": ("physio", "physiotherapy", "physical therapy", "pt", "علاج طبيعي", "physical"),
     "doctor": ("doctor", "doctors", "physician", "physician visits", "medical", "طبيب", "أطباء"),
     "lab": ("lab", "laboratory", "diagnostics", "lab & diagnostics", "معمل", "تحاليل"),

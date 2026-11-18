@@ -159,3 +159,9 @@ ensure_physio_seeded(force_reset=False)
 seed_default_request_tables()
 backfill_legacy_visits_to_requests()
 reconcile_multi_visit_packages()
+try:                                    # Extended Care becomes its own service (once, backup first)
+    import service_categories as _service_categories
+    _service_categories.migrate_extended_service()
+except Exception as _exc:               # never block start-up; it is retried on the next start
+    import logging as _logging
+    _logging.getLogger(__name__).warning("Extended Care migration not done: %s", _exc)

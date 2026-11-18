@@ -38,6 +38,19 @@ HOMECARE_SERVICES: dict[str, dict[str, Any]] = {
         "preset_chips": ["+ Wound Dressing", "+ IV Infusion", "+ Vital Signs", "+ Catheter Care"],
         "color": "#10a0d8",
     },
+    "extended": {
+        "id": "extended",
+        "name": "Extended Care (Shifts & Packages)",
+        "short_name": "Extended Care",
+        "icon": "🛏️",
+        "doctor_label": "Shift Nurse / Nurse Aid",
+        "doctor_plural": "Shift Nurses & Nurse Aids",
+        "session_label": "Extended Care Shift",
+        "default_target": 28,
+        "default_interval_days": 1,
+        "preset_chips": ["+ Nurse 12H Shift", "+ Nurse Aid 8H", "+ 24H Care", "+ 4-Week Package"],
+        "color": "#0d9488",
+    },
     "doctor": {
         "id": "doctor",
         "name": "Home Physician Visits",
@@ -188,8 +201,9 @@ def ensure_physio_seeded(force_reset: bool = False, service_type: str | None = N
         # Always keep 2026 Price List catalog and Master Staff table populated
         conn.executemany(
             """INSERT OR REPLACE INTO hc_service_catalog
-               (code, name, cash_26, international_26, service_type, smart_name, included_visits, is_package, package_type, unit_rate_egp)
-               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+               (code, name, cash_26, international_26, service_type, smart_name, included_visits, is_package, package_type,
+                unit_rate_egp, category, arabic_name)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
             [
                 (
                     str(item["code"]),
@@ -202,6 +216,8 @@ def ensure_physio_seeded(force_reset: bool = False, service_type: str | None = N
                     1 if item.get("is_package") else 0,
                     str(item.get("package_type") or "Single Visit"),
                     float(item.get("unit_rate_egp") or item.get("cash_26") or 0),
+                    str(item.get("category") or ""),
+                    str(item.get("arabic_name") or ""),
                 )
                 for item in SGH_2026_PRICE_LIST
             ],
@@ -239,10 +255,10 @@ def ensure_physio_seeded(force_reset: bool = False, service_type: str | None = N
                 if force_reset:
                     conn.execute("DELETE FROM clinical_settings;")
 
-        # Clean up any deprecated service types removed from HOMECARE_SERVICES
+        # Visits of a service this build does not know are never deleted (a newer build may have added the service,
+        # e.g. Extended Care); only stale roster rows and targets are tidied.
         active_keys = tuple(HOMECARE_SERVICES.keys())
         placeholders = ",".join("?" for _ in active_keys)
-        conn.execute(f"DELETE FROM clinical_visits WHERE service_type NOT IN ({placeholders})", active_keys)
         conn.execute(f"DELETE FROM clinical_staff WHERE service_type NOT IN ({placeholders})", active_keys)
         conn.execute(f"DELETE FROM homecare_patient_targets WHERE service_type NOT IN ({placeholders})", active_keys)
 

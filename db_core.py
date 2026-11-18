@@ -506,6 +506,8 @@ def init_db() -> None:
             "ALTER TABLE hc_service_catalog ADD COLUMN is_package INTEGER DEFAULT 0;",
             "ALTER TABLE hc_service_catalog ADD COLUMN package_type TEXT DEFAULT 'Single Visit';",
             "ALTER TABLE hc_service_catalog ADD COLUMN unit_rate_egp REAL DEFAULT 0;",
+            "ALTER TABLE hc_service_catalog ADD COLUMN category TEXT DEFAULT '';",
+            "ALTER TABLE hc_service_catalog ADD COLUMN arabic_name TEXT DEFAULT '';",
         ):
             try:
                 conn.execute(col_ddl)

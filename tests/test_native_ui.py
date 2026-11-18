@@ -2760,6 +2760,71 @@ class NativeUiTests(unittest.TestCase):
                 imported.add(node.module.split(".")[0])
         self.assertTrue(imported.isdisjoint({"webview", "uvicorn", "starlette", "web_app"}), imported)
 
+    def test_04y_extended_care_service_and_sub_categories(self) -> None:
+        """Shift / package nursing moves to Extended Care (backup + audit, money unchanged); sub-categories everywhere."""
+        import db_core
+        import reports_queries
+        import service_categories as sc
+        self.assertEqual(len(sc.PRICE_LIST_2026), 162)
+        self.assertEqual(len(sc.EXTENDED_CODES), 45)
+        self.assertEqual(sc.category_name("EGHOC-0089 + EGHOC-0103"), "Nursing Procedures")
+        self.assertTrue(sc.is_extended_code("EGHOC-0062"))
+        self.assertFalse(sc.is_extended_code("EGHOC-0062 + EGHOC-0097"))
+        info = sc.extended_info("EGHOC-0062")
+        self.assertEqual((info["role"], info["hours"], info["weeks"], info["shifts"]), ("Nurse aid", 8, 4, 28))
+        self.assertEqual(sc.extended_info("EGHOC-0094")["origin"], "Foreign")
+        self.assertEqual(sc.extended_info("EGHOC-0109")["setting"], "In hospital")
+        conn = db_core.get_connection()
+        with conn:
+            conn.execute("INSERT OR IGNORE INTO clinical_patients (pin, name) VALUES ('EXT-1', 'Zz Extended Patient')")
+            for code, amount in (("EGHOC-0093", 2320), ("EGHOC-0093", 2320), ("EGHOC-0089", 1090)):
+                conn.execute("INSERT INTO clinical_visits (patient_pin, doctor_id, visit_date, next_visit_date, notes, "
+                             "created_at, service_type, service_code, service_name, amount, amount_paid, remaining_amount) "
+                             "VALUES ('EXT-1', '101017', '2026-11-10', '', '', 0, 'nursing', ?, 'x', ?, ?, 0)",
+                             (code, amount, amount))
+            conn.execute("DELETE FROM clinical_settings WHERE key = 'svc_extended_v1'")
+            before = conn.execute("SELECT COUNT(*), SUM(amount) FROM clinical_visits").fetchone()
+        conn.close()
+        backups = len(db.list_database_backups())
+        res = sc.migrate_extended_service()
+        self.assertGreaterEqual(res["visits"], 2)
+        self.assertTrue(res["backup"])
+        self.assertEqual(len(db.list_database_backups()), backups + 1)
+        self.assertTrue(sc.migrate_extended_service()["skipped"])
+        conn = db_core.get_connection()
+        try:
+            self.assertEqual(tuple(conn.execute("SELECT COUNT(*), SUM(amount) FROM clinical_visits").fetchone()), tuple(before))
+            got = dict(conn.execute("SELECT service_code, service_type FROM clinical_visits WHERE patient_pin = 'EXT-1'").fetchall())
+            self.assertEqual(got, {"EGHOC-0093": "extended", "EGHOC-0089": "nursing"})
+            self.assertEqual(conn.execute("SELECT service_type FROM hc_service_catalog WHERE code = 'EGHOC-0049'").fetchone()[0],
+                             "extended")
+        finally:
+            conn.close()
+        ext = reports_queries.get_extended_summary(date_from="2026-11-10", date_to="2026-11-10")
+        self.assertGreaterEqual(ext["totals"]["shifts"], 2)
+        self.assertGreaterEqual(ext["totals"]["hours"], 24)
+        cats = reports_queries.get_category_summary(date_from="2026-11-10", date_to="2026-11-10")
+        self.assertIn(("extended", "Extended Care"), {(c["service_type"], c["category"]) for c in cats})
+        self.assertIn("extended", dict(data.services()))
+        self.assertEqual(data.staff_for_picker("extended")[0]["service_type"] in ("extended", "nursing"), True)
+        # the Dashboard shows the Extended care tab and opens it when the service filter is Extended Care
+        win = MainWindow()
+        dash = next(s for k, _l, s in win.screens if k == "dashboard")
+        dash.period.setCurrentIndex(dash.period.findData("all"))
+        dash.service.setCurrentIndex(dash.service.findData("extended"))
+        idx = dash.break_tabs.indexOf(dash.ext_summary.parentWidget())
+        self.assertEqual(dash.break_tabs.currentIndex(), idx)
+        self.assertGreaterEqual(dash.ext_items.table.rowCount(), 1)
+        dash.service.setCurrentIndex(dash.service.findData("physio"))
+        self.assertFalse(dash.break_tabs.isTabVisible(idx))
+        req = next(s for k, _l, s in win.screens if k == "requests")
+        req.prefill_service("lab")
+        self.assertIn("radiology", [req.category.itemData(i) for i in range(req.category.count())])
+        req.category.setCurrentIndex(req.category.findData("radiology"))
+        shown = [req._tariff[r]["category"] for r in range(req.tariff.rowCount()) if not req.tariff.isRowHidden(r)]
+        self.assertTrue(shown and set(shown) == {"radiology"})
+        win.close()
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

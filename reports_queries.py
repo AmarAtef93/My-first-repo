@@ -426,6 +426,115 @@ def get_not_done_summary(conn: sqlite3.Connection | None = None, date_from: str 
             conn.close()
 
 
+def get_category_summary(conn: sqlite3.Connection | None = None, date_from: str = "", date_to: str = "",
+                         service_type: str = "", staff_id: str = "") -> list[dict[str, Any]]:
+    """Visits per service and price-list sub-category (from the visit's service code) in a period."""
+    import service_categories as sc
+    owns = conn is None
+    if owns:
+        conn = db_core.get_connection()
+    try:
+        extra, params = _visit_filters(date_from, date_to, service_type, staff_id)
+        rows = conn.execute(f"""
+            SELECT v.service_type, COALESCE(v.service_code, '') AS service_code, v.patient_pin,
+                   COALESCE(v.amount, 0) AS amount, COALESCE(v.remaining_amount, 0) AS remaining
+            FROM clinical_visits v WHERE 1=1{extra}""", params).fetchall()
+    finally:
+        if owns:
+            conn.close()
+    groups: dict[tuple[str, str], dict[str, Any]] = {}
+    order = {k: i for i, (k, *_r) in enumerate(sc.CATEGORIES)}
+    for r in rows:
+        key = sc.category_key(r["service_code"])
+        g = groups.setdefault((r["service_type"], key), {
+            "service_type": r["service_type"], "category_key": key,
+            "category": sc.CATEGORY_NAMES.get(key, "Not in price list"), "visits": 0, "patients": set(),
+            "total_amount": 0.0, "total_remaining": 0.0})
+        g["visits"] += 1
+        g["patients"].add(r["patient_pin"])
+        g["total_amount"] += float(r["amount"] or 0)
+        g["total_remaining"] += float(r["remaining"] or 0)
+    out = []
+    for g in groups.values():
+        g["patients"] = len(g["patients"])
+        g["total_amount"] = round(g["total_amount"], 2)
+        g["total_remaining"] = round(g["total_remaining"], 2)
+        out.append(g)
+    out.sort(key=lambda g: (-g["total_amount"], order.get(g["category_key"], 99)))
+    return out
+
+
+def get_extended_summary(conn: sqlite3.Connection | None = None, date_from: str = "", date_to: str = "",
+                         staff_id: str = "") -> dict[str, Any]:
+    """Extended Care in a period: shifts, care hours, patients, packages, and a line per item (role, hours, plan)."""
+    import service_categories as sc
+    owns = conn is None
+    if owns:
+        conn = db_core.get_connection()
+    try:
+        extra, params = _visit_filters(date_from, date_to, sc.EXTENDED, staff_id)
+        rows = conn.execute(f"""
+            SELECT v.id, v.patient_pin, COALESCE(p.name, v.patient_pin) AS patient_name, v.visit_date,
+                   COALESCE(v.service_code, '') AS service_code, COALESCE(v.amount, 0) AS amount,
+                   COALESCE(v.amount_paid, 0) AS paid, COALESCE(v.remaining_amount, 0) AS remaining,
+                   COALESCE(v.package_id, '') AS package_id, COALESCE(v.package_seq, 0) AS package_seq,
+                   COALESCE(v.package_total_sessions, 0) AS package_total
+            FROM clinical_visits v LEFT JOIN clinical_patients p ON p.pin = v.patient_pin
+            WHERE 1=1{extra} ORDER BY v.visit_date""", params).fetchall()
+    finally:
+        if owns:
+            conn.close()
+    items: dict[str, dict[str, Any]] = {}
+    patients: dict[str, dict[str, Any]] = {}
+    packages: dict[str, dict[str, Any]] = {}
+    totals = {"shifts": 0, "hours": 0, "amount": 0.0, "paid": 0.0, "remaining": 0.0, "foreign": 0, "in_hospital": 0}
+    for r in rows:
+        info = sc.extended_info(r["service_code"]) or {"label": "Other", "plan": "", "hours": 0, "origin": "Local",
+                                                       "setting": "Home", "role": "Other", "code": r["service_code"]}
+        hours = int(info["hours"] or 0)
+        totals["shifts"] += 1
+        totals["hours"] += hours
+        totals["amount"] += float(r["amount"])
+        totals["paid"] += float(r["paid"])
+        totals["remaining"] += float(r["remaining"])
+        totals["foreign"] += info["origin"] == "Foreign"
+        totals["in_hospital"] += info["setting"] == "In hospital"
+        it = items.setdefault(info["code"], {"code": info["code"], "item": info["label"], "plan": info["plan"],
+                                             "origin": info["origin"], "setting": info["setting"], "shifts": 0,
+                                             "hours": 0, "patients": set(), "amount": 0.0})
+        it["shifts"] += 1
+        it["hours"] += hours
+        it["patients"].add(r["patient_pin"])
+        it["amount"] += float(r["amount"])
+        pt = patients.setdefault(r["patient_pin"], {"patient_pin": r["patient_pin"], "patient_name": r["patient_name"],
+                                                    "shifts": 0, "hours": 0, "amount": 0.0, "remaining": 0.0,
+                                                    "first": r["visit_date"], "last": r["visit_date"], "items": set()})
+        pt["shifts"] += 1
+        pt["hours"] += hours
+        pt["amount"] += float(r["amount"])
+        pt["remaining"] += float(r["remaining"])
+        pt["last"] = max(pt["last"] or "", r["visit_date"] or "")
+        pt["items"].add(info["label"])
+        if r["package_id"] and int(r["package_total"] or 0) > 1:
+            pk = packages.setdefault(r["package_id"], {"total": int(r["package_total"]), "done": 0})
+            pk["done"] = max(pk["done"], int(r["package_seq"] or 0))
+    for it in items.values():
+        it["patients"] = len(it["patients"])
+        it["amount"] = round(it["amount"], 2)
+    for pt in patients.values():
+        pt["items"] = ", ".join(sorted(pt["items"]))
+        pt["amount"] = round(pt["amount"], 2)
+        pt["remaining"] = round(pt["remaining"], 2)
+    for k in ("amount", "paid", "remaining"):
+        totals[k] = round(totals[k], 2)
+    totals["patients"] = len(patients)
+    totals["packages"] = len(packages)
+    totals["open_packages"] = sum(1 for p in packages.values() if p["done"] < p["total"])
+    return {"totals": totals,
+            "by_item": sorted(items.values(), key=lambda x: (-x["shifts"], x["item"])),
+            "by_patient": sorted(patients.values(), key=lambda x: (-x["shifts"], str(x["patient_name"]).casefold()))}
+
+
 def get_top_patients(conn: sqlite3.Connection | None = None, date_from: str = "", date_to: str = "",
                      service_type: str = "", staff_id: str = "", limit: int = 10) -> list[dict[str, Any]]:
     """Patients with the most billed amount in a period."""

@@ -517,6 +517,12 @@ SGH_2026_PRICE_LIST_BY_CODE: dict[str, dict[str, Any]] = {
     for code, name, cash_26, intl_26, svc_type in _RAW_2026_PRICE_LIST
 }
 
+# Sub-category, Arabic name and the Extended Care service from 'Home Care 2026 Price list.xlsx'
+from service_categories import catalogue_fields as _catalogue_fields  # noqa: E402
+
+for _item in SGH_2026_PRICE_LIST_BY_CODE.values():
+    _item.update(_catalogue_fields(_item["code"], _item["service_type"]))
+
 SGH_2026_PRICE_LIST: list[dict[str, Any]] = sorted(
     SGH_2026_PRICE_LIST_BY_CODE.values(),
     key=lambda x: x["code"],

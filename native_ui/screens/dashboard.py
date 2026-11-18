@@ -17,7 +17,7 @@ import datetime
 
 from PySide6.QtCore import QDate, QLocale, Qt, QTimer, Signal
 from PySide6.QtWidgets import (
-    QButtonGroup, QComboBox, QCompleter, QDateEdit, QHBoxLayout, QLabel, QPushButton, QTabWidget, QVBoxLayout,
+    QButtonGroup, QComboBox, QCompleter, QDateEdit, QHBoxLayout, QLabel, QPushButton, QTabWidget, QVBoxLayout, QWidget,
 )
 
 import db_core
@@ -398,7 +398,16 @@ class DashboardScreen(Screen):
             Column("visits", "Visits", 60, "right"),
             Column("total_paid", "Paid", 100, "right", fmt=lambda v, r: data.money(v)),
         ], "No visits in this period.")
+        self.by_category = DataTable([
+            Column("category", "Sub-category", stretch=True),
+            Column("service_type", "Service", 110, fmt=lambda v, r: data.service_name(v)),
+            Column("visits", "Visits", 60, "right"),
+            Column("patients", "Patients", 65, "right"),
+            Column("total_amount", "Billed", 100, "right", fmt=lambda v, r: data.money(v)),
+        ], "No visits in this period.")
         self.break_tabs.addTab(self.revenue, "By service")
+        self.break_tabs.addTab(self.by_category, "By sub-category")
+        self.break_tabs.addTab(self._extended_tab(), "Extended care")
         self.break_tabs.addTab(self.by_clinician, "By clinician")
         self.not_done = DataTable([
             Column("reason", "Reason", stretch=True, fmt=lambda v, r: v),
@@ -410,6 +419,40 @@ class DashboardScreen(Screen):
         self.break_tabs.addTab(self.not_done, "Not done")
         lay.addWidget(self.break_tabs, 1)
         return box
+
+    def _extended_tab(self) -> QWidget:
+        """Extended Care (shift and package nursing) on its own: totals, each item, each patient."""
+        w = QWidget()
+        lay = QVBoxLayout(w)
+        lay.setContentsMargins(0, 6, 0, 0)
+        self.ext_summary = QLabel("")
+        self.ext_summary.setWordWrap(True)
+        self.ext_summary.setStyleSheet("background:#f0fdfa; border:1px solid #99f6e4; border-radius:6px; padding:6px 8px;")
+        lay.addWidget(self.ext_summary)
+        self.ext_items = DataTable([
+            Column("item", "Item", stretch=True),
+            Column("plan", "Plan", 110),
+            Column("shifts", "Shifts", 55, "right"),
+            Column("hours", "Hours", 60, "right"),
+            Column("patients", "Patients", 65, "right"),
+            Column("amount", "Billed", 95, "right", fmt=lambda v, r: data.money(v)),
+        ], "No Extended Care shifts in this period.")
+        self.ext_patients = DataTable([
+            Column("patient_name", "Patient", stretch=True),
+            Column("items", "Care", 150),
+            Column("shifts", "Shifts", 55, "right"),
+            Column("last", "Last shift", 90, fmt=lambda v, r: str(v or "")[:10]),
+            Column("remaining", "Unpaid", 85, "right", fmt=lambda v, r: data.money(v)),
+        ], "No Extended Care patients in this period.")
+        self.ext_patients.table.doubleClicked.connect(self._open_ext_patient)
+        lay.addWidget(self.ext_items, 1)
+        lay.addWidget(self.ext_patients, 1)
+        return w
+
+    def _open_ext_patient(self) -> None:
+        r = self.ext_patients.selected_row()
+        if r:
+            self.navigate.emit("patients", r["patient_pin"])
 
     # ---- data ---------------------------------------------------------------------------
     CACHE_SECONDS = 30
@@ -429,8 +472,9 @@ class DashboardScreen(Screen):
         cache = getattr(self, "_cache", {})
         hit = cache.get(key)
         if hit and _time.monotonic() - hit[0] < self.CACHE_SECONDS:
-            (counts, overdue, nearing, schedule, summary, unpaid, trend, clinicians, not_done) = hit[1]
+            (counts, overdue, nearing, schedule, summary, unpaid, trend, clinicians, not_done, cats, ext) = hit[1]
             self._apply(f, counts, overdue, nearing, schedule, summary, unpaid, trend, clinicians, not_done)
+            self._apply_categories(f, cats, ext)
             return
         conn = db_core.get_connection()
         try:
@@ -444,10 +488,33 @@ class DashboardScreen(Screen):
             clinicians = reports_queries.get_clinician_summary(conn=conn, date_from=f["date_from"],
                                                                date_to=f["date_to"], **q)
             not_done = reports_queries.get_not_done_summary(conn=conn, date_from=f["date_from"], date_to=f["date_to"], **q)
+            cats = reports_queries.get_category_summary(conn=conn, date_from=f["date_from"], date_to=f["date_to"], **q)
+            ext = reports_queries.get_extended_summary(conn=conn, date_from=f["date_from"], date_to=f["date_to"],
+                                                       staff_id=f["staff_id"])
         finally:
             conn.close()
-        self._cache = {key: (_time.monotonic(), (counts, overdue, nearing, schedule, summary, unpaid, trend, clinicians, not_done))}
+        self._cache = {key: (_time.monotonic(), (counts, overdue, nearing, schedule, summary, unpaid, trend, clinicians,
+                                                 not_done, cats, ext))}
         self._apply(f, counts, overdue, nearing, schedule, summary, unpaid, trend, clinicians, not_done)
+        self._apply_categories(f, cats, ext)
+
+    def _apply_categories(self, f: dict, cats: list, ext: dict) -> None:
+        """The sub-category breakdown and the Extended Care tab (hidden when another service is filtered)."""
+        self.by_category.set_rows(cats)
+        t = ext["totals"]
+        self.ext_summary.setText(
+            f"{t['shifts']} shift(s)  ·  {t['hours']:,} care hours  ·  {t['patients']} patient(s)  ·  "
+            f"{t['packages']} package(s), {t['open_packages']} still running  ·  billed {data.money(t['amount'])} EGP, "
+            f"unpaid {data.money(t['remaining'])} EGP")
+        self.ext_items.set_rows(ext["by_item"])
+        self.ext_patients.set_rows(ext["by_patient"])
+        idx = self.break_tabs.indexOf(self.ext_summary.parentWidget())
+        svc = f["service_type"]
+        self.break_tabs.setTabVisible(idx, svc in ("", "extended"))
+        self.break_tabs.setTabText(idx, f"Extended care ({t['shifts']})")
+        if svc == "extended" and getattr(self, "_last_service", None) != "extended":
+            self.break_tabs.setCurrentIndex(idx)
+        self._last_service = svc
 
     def _apply(self, f, counts, overdue, nearing, schedule, summary, unpaid, trend, clinicians, not_done) -> None:
         """Show one set of dashboard numbers (fresh or from the cache)."""

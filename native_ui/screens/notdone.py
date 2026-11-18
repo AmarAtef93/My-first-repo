@@ -7,7 +7,7 @@ import os
 
 from PySide6.QtCore import QStandardPaths
 from PySide6.QtWidgets import (
-    QComboBox, QFileDialog, QHBoxLayout, QLabel, QLineEdit, QPushButton, QTabBar, QTabWidget, QVBoxLayout,
+    QComboBox, QFileDialog, QHBoxLayout, QLineEdit, QPushButton, QTabBar, QTabWidget, QVBoxLayout,
 )
 
 import db

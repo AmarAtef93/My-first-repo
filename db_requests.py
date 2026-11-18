@@ -8,7 +8,7 @@ from typing import Any
 
 import db_core
 from db_core import get_connection, is_receipt_conflict
-from db_visits import DEFAULT_SGH_CODE_BY_SERVICE, HOMECARE_SERVICES, ensure_physio_seeded, check_duplicate_receipt
+from db_visits import DEFAULT_SGH_CODE_BY_SERVICE, HOMECARE_SERVICES, check_duplicate_receipt
 
 # ==============================================================================================
 # HOME CARE REQUEST WORKFLOW ENGINE (TAB 1: REQUESTS RECEIVED, TAB 2: ONGOING ARRANGEMENT)
@@ -586,7 +586,7 @@ def transition_request_status(
             assigned_staff = str(data.get("assigned_staff_id") or req["assigned_staff_id"]).strip()
             scheduled_at = str(data.get("scheduled_at") or req["scheduled_at"]).strip()
             notes = str(data.get("notes") or req["notes"]).strip()
-            user_note = str(data.get("user_note") or f"Transferred to Ongoing Arrangement").strip()
+            user_note = str(data.get("user_note") or "Transferred to Ongoing Arrangement").strip()
 
             conn.execute("""
                 UPDATE hc_requests
@@ -735,7 +735,7 @@ def transition_request_status(
 
             event_msg = f"Completed & marked Done. Linked to Visit #{linked_visit_id} (Receipt #{receipt_number})."
             if is_duplicate:
-                event_msg += f" [Warning: Duplicate receipt used on other records]"
+                event_msg += " [Warning: Duplicate receipt used on other records]"
 
             conn.execute("""
                 INSERT INTO hc_request_events (request_id, event_type, from_status, to_status, user_note, created_at, created_str, user_id, record_type, action)

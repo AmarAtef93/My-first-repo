@@ -115,7 +115,6 @@ def daily_schedule(date_iso: str) -> Report:
 
 def revenue(date_from: str, date_to: str, service_type: str = "") -> Report:
     """Rich revenue report: headline numbers, service / payment / clinician / patient breakdowns and the trend."""
-    import datetime
     q = {"date_from": date_from, "date_to": date_to, "service_type": service_type}
     rev = reports_queries.get_revenue_summary(**q)
     trend = reports_queries.get_visit_trend(**q)

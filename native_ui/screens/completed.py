@@ -6,10 +6,9 @@ import os
 
 from PySide6.QtCore import QStandardPaths
 from PySide6.QtWidgets import (
-    QComboBox, QFileDialog, QHBoxLayout, QLabel, QLineEdit, QPushButton, QTabBar, QVBoxLayout,
+    QFileDialog, QHBoxLayout, QLabel, QLineEdit, QPushButton, QTabBar, QVBoxLayout,
 )
 
-import db
 from .. import data, i18n, privacy
 from ..widgets import Column, DataTable, card, info, title_row, warn
 from .base import Screen

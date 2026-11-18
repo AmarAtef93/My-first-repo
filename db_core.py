@@ -1,6 +1,5 @@
 """Core SQLite connection, schema initialization, stats, and backup utilities."""
 
-import datetime
 import hashlib
 import json
 import os

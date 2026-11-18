@@ -18,7 +18,7 @@ from PySide6.QtWidgets import (
 )
 
 import alexandria_router
-from .. import data, geo, i18n, reporting, sop, tiles
+from .. import geo, i18n, reporting, sop, tiles
 from ..widgets import Column, DataTable, card, kpi, warn
 from .base import Screen
 from .reports import export_report

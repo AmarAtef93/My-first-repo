@@ -893,7 +893,7 @@ class NativeUiTests(unittest.TestCase):
 
     def test_04c_backup_then_restore_round_trip_with_and_without_passphrase(self) -> None:
         from PySide6.QtWidgets import QInputDialog
-        from native_ui.screens import tools as tools_mod
+        from native_ui.screens import backups_tab as tools_mod   # the Backup tab lives in its own module
         t = self._screen("tools")
         orig_confirm, orig_input = tools_mod.confirm, QInputDialog.getText
         self.addCleanup(lambda: setattr(tools_mod, "confirm", orig_confirm))
@@ -960,10 +960,11 @@ class NativeUiTests(unittest.TestCase):
         xlsx = os.path.join(out, "visits.xlsx")
         wb.save(xlsx)
 
-        orig_confirm, orig_open = tools_mod.confirm, QFileDialog.getOpenFileName
-        self.addCleanup(lambda: setattr(tools_mod, "confirm", orig_confirm))
+        from native_ui.screens import import_tab
+        orig_confirm, orig_open = import_tab.confirm, QFileDialog.getOpenFileName
+        self.addCleanup(lambda: setattr(import_tab, "confirm", orig_confirm))
         self.addCleanup(lambda: setattr(QFileDialog, "getOpenFileName", orig_open))
-        tools_mod.confirm = lambda *a, **k: True
+        import_tab.confirm = lambda *a, **k: True
         QFileDialog.getOpenFileName = staticmethod(lambda *a, **k: (xlsx, "xlsx"))
 
         visits_before = len(db.get_connection().execute("SELECT id FROM clinical_visits").fetchall())

@@ -1,9 +1,6 @@
 """Data quality audit, duplicate detection, quick updates, and auto-clean utilities."""
 
-import datetime
-import re
 import sqlite3
-import time
 from typing import Any
 
 from db_core import (
@@ -13,7 +10,7 @@ from db_core import (
     is_receipt_conflict,
     backup_database,
 )
-from db_visits import HOMECARE_SERVICES, DEFAULT_SGH_CODE_BY_SERVICE, ensure_physio_seeded
+from db_visits import ensure_physio_seeded
 
 
 def _is_12h_shift_service(service_name: str, service_code: str = "") -> bool:

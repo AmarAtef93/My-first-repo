@@ -87,7 +87,6 @@ def read_rows(path: str) -> tuple[list[dict[str, Any]], list[str]]:
         if header is None:
             return [], ["No header row found: the sheet needs an ID column and at least one more column (for example Name)."]
         rows = []
-        excel_row = ws.max_row and 0
         rownum = 0
         for row in it:
             rownum += 1

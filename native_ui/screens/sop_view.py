@@ -9,7 +9,7 @@ from PySide6.QtWidgets import (
     QButtonGroup, QCheckBox, QComboBox, QGridLayout, QHBoxLayout, QLabel, QLineEdit, QPushButton, QVBoxLayout, QWidget,
 )
 
-from .. import data, reporting, sop
+from .. import reporting, sop
 from ..widgets import Column, DataTable, card, kpi
 from .reports import export_report
 from .base import Screen

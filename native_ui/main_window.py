@@ -209,7 +209,15 @@ class MainWindow(QMainWindow):
         self.lang_btn.setIcon(icons.icon("globe", 18, "#475569"))
         self.lang_btn.setCursor(Qt.PointingHandCursor)
         self.lang_btn.clicked.connect(self.toggle_language)
+        self.bell_btn = QPushButton("")
+        self.bell_btn.setObjectName("topbtn")
+        self.bell_btn.setIcon(icons.icon("bell", 18, "#475569"))
+        self.bell_btn.setCursor(Qt.PointingHandCursor)
+        self.bell_btn.setToolTip("Notifications: overdue visits, packages near their target, backups")
+        self.bell_btn.clicked.connect(self.show_alerts)
+        self._alerts: list = []
         tb.addWidget(self.page_title, 1)
+        tb.addWidget(self.bell_btn)
         tb.addWidget(self.search_btn)
         tb.addWidget(self.lang_btn)
 
@@ -233,6 +241,9 @@ class MainWindow(QMainWindow):
         self._idle_timer = QTimer(self)
         self._idle_timer.timeout.connect(self.check_idle)
         self._idle_timer.start(10_000)
+        self._backup_timer = QTimer(self)            # daily backup while the app stays open
+        self._backup_timer.timeout.connect(self._auto_backup)
+        self._backup_timer.start(60 * 60 * 1000)
         self._activity = _ActivityFilter(self)
         QApplication.instance().installEventFilter(self._activity)
         esc = QAction(self)
@@ -518,7 +529,67 @@ class MainWindow(QMainWindow):
         self.refresh_badges()
         i18n.apply(self)
 
+    # ---- notifications -----------------------------------------------------------------------
+    def refresh_alerts(self) -> None:
+        from . import alerts
+        try:
+            self._alerts = alerts.collect()
+        except Exception:          # the bell must never break the window
+            self._alerts = []
+        n = len(self._alerts)
+        self.bell_btn.setText(str(n) if n else "")
+        self.bell_btn.setStyleSheet("QPushButton#topbtn { color: #b91c1c; font-weight: 700; }" if n else "")
+
+    def show_alerts(self) -> None:
+        from PySide6.QtWidgets import QMenu
+        self.refresh_alerts()
+        menu = QMenu(self)
+        groups = [("overdue", "Overdue visits"), ("package", "Packages near their target"), ("backup", "Backups")]
+        if not self._alerts:
+            act = menu.addAction(i18n.tr("Nothing needs attention."))
+            act.setEnabled(False)
+        for kind, heading in groups:
+            items = [a for a in self._alerts if a.kind == kind]
+            if not items:
+                continue
+            head = menu.addAction(f"{i18n.tr(heading)}  ({len(items)})")
+            head.setEnabled(False)
+            for a in items[:8]:
+                act = menu.addAction(f"   {i18n.tr(a.title)}  —  {i18n.tr(a.detail)}")
+                act.triggered.connect(lambda _=False, a=a: self.open_alert(a))
+            if len(items) > 8:
+                more = menu.addAction("   " + i18n.tr(f"…and {len(items) - 8} more"))
+                more.triggered.connect(lambda _=False, a=items[8]: self.open_alert(a))
+            menu.addSeparator()
+        self._alert_menu = menu
+        menu.popup(self.bell_btn.mapToGlobal(self.bell_btn.rect().bottomLeft()))
+
+    def open_alert(self, alert) -> None:
+        if alert.kind == "overdue":
+            self.open_screen("arrangement", alert.target["request"])
+            self.details.show_entity("request", alert.target["request"], {})
+        elif alert.kind == "package":
+            self.open_screen("patients", alert.target["pin"])
+            self.details.show_entity("patient", "", {"patient_pin": alert.target["pin"]})
+        elif alert.kind == "backup":
+            tools = self._screen_obj("tools")
+            tools.tabs.setCurrentWidget(tools.backups)
+            self.show_screen(self._screen_index("tools"))
+
+    def _auto_backup(self) -> None:
+        """While the app stays open for days, keep a daily backup (the start-up backup only runs at launch)."""
+        from . import alerts
+        try:
+            age = alerts.backup_age_hours()
+            if age is None or age >= 24:
+                import db_core
+                db_core.backup_database(reason="auto_daily")
+                self.refresh_alerts()
+        except Exception:
+            pass
+
     def refresh_badges(self) -> None:
+        self.refresh_alerts()
         c = data.counts()
         self.nav["requests"].set_badge(f"{c['new']} New" if c["new"] else "", "blue")
         self.nav["arrangement"].set_badge(str(c["arranging"]) if c["arranging"] else "", "orange")

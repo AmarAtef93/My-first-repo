@@ -1,6 +1,5 @@
 """Home Care clinical visits, patients, staff, and Excel import/validation."""
 
-import datetime
 import json
 import os
 import re
@@ -8,7 +7,7 @@ import sqlite3
 import time
 from typing import Any
 
-from db_core import backup_database, get_connection, log_audit_event, sync_visit_to_request, is_receipt_conflict, VALIDATED_SEED_PATH, DATA_DIR, BUNDLE_DIR, BASE_DIR, BACKUPS_DIR, DB_PATH
+from db_core import backup_database, get_connection, log_audit_event, sync_visit_to_request, is_receipt_conflict, DATA_DIR, BUNDLE_DIR
 
 # ---------------- HOME CARE MULTI-SERVICE CLINICAL VISITS ENGINE (ALL 8 SERVICES) ----------------
 

@@ -5,7 +5,7 @@ import sqlite3
 import time
 from typing import Any
 
-from db_core import get_connection, hash_text
+from db_core import get_connection
 
 def save_version_checkpoint(
     procedure_name: str,

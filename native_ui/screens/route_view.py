@@ -36,7 +36,7 @@ class MapCanvas(QWidget):
 
     def __init__(self) -> None:
         super().__init__()
-        self.setMinimumHeight(260)
+        self.setMinimumHeight(340)
         self.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Expanding)
         self.setMouseTracking(True)
         self.hub: geo.Point | None = None
@@ -59,6 +59,8 @@ class MapCanvas(QWidget):
         if self.plan:
             for l in self.plan.legs:
                 pts.extend(l.coords)
+        if not self.stops:   # nothing planned yet: show the whole city so the map is never an empty box
+            pts += [(d.lat, d.lon) for d in self._districts] + [(la, lo) for la, lo, _n in alexandria_router.ALEX_CORRIDOR_WAYPOINTS]
         if not pts:
             pts = [(31.2, 29.92)]
         lats, lons = [p[0] for p in pts], [p[1] for p in pts]
@@ -110,19 +112,29 @@ class MapCanvas(QWidget):
         proj, (lat0, lat1, lon0, lon1) = self._projector()
         self._hits = []
 
-        # graticule every 0.05 degrees
+        # the part of the world that is on screen (the grid and districts follow zoom and pan, never stop at the fit area)
+        a0, a1 = proj(lat0, lon0), proj(lat1, lon1)
+        dx, dy = (a1.x() - a0.x()) or 1e-9, (a1.y() - a0.y()) or 1e-9
+        vis_lon0, vis_lon1 = (lon0 + (x - a0.x()) * (lon1 - lon0) / dx for x in (0, self.width()))
+        vis_lat0, vis_lat1 = (lat0 + (y - a0.y()) * (lat1 - lat0) / dy for y in (self.height(), 0))
+        lat0, lat1, lon0, lon1 = vis_lat0, vis_lat1, vis_lon0, vis_lon1
+
+        # graticule: 0.05 degrees, finer when zoomed in, always across the whole canvas
         grid = QPen(QColor("#dbe5f0"), 1)
         p.setPen(grid)
-        step = 0.05
+        step = 0.05 if self.zoom < 3 else (0.02 if self.zoom < 8 else 0.005)
         lat = math.floor(lat0 / step) * step
-        while lat <= lat1:
-            a, b = proj(lat, lon0), proj(lat, lon1)
-            p.drawLine(a, b)
+        n = 0
+        while lat <= lat1 and n < 200:
+            p.drawLine(QPointF(0, proj(lat, lon0).y()), QPointF(self.width(), proj(lat, lon0).y()))
             lat += step
+            n += 1
         lon = math.floor(lon0 / step) * step
-        while lon <= lon1:
-            p.drawLine(proj(lat0, lon), proj(lat1, lon))
+        n = 0
+        while lon <= lon1 and n < 200:
+            p.drawLine(QPointF(proj(lat0, lon).x(), 0), QPointF(proj(lat0, lon).x(), self.height()))
             lon += step
+            n += 1
 
         # arterial corridor for context
         path = QPainterPath()
@@ -141,7 +153,7 @@ class MapCanvas(QWidget):
         stop_keys = {s.key for s in self.stops} | ({self.hub.key} if self.hub else set())
         taken: list[QRectF] = []  # label boxes already drawn, so district names never overprint each other
         for d in self._districts:
-            if not (lat0 <= d.lat <= lat1 and lon0 <= d.lon <= lon1) or d.key in stop_keys:
+            if d.key in stop_keys:
                 continue
             pt = proj(d.lat, d.lon)
             if not self.rect().adjusted(-8, -8, 8, 8).contains(pt.toPoint()):
@@ -221,6 +233,9 @@ class MapCanvas(QWidget):
         p.drawLine(QPointF(14, y), QPointF(14 + px, y))
         p.setFont(small)
         p.drawText(QPointF(14, y - 4), f"{km:g} km")
+        hint = i18n.tr("Scroll to zoom, drag to move the map")
+        p.setPen(QColor("#94a3b8"))
+        p.drawText(QPointF(self.width() - p.fontMetrics().horizontalAdvance(hint) - 12, self.height() - 10), hint)
         p.end()
 
     @staticmethod
@@ -291,7 +306,7 @@ class MapCanvas(QWidget):
             self.setToolTip(self._name(hit[1]))
             self.setCursor(Qt.ArrowCursor)
         else:
-            self.setToolTip(i18n.tr("Scroll to zoom, drag to move the map"))
+            self.setToolTip("")
             self.setCursor(Qt.OpenHandCursor)
         if (prev is None) != (hit is None) or (prev and hit and prev[2] != hit[2]):
             self.update()

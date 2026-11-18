@@ -19,7 +19,11 @@ UninstallDisplayIcon={app}\{#MyAppExeName}
 Compression=lzma2/max
 SolidCompression=yes
 WizardStyle=modern
-PrivilegesRequired=admin
+; Per-user install by default (no administrator approval needed): the program goes to %LOCALAPPDATA%\Programs and
+; user data is in %APPDATA% anyway. Running setup as administrator, or choosing "all users" when asked,
+; installs into Program Files instead.
+PrivilegesRequired=lowest
+PrivilegesRequiredOverridesAllowed=dialog commandline
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 DisableProgramGroupPage=yes

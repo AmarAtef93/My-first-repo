@@ -31,5 +31,5 @@ C:\Antigravity\.venv\Scripts\python.exe -m unittest tests.test_portal_suite -v
 .\installer\build_installer.ps1
 ```
 - PyInstaller outputs `dist\HomeCarePortal.exe`.
-- Inno Setup (`installer\HomeCarePortal.iss`) compiles `dist\installer\HomeCarePortal_Setup_2.0.0.exe` (installs to `Program Files`, stores user data in `%APPDATA%\SaudiGermanHospital\HomeCarePortal\data`).
+- Inno Setup (`installer\HomeCarePortal.iss`) compiles `dist\installer\HomeCarePortal_Setup_2.1.0.exe` (installs for the current user without administrator approval, into `%LOCALAPPDATA%\Programs`; run it as administrator or choose "all users" to install into `Program Files`; stores user data in `%APPDATA%\SaudiGermanHospital\HomeCarePortal\data`).
 - To generate an anonymized demo database for distribution: `python scripts\build_demo_db.py`.

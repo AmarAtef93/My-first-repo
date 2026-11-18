@@ -3,6 +3,7 @@
 ## [Unreleased] — branch `hardening/phase1`
 
 ### Arrangement, patients and route map (2026-11-18)
+- **Installer** no longer asks for administrator approval: it installs for the current user (`%LOCALAPPDATA%\Programs`); "all users" (Program Files) is still available when run as administrator.
 - **Fix**: clicking a clinician (or any name) inside the details panel's own tables crashed the app; the panel now updates after the click finishes.
 - **Visit time**: requests have an optional visit time (edit dialog, "Set date" with time, schedules); shown in Arrangement, Completed and the details panel.
 - **Edit request**: enter the hospital PIN (replaces a temporary `WA-` PIN everywhere), correct the English/Arabic name, or merge the patient into a registered one ("Merge with a registered patient…", or type a PIN that already exists); backup and audit as in the merge hub.

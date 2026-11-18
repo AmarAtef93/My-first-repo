@@ -194,3 +194,32 @@ def export_xlsx(path: str) -> int:
         ws.column_dimensions[col].width = w
     wb.save(path)
     return len(rows)
+
+
+def fill_missing_arabic_names() -> dict[str, Any]:
+    """Give every staff member without an Arabic name a suggested spelling (name dictionary + letter rules).
+
+    Only empty Arabic names are filled; a name someone typed is never changed. Backup first, audited.
+    """
+    from . import translit
+    conn = db.get_connection()
+    try:
+        todo = [(str(r["id"]), str(r["name"] or "")) for r in conn.execute(
+            "SELECT id, name FROM hc_staff_master WHERE TRIM(COALESCE(arabic_name, '')) = ''")]
+    finally:
+        conn.close()
+    todo = [(sid, translit.to_arabic(name)) for sid, name in todo if name.strip()]
+    todo = [(sid, ar) for sid, ar in todo if ar]
+    if not todo:
+        return {"filled": 0, "backup": ""}
+    backup = db_core.backup_database(reason="pre_arabic_names")["filename"]
+    conn = db.get_connection()
+    try:
+        with conn:
+            conn.executemany("UPDATE hc_staff_master SET arabic_name = ? WHERE id = ? AND TRIM(COALESCE(arabic_name, '')) = ''",
+                             [(ar, sid) for sid, ar in todo])
+            db_core.log_audit_event(conn, "staff", "arabic_names", "fill", new_value={"filled": len(todo), "backup": backup},
+                                    note=f"Suggested Arabic names filled for {len(todo)} staff member(s)")
+    finally:
+        conn.close()
+    return {"filled": len(todo), "backup": backup}

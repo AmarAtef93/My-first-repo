@@ -248,6 +248,8 @@ TEMPLATES: list[tuple[str, str]] = [
     ("{}:  {} row(s)  ·  {} new  ·  {} to update  ·  {} unchanged  ·  {} skipped", "{}:  {} صف  ·  {} جديد  ·  {} للتحديث  ·  {} دون تغيير  ·  {} متخطى"),
     ("{} stop(s) loaded", "تم تحميل {} محطة"), ("{} visit(s) without a mapped district were left out", "تم استبعاد {} زيارة بلا منطقة على الخريطة"),
     ("{} visit(s) arrive more than 15 minutes after the appointment time", "{} زيارة تصل بعد موعدها بأكثر من 15 دقيقة"),
+    ("Fill a suggested Arabic name for {} staff member(s)? Names already typed are kept, and you can correct any suggestion with the Excel import. A backup is made first.", "إكمال اسم عربي مقترح لـ {} موظف؟ تبقى الأسماء المكتوبة، ويمكن تصحيح أي اقتراح عبر استيراد إكسل. تؤخذ نسخة احتياطية أولًا."),
+    ("Arabic names filled for {} staff member(s)", "تم إكمال الأسماء العربية لـ {} موظف"),
     ("week of {}  ({})", "أسبوع {}  ({})"), ("day {}  ({})", "يوم {}  ({})"), ("month {}  ({})", "شهر {}  ({})"),
     ("Last backup: {} ({}).  {} backup(s) stored.  It has been more than 2 days: back up now.", "آخر نسخة احتياطية: {} ({}).  عدد النسخ المحفوظة: {}.  مرّ أكثر من يومين: خذ نسخة الآن."),
     ("Last backup: {} ({}).  {} backup(s) stored.", "آخر نسخة احتياطية: {} ({}).  عدد النسخ المحفوظة: {}."),

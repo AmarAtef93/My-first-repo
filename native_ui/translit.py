@@ -87,6 +87,7 @@ _NAMES: list[tuple[str, str, tuple[str, ...]]] = [
     ("جبر", "Gabr", ()), ("قاسم", "Kasem", ("qasem",)), ("شيرين", "Sherin", ("shereen",)), ("النجار", "Nagar", ()),
     ("منير", "Mounir", ("monir",)), ("رحمي", "Rahmy", ()), ("نجاح", "Nagah", ()), ("أحلام", "Ahlam", ()), ("ابتهال", "Ebtehal", ()),
     ("هبة الله", "Hebatallah", ()), ("رنا", "Rana", ()), ("رضوان", "Radwan", ()), ("البنا", "Elbanna", ("banna",)),
+    ("نهال", "Nehal", ()), ("يحيى", "Yehia", ("yahia", "yahya", "yehya")), ("البربري", "Elbarbary", ("barbary",)),
     # family names / words
     ("عوض الله", "Awadallah", ("awadalla", "awdallah", "awdalla")), ("شحاتة", "Shehata", ("shehatah", "shihata")), ("خليفة", "Khalifa", ("khalefa",)),
     ("هارون", "Haroun", ("haron", "harun")), ("حمودة", "Hamouda", ("hamoda", "hamouda")), ("محجوب", "Mahgoub", ("mahgub",)),

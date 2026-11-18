@@ -657,6 +657,36 @@ def init_db() -> None:
         conn.execute("CREATE INDEX IF NOT EXISTS idx_requests_receipt ON hc_requests(receipt_number);")
         conn.execute("CREATE INDEX IF NOT EXISTS idx_requests_staff ON hc_requests(assigned_staff_id);")
 
+        # The receipt rule, enforced by the database itself (not only by the app): one receipt number may cover
+        # several services of the SAME patient, never two different patients. Blank receipts and "Inpatient Bill"
+        # labels are exempt. When a patient is merged or re-numbered, all their visits move together, so a visit
+        # sharing a receipt with the patient it is leaving (OLD.patient_pin) is not a conflict.
+        conn.execute("CREATE INDEX IF NOT EXISTS idx_visits_receipt_norm ON clinical_visits(LOWER(TRIM(receipt_number)));")
+        conn.execute("""
+            CREATE TRIGGER IF NOT EXISTS trg_receipt_one_patient_insert
+            BEFORE INSERT ON clinical_visits
+            WHEN TRIM(COALESCE(NEW.receipt_number, '')) <> '' AND LOWER(NEW.receipt_number) NOT LIKE '%inpatient%'
+             AND EXISTS (SELECT 1 FROM clinical_visits v
+                         WHERE LOWER(TRIM(v.receipt_number)) = LOWER(TRIM(NEW.receipt_number))
+                           AND v.patient_pin <> NEW.patient_pin)
+            BEGIN
+                SELECT RAISE(ABORT, 'Receipt conflict: this receipt number already belongs to another patient.');
+            END;
+        """)
+        conn.execute("""
+            CREATE TRIGGER IF NOT EXISTS trg_receipt_one_patient_update
+            BEFORE UPDATE OF receipt_number, patient_pin ON clinical_visits
+            WHEN TRIM(COALESCE(NEW.receipt_number, '')) <> '' AND LOWER(NEW.receipt_number) NOT LIKE '%inpatient%'
+             AND EXISTS (SELECT 1 FROM clinical_visits v
+                         WHERE v.id <> NEW.id
+                           AND LOWER(TRIM(v.receipt_number)) = LOWER(TRIM(NEW.receipt_number))
+                           AND v.patient_pin <> NEW.patient_pin
+                           AND v.patient_pin <> OLD.patient_pin)
+            BEGIN
+                SELECT RAISE(ABORT, 'Receipt conflict: this receipt number already belongs to another patient.');
+            END;
+        """)
+
         conn.execute("CREATE INDEX IF NOT EXISTS idx_physio_visits_pkg ON clinical_visits(package_id);")
         conn.execute("CREATE INDEX IF NOT EXISTS idx_hc_requests_pkg ON hc_requests(package_id);")
 

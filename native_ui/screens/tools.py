@@ -328,6 +328,11 @@ class StaffTab(QWidget):
         self.template_btn = QPushButton("Export staff to Excel")
         self.template_btn.setToolTip("Save the current staff list as an Excel file in the format the import expects")
         self.template_btn.clicked.connect(self._export)
+        self.arabic_btn = QPushButton("Fill missing Arabic names")
+        self.arabic_btn.setToolTip("Suggest an Arabic spelling for every staff member who has none (names typed by hand are kept)")
+        self.arabic_btn.clicked.connect(self._fill_arabic)
+        self.arabic_btn.setEnabled(can_edit)
+        bar.addWidget(self.arabic_btn)
         bar.addWidget(self.template_btn)
         bar.addWidget(self.import_btn)
         lay.addLayout(bar)
@@ -375,6 +380,18 @@ class StaffTab(QWidget):
                 and (not dept or (r["department"] or "—") == dept) and (not svc or r["service_type"] == svc)]
         self.table.set_rows(rows)
         self.count.setText(f"{len(rows)} of {len(self._all)}")
+
+    def _fill_arabic(self) -> None:
+        missing = sum(1 for r in self._all if not str(r.get("arabic_name") or "").strip())
+        if not missing:
+            info(self, "Arabic names", "Every staff member already has an Arabic name.")
+            return
+        if not confirm(self, "Arabic names", f"Fill a suggested Arabic name for {missing} staff member(s)? Names already typed are "
+                       "kept, and you can correct any suggestion with the Excel import. A backup is made first.", "Fill names"):
+            return
+        res = staff_import.fill_missing_arabic_names()
+        self.owner.status.emit(f"Arabic names filled for {res['filled']} staff member(s)")
+        self.refresh()
 
     # ---- Excel import / export ---------------------------------------------------------------
     def _export(self) -> None:

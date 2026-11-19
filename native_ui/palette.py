@@ -30,7 +30,7 @@ class _ResultDelegate(QStyledItemDelegate):
         painter.save()
         selected = bool(option.state & QStyle.State_Selected)
         if selected:
-            painter.fillRect(option.rect, QColor("#0b6ea8"))
+            painter.fillRect(option.rect, QColor("#0B6FA4"))
         elif option.state & QStyle.State_MouseOver:
             painter.fillRect(option.rect, QColor("#eef3fa"))
         text = index.data(Qt.DisplayRole) or ""
@@ -45,7 +45,7 @@ class _ResultDelegate(QStyledItemDelegate):
             small = QFont(option.font)
             small.setPointSize(max(8, option.font.pointSize() - 1))
             painter.setFont(small)
-            painter.setPen(QColor("#dbeafe" if selected else "#64748b"))
+            painter.setPen(QColor("#dbeafe" if selected else "#52606D"))
             painter.drawText(QRect(r.left(), r.top() + 20, r.width(), 18), Qt.AlignVCenter | Qt.AlignLeading, sub)
         painter.restore()
 
@@ -118,7 +118,7 @@ class Palette(QDialog):
     def _heading(self, text: str) -> None:
         it = QListWidgetItem(i18n.tr(text))
         it.setFlags(Qt.NoItemFlags)
-        it.setForeground(QColor("#64748b"))
+        it.setForeground(QColor("#52606D"))
         f = it.font()
         f.setBold(True)
         f.setPointSize(8)

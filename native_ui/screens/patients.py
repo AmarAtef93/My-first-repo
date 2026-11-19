@@ -104,7 +104,7 @@ class MergeDialog(QDialog):
     def _summary(self) -> None:
         keep = self.target_pin()
         rows = [{**r, "role": "Keep" if r["pin"] == keep else "Merge and delete"} for r in self.rows]
-        self.table.set_rows(rows, row_color=lambda r: "#15803d" if r["role"] == "Keep" else "#c0392b")
+        self.table.set_rows(rows, row_color=lambda r: "#0B7A3B" if r["role"] == "Keep" else "#c0392b")
         moved_v = sum(r["visits_count"] for r in self.rows if r["pin"] != keep)
         moved_r = sum(r["requests_count"] for r in self.rows if r["pin"] != keep)
         self.result_label.setText(i18n.tr(f"{len(self.rows) - 1} record(s) will be merged: {moved_v} visit(s) and "
@@ -207,7 +207,7 @@ class PatientsScreen(Screen):
         self.pill_clinical.setText(f"Clinical PINs: {s['clinical']}")
         self.pill_temp.setText(f"WhatsApp / temporary PINs: {s['temp_wa']}")
         self.pill_dups.setText(f"Possible duplicates: {s['potential_duplicates']}")
-        self.pill_dups.setStyleSheet("color:#c0392b; font-weight:600;" if s["potential_duplicates"] else "color:#64748b;")
+        self.pill_dups.setStyleSheet("color:#c0392b; font-weight:600;" if s["potential_duplicates"] else "color:#52606D;")
         self._filter()
 
     def _filter(self) -> None:

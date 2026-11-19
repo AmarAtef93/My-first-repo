@@ -331,24 +331,24 @@ def to_html(report: Report, with_logo: bool = True) -> str:
     parts.append(
         f"<table width='100%'><tr><td width='60'>{logo}</td>"
         f"<td><span style='font-size:13pt; font-weight:600;'>{esc(i18n.tr(HOSPITAL))}</span><br>"
-        f"<span style='color:#64748b;'>{esc(i18n.tr(DEPARTMENT))}</span></td>"
-        f"<td align='{trail}' style='color:#64748b;'>{esc(printed)} {datetime.datetime.now():%Y-%m-%d %H:%M}</td></tr></table>")
+        f"<span style='color:#52606D;'>{esc(i18n.tr(DEPARTMENT))}</span></td>"
+        f"<td align='{trail}' style='color:#52606D;'>{esc(printed)} {datetime.datetime.now():%Y-%m-%d %H:%M}</td></tr></table>")
     parts.append("<hr>")
     if report.confidential:
-        parts.append(f"<p style='color:#b91c1c; font-size:7.5pt; font-weight:600; margin:0 0 4px 0;'>{esc(privacy.notice())}</p>")
+        parts.append(f"<p style='color:#C0392B; font-size:7.5pt; font-weight:600; margin:0 0 4px 0;'>{esc(privacy.notice())}</p>")
     parts.append(f"<p style='font-size:15pt; font-weight:600; margin:6px 0 2px 0;'>{esc(report.title)}</p>")
     if report.subtitle:
-        parts.append(f"<p style='color:#64748b; margin:0 0 8px 0;'>{esc(report.subtitle)}</p>")
+        parts.append(f"<p style='color:#52606D; margin:0 0 8px 0;'>{esc(report.subtitle)}</p>")
     if report.meta:
         parts.append("<table cellspacing='0' cellpadding='3'>")
         for label, value in report.meta:
-            parts.append(f"<tr><td style='color:#64748b;'>{esc(label)}</td><td><b>{esc(str(value))}</b></td></tr>")
+            parts.append(f"<tr><td style='color:#52606D;'>{esc(label)}</td><td><b>{esc(str(value))}</b></td></tr>")
         parts.append("</table><br>")
     for sec in report.sections:
         if sec.heading:
             parts.append(f"<p style='font-size:11pt; font-weight:600; margin:10px 0 4px 0;'>{esc(sec.heading)}</p>")
         if not sec.rows:
-            parts.append(f"<p style='color:#64748b;'>{esc(i18n.tr('No data.'))}</p>")
+            parts.append(f"<p style='color:#52606D;'>{esc(i18n.tr('No data.'))}</p>")
             continue
         parts.append("<table width='100%' border='1' cellspacing='0' cellpadding='3' "
                      "style='border-color:#d9e1ec; border-collapse:collapse;'>")
@@ -366,7 +366,7 @@ def to_html(report: Report, with_logo: bool = True) -> str:
             parts.append(f"<tr>{cells}</tr>")
         parts.append("</table>")
     if report.footer:
-        parts.append(f"<p style='color:#64748b; margin-top:14px;'>{esc(report.footer)}</p>")
+        parts.append(f"<p style='color:#52606D; margin-top:14px;'>{esc(report.footer)}</p>")
     parts.append("</body></html>")
     return "".join(parts)
 

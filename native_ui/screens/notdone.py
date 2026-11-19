@@ -15,6 +15,15 @@ from .. import data, i18n, privacy
 from ..widgets import Column, DataTable, card, info, kpi, title_row, warn
 from .base import Screen
 
+# the stage a case stopped at; "arranging" and "arrangement" were both stored for the same step
+STAGES = {"new": "Intake", "received": "Intake", "arranging": "Arrangement", "arrangement": "Arrangement"}
+
+
+def stage_label(value: object) -> str:
+    v = str(value or "").strip().lower()
+    return STAGES.get(v, v.replace("_", " ").title())
+
+
 PERIODS = [("all", "All time"), ("30", "Last 30 days"), ("90", "Last 90 days"), ("year", "This year")]
 
 
@@ -35,10 +44,10 @@ class NotDoneScreen(Screen):
         root.addLayout(title_row("Not Done", self.export_btn))
 
         row = QHBoxLayout()
-        self.k_total = kpi("0", "Not-done requests", "#b91c1c", "alert")
+        self.k_total = kpi("0", "Not-done requests", "#C0392B", "alert")
         self.k_share = kpi("0%", "Share of all requests", "#b45309", "chart")
-        self.k_value = kpi("0.00", "Value not realised (EGP)", "#0369a1", "coin")
-        self.k_top = kpi("—", "Most common reason", "#475569", "report")
+        self.k_value = kpi("0.00", "Value not realised (EGP)", "#0B6FA4", "coin")
+        self.k_top = kpi("—", "Most common reason", "#52606D", "report")
         for k in (self.k_total, self.k_share, self.k_value, self.k_top):
             row.addWidget(k)
         root.addLayout(row)
@@ -70,15 +79,15 @@ class NotDoneScreen(Screen):
 
         self.views = QTabWidget()
         self.table = DataTable([
-            Column("id", "Request", 120),
+            Column("id", "Request", 150),
             Column("received_at", "Requested", 90, fmt=lambda v, r: str(v or "")[:10]),
             Column("patient_name", "Patient", stretch=True),
             Column("service_type", "Service", 170, fmt=lambda v, r: data.service_name(v)),
             Column("not_done_reason", "Reason", 230, fmt=lambda v, r: v or "—"),
-            Column("category", "Type", 110, fmt=lambda v, r: v or "—"),
-            Column("not_done_stage", "Stage", 100, fmt=lambda v, r: str(v or "").replace("_", " ").title()),
-            Column("visit_amount", "Visit amount (EGP)", 130, "right",
+            Column("visit_amount", "Visit amount (EGP)", 140, "right",
                    fmt=lambda v, r: ("≈ " if r.get("amount_estimated") else "") + data.money(v)),
+            Column("category", "Type", 110, fmt=lambda v, r: v or "—"),
+            Column("not_done_stage", "Stage", 100, fmt=lambda v, r: stage_label(v)),
             Column("not_done_note", "Note", 200, fmt=lambda v, r: v or ""),
         ], "No not-done requests for this selection.")
         self.reasons = DataTable([
@@ -250,7 +259,7 @@ class NotDoneScreen(Screen):
                 ws.append(privacy.mask_row_values(heads, [
                     r["id"], str(r.get("received_at") or "")[:10], r.get("patient_pin"), r.get("patient_name") or "",
                     data.service_name(r.get("service_type", "")), r.get("not_done_reason") or "", r.get("category") or "",
-                    str(r.get("not_done_stage") or ""), float(r.get("visit_amount") or 0)
+                    stage_label(r.get("not_done_stage")), float(r.get("visit_amount") or 0)
                     if not r.get("amount_estimated") else f"≈ {float(r.get('visit_amount') or 0):.2f}",
                     r.get("not_done_note") or ""]))
             for col, width in zip("ABCDEFGHIJ", (14, 12, 14, 30, 18, 36, 14, 14, 14, 36)):

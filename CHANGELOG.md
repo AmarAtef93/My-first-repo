@@ -2,6 +2,12 @@
 
 ## [Unreleased] — branch `hardening/phase1`
 
+### New colours and interface fixes (2026-11-19)
+- **Palette from the SGH logo**: logo blue `#10A0D8`, primary buttons `#0B6FA4`, brand green `#28A848`, success `#0B7A3B`, navy sidebar `#0B2540`, one red `#C0392B`; the old slate / sky colours were replaced in every screen (65 places).
+- **Fits a 1366-pixel screen**: Dashboard cards in two rows (queue now, then the period) and a filter summary that clips instead of widening the page; tables shrink text columns before scrolling sideways while request numbers, dates and amounts keep their width.
+- Full request numbers; the page name appears once (top bar), and an open details page names itself there ("Patient — …").
+- Sub-category no longer repeats the service; Arrangement groups clinician / date / payment under **Change…**; chart labels no longer collide (Arabic); Not Done stages read "Intake" / "Arrangement", amount next to the reason; Arabic values in the details page sit beside their label.
+
 ### Test run, interface review and fixes (2026-11-19)
 - Review report: `docs/UI_REVIEW_2026-11-19.md` (test results, 20 interface improvements, logo and colour palette proposal).
 - **Staff Arabic names no longer wiped at start-up**: the staff master file only adds new staff and fills empty fields (it used to rewrite every row, erasing Arabic names and Excel-import corrections, and to delete staff of other departments).

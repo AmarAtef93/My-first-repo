@@ -32,10 +32,10 @@ class RequestsScreen(Screen):
         root.addLayout(title_row("Requests"))
 
         kpis = QHBoxLayout()
-        self.k_pending = kpi("0", "Pending intake", "#0369a1", "requests")
-        self.k_urgent = kpi("0", "Urgent", "#b91c1c", "bell")
-        self.k_value = kpi("0.00", "Pending value (EGP)", "#15803d", "coin")
-        self.k_arr = kpi("0", "In arrangement", "#0284c7", "calendar")
+        self.k_pending = kpi("0", "Pending intake", "#0B6FA4", "requests")
+        self.k_urgent = kpi("0", "Urgent", "#C0392B", "bell")
+        self.k_value = kpi("0.00", "Pending value (EGP)", "#0B7A3B", "coin")
+        self.k_arr = kpi("0", "In arrangement", "#10A0D8", "calendar")
         for k in (self.k_pending, self.k_urgent, self.k_value, self.k_arr):
             kpis.addWidget(k)
         root.addLayout(kpis)
@@ -247,7 +247,7 @@ class RequestsScreen(Screen):
         self.open_head = self._heading("Current arrangement")
         cl.addWidget(self.open_head)
         self.open_reqs = DataTable([
-            Column("id", "Request", 120),
+            Column("id", "Request", 150),
             Column("status", "Status", 85, fmt=lambda v, r: {"new": "Queue", "received": "Queue",
                                                              "arranging": "Arranging"}.get(str(v), str(v).title())),
             Column("scheduled_at", "Visit date", 115,
@@ -304,7 +304,7 @@ class RequestsScreen(Screen):
         lay.addLayout(top)
 
         self.queue = DataTable([
-            Column("id", "Request", 120),
+            Column("id", "Request", 150),
             Column("received_at", "Received", 90, fmt=lambda v, r: str(v or "")[:10]),
             Column("patient_name", "Patient", stretch=True),
             Column("service_type", "Service", 170, fmt=lambda v, r: data.service_name(v)),
@@ -382,8 +382,8 @@ class RequestsScreen(Screen):
 
     def _set_urgent_only(self, on: bool) -> None:
         self.urgent_only = on
-        self.k_urgent.setStyleSheet("QFrame#kpiCard { border-left: 4px solid #b91c1c; background: #fef2f2; }" if on
-                                    else "QFrame#kpiCard { border-left: 4px solid #b91c1c; }")
+        self.k_urgent.setStyleSheet("QFrame#kpiCard { border-left: 4px solid #C0392B; background: #fef2f2; }" if on
+                                    else "QFrame#kpiCard { border-left: 4px solid #C0392B; }")
         self._load_queue()
 
     def _load_queue(self) -> None:

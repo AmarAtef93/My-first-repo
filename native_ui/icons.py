@@ -97,7 +97,7 @@ NAMES = ("lock", "menu", "cancel", "dashboard", "requests", "calendar", "check",
          "coin", "clock", "alert", "chart", "user")
 
 
-def pixmap(name: str, size: int = 20, color: str = "#e2e8f0", dpr: float = 2.0) -> QPixmap:
+def pixmap(name: str, size: int = 20, color: str = "#D6E6F2", dpr: float = 2.0) -> QPixmap:
     pm = QPixmap(int(size * dpr), int(size * dpr))
     pm.setDevicePixelRatio(dpr)
     pm.fill(Qt.transparent)
@@ -108,5 +108,5 @@ def pixmap(name: str, size: int = 20, color: str = "#e2e8f0", dpr: float = 2.0) 
     return pm
 
 
-def icon(name: str, size: int = 20, color: str = "#e2e8f0") -> QIcon:
+def icon(name: str, size: int = 20, color: str = "#D6E6F2") -> QIcon:
     return QIcon(pixmap(name, size, color))

@@ -23,7 +23,7 @@ from ..widgets import Column, DataTable, card, kpi, warn
 from .base import Screen
 from .reports import export_report
 
-PRIMARY = QColor("#0b6ea8")
+PRIMARY = QColor("#0B6FA4")
 
 
 class MapCanvas(QWidget):
@@ -194,7 +194,7 @@ class MapCanvas(QWidget):
                 box = QRectF(pt.x() + 5, pt.y() - 7, p.fontMetrics().horizontalAdvance(name) + 2, 12)
                 if not any(box.intersects(t) for t in taken):
                     taken.append(box)
-                    p.setPen(QColor("#64748b"))
+                    p.setPen(QColor("#52606D"))
                     p.drawText(pt + QPointF(6, 3), name)
             self._hits.append((pt, d, "district"))
 
@@ -250,7 +250,7 @@ class MapCanvas(QWidget):
                 p.setBrush(QBrush(QColor(11, 110, 168, 70)))
                 p.drawEllipse(pt, 17, 17)
             p.setPen(QPen(QColor("#ffffff"), 2))
-            fill = QColor("#b91c1c") if (idx - 1) in self.late else (QColor("#085a8a") if (sel or hov) else PRIMARY)
+            fill = QColor("#C0392B") if (idx - 1) in self.late else (QColor("#085a8a") if (sel or hov) else PRIMARY)
             p.setBrush(QBrush(fill))
             p.drawEllipse(pt, 12 if (sel or hov) else 11, 12 if (sel or hov) else 11)
             p.setFont(num_font)
@@ -261,16 +261,16 @@ class MapCanvas(QWidget):
             label = self.stop_names[idx - 1] if idx - 1 < len(self.stop_names) and self.stop_names[idx - 1] else self._name(s)
             p.drawText(pt + QPointF(14, 4), label)
             if idx - 1 < len(self.stop_notes) and self.stop_notes[idx - 1]:
-                p.setPen(QColor("#b91c1c") if (idx - 1) in self.late else QColor("#0b6ea8"))
+                p.setPen(QColor("#C0392B") if (idx - 1) in self.late else QColor("#0B6FA4"))
                 p.drawText(pt + QPointF(14, 16), self.stop_notes[idx - 1])
             self._hits.append((pt, s, f"stop:{idx - 1}"))
         if self.hub:
             pt = proj(self.hub.lat, self.hub.lon)
             p.setPen(QPen(QColor("#ffffff"), 2))
-            p.setBrush(QBrush(QColor("#0f1b2d")))
+            p.setBrush(QBrush(QColor("#102A43")))
             p.drawRect(QRectF(pt.x() - 9, pt.y() - 9, 18, 18))
             p.setFont(small)
-            p.setPen(QColor("#0f1b2d"))
+            p.setPen(QColor("#102A43"))
             p.drawText(pt + QPointF(14, 4), self._name(self.hub))
             self._hits.append((pt, self.hub, "hub"))
 
@@ -283,7 +283,7 @@ class MapCanvas(QWidget):
         while px < 40:
             km, px = km * 2, px * 2
         y = self.height() - 14
-        p.setPen(QPen(QColor("#475569"), 2))
+        p.setPen(QPen(QColor("#52606D"), 2))
         p.drawLine(QPointF(14, y), QPointF(14 + px, y))
         p.setFont(small)
         p.drawText(QPointF(14, y - 4), f"{km:g} km")
@@ -295,11 +295,11 @@ class MapCanvas(QWidget):
             p.setPen(Qt.NoPen)
             p.setBrush(QColor(255, 255, 255, 230))
             p.drawRoundedRect(QRectF(10, 10, w, 18), 6, 6)
-            p.setPen(QColor("#0f1b2d"))
+            p.setPen(QColor("#102A43"))
             p.drawText(QRectF(10, 10, w, 18), Qt.AlignCenter, legend)
         if self._tiles_shown:
             attrib = "© OpenStreetMap contributors"
-            p.setPen(QColor("#475569"))
+            p.setPen(QColor("#52606D"))
             p.drawText(QPointF(self.width() - p.fontMetrics().horizontalAdvance(attrib) - 12, self.height() - 24), attrib)
         hint = i18n.tr("Scroll to zoom, drag to move the map")
         p.setPen(QColor("#94a3b8"))
@@ -991,7 +991,7 @@ class RouteTab(QWidget):
                          "drive": f"{drive:.0f}", "arrive": t["arrive"] if t else (self.timetable.get("finish", "") if l.index > n_stops else ""),
                          "stay": f"{t['visit_min']:g}" if t else "", "leave": t["leave"] if t else "", "source": l.source,
                          "appt": info.get("appt", ""), "late": bool(t) and (l.index - 1) in late})
-        self.legs.set_rows(legs, row_color=lambda r: "#b91c1c" if r.get("late") else None)
+        self.legs.set_rows(legs, row_color=lambda r: "#C0392B" if r.get("late") else None)
         tt = self.timetable
         self.k_visit.value_label.setText(f"{tt.get('visit_min', 0):g}")
         total = int(round(tt.get("total_min", 0)))

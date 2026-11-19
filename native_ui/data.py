@@ -169,6 +169,16 @@ def service_detail(code: str, units: int = 1) -> str:
     return "  ·  ".join(b for b in bits if b)
 
 
+def detail_for_list(code: str, service_type: str, units: int = 1) -> str:
+    """service_detail without a leading category that only repeats the service ("Extended Care · ...")."""
+    text = service_detail(code, units)
+    head, sep, rest = text.partition("  ·  ")
+    if sep and head.strip().casefold() in (service_name(service_type).casefold(),
+                                           str((HOMECARE_SERVICES.get(service_type) or {}).get("name", "")).casefold()):
+        return rest
+    return text
+
+
 def categories_for(service_type: str) -> list[tuple[str, str]]:
     """(key, name) of the price-list sub-categories that have codes in one service, in price-list order."""
     keys = {r["category"] for r in _rows("SELECT DISTINCT COALESCE(category, '') AS category FROM hc_service_catalog "
@@ -181,7 +191,7 @@ def requests(status: str, service_type: str = "", search: str = "", limit: int =
     for r in rows:
         code = r.get("main_service_code") or ""
         r["category"] = service_categories.category_name(code)
-        r["service_detail"] = service_detail(code, int(r.get("visit_units") or 1))
+        r["service_detail"] = detail_for_list(code, str(r.get("service_type") or ""), int(r.get("visit_units") or 1))
     return rows
 
 
@@ -257,7 +267,7 @@ def patient_visits(pin: str, limit: int = 500) -> list[dict[str, Any]]:
         "LEFT JOIN hc_staff_master sm ON sm.id = v.doctor_id LEFT JOIN clinical_staff cs ON cs.id = v.doctor_id "
         "WHERE v.patient_pin = ? ORDER BY v.visit_date DESC, v.id DESC LIMIT ?", (str(pin), int(limit)))
     for r in rows:
-        r["service_detail"] = service_detail(r["service_code"], int(r["units"] or 1))
+        r["service_detail"] = detail_for_list(r["service_code"], str(r["service_type"] or ""), int(r["units"] or 1))
     return rows
 
 

@@ -166,7 +166,7 @@ class StaffImportDialog(QDialog):
             rows.append({"kind": "Skipped", "id": b["id"], "name": b["name"], "what": f"Row {b['row']}: {b['reason']}"})
         self.table = DataTable([Column("kind", "Change", 90), Column("id", "ID", 90), Column("name", "Name", 220),
                                 Column("what", "Details", stretch=True)], "Nothing to import.", sortable=False)
-        self.table.set_rows(rows, row_color=lambda r: "#c0392b" if r["kind"] == "Skipped" else ("#15803d" if r["kind"] == "New" else None))
+        self.table.set_rows(rows, row_color=lambda r: "#c0392b" if r["kind"] == "Skipped" else ("#0B7A3B" if r["kind"] == "New" else None))
         lay.addWidget(self.table, 1)
         box = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
         self.ok = box.button(QDialogButtonBox.Ok)

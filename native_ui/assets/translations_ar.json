@@ -63,6 +63,7 @@
   "Ask for confirmation before any export or print": "طلب التأكيد قبل أي تصدير أو طباعة",
   "Asking OSRM for road routes…": "جارٍ طلب مسارات الطرق من OSRM…",
   "Assign clinician": "تعيين أخصائي",
+  "Assign clinician…": "تعيين أخصائي…",
   "Assigned role": "الدور المسؤول",
   "Audit log": "سجل المراجعة",
   "Auth": "الدخول",
@@ -118,6 +119,8 @@
   "Cash": "نقدي",
   "Change": "التغيير",
   "Change the clinician, date, time, receipt or patient details of the selected visit": "غيّر الأخصائي أو التاريخ أو الوقت أو الإيصال أو بيانات المريض للزيارة المحددة",
+  "Change the clinician, visit date or payment of the selected requests": "تغيير الأخصائي أو تاريخ الزيارة أو طريقة الدفع للطلبات المحددة",
+  "Change…": "تغيير…",
   "Channel": "قناة الاستلام",
   "Choose a patient": "اختر مريضًا",
   "Choose a patient to see their statement.": "اختر مريضًا لعرض كشف حسابه.",
@@ -315,6 +318,7 @@
   "In hospital": "بالمستشفى",
   "Insurance": "تأمين",
   "Insurance / approval rejected": "رفض التأمين أو الموافقة",
+  "Intake": "الاستقبال",
   "Issue": "المشكلة",
   "Item": "البند",
   "Items": "البنود",
@@ -717,8 +721,10 @@
   "Set date": "تحديد التاريخ",
   "Set for selected stop": "تطبيق على المحطة المحددة",
   "Set payment": "تحديد الدفع",
+  "Set payment method…": "تحديد طريقة الدفع…",
   "Set privacy PIN…": "تعيين رقم الخصوصية…",
   "Set receipt number…": "تحديد رقم الإيصال…",
+  "Set visit date and time…": "تحديد تاريخ ووقت الزيارة…",
   "Setting": "إعداد",
   "Settings & Tools": "الإعدادات والأدوات",
   "Settings && Tools": "الإعدادات والأدوات",
@@ -1421,6 +1427,26 @@
   [
    "≈ estimated from the standard visit price of the service ({} case(s) without a recorded amount)",
    "≈ تقدير من السعر القياسي لزيارة الخدمة ({} حالة بدون مبلغ مسجل)"
+  ],
+  [
+   "Patient — {}",
+   "المريض — {}"
+  ],
+  [
+   "Request — {}",
+   "الطلب — {}"
+  ],
+  [
+   "Clinician — {}",
+   "الأخصائي — {}"
+  ],
+  [
+   "Receipt — {}",
+   "الإيصال — {}"
+  ],
+  [
+   "Service — {}",
+   "الخدمة — {}"
   ]
  ],
  "pathway_descriptions": {

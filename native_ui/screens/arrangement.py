@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from PySide6.QtWidgets import QComboBox, QHBoxLayout, QLabel, QLineEdit, QPushButton, QVBoxLayout
+from PySide6.QtWidgets import QComboBox, QHBoxLayout, QLabel, QLineEdit, QMenu, QPushButton, QVBoxLayout
 
 import db
 from .. import data
@@ -62,7 +62,7 @@ class ArrangementScreen(Screen):
         lay = QVBoxLayout(box)
         lay.setContentsMargins(10, 10, 10, 10)
         self.table = DataTable([
-            Column("id", "Request", 110),
+            Column("id", "Request", 150),
             Column("patient_name", "Patient", stretch=True),
             Column("service_type", "Service", 150, fmt=lambda v, r: data.service_name(v)),
             Column("staff_name", "Clinician", stretch=True, fmt=lambda v, r: data.all_staff(v, r)),
@@ -85,22 +85,24 @@ class ArrangementScreen(Screen):
         done.clicked.connect(self._done)
         nd = QPushButton("Not done")
         nd.clicked.connect(self._not_done)
-        a_staff = QPushButton("Assign clinician")
-        a_staff.clicked.connect(self._bulk_staff)
         merge = QPushButton("Merge…")
         merge.setToolTip("Merge the selected request with an existing visit, or its patient with a registered patient")
         merge.clicked.connect(self._merge)
         sched = QPushButton("Schedule visits…")
         sched.setToolTip("Plan several visits for this patient at once; each is marked done on its own")
         sched.clicked.connect(self._schedule)
-        a_date = QPushButton("Set date")
-        a_date.clicked.connect(self._bulk_date)
-        a_pay = QPushButton("Set payment")
-        a_pay.clicked.connect(self._bulk_payment)
+        # clinician / date / payment for the selected rows, grouped in one menu instead of three buttons
+        change = QPushButton("Change…")
+        change.setToolTip("Change the clinician, visit date or payment of the selected requests")
+        self.change_menu = QMenu(change)
+        self.change_menu.addAction("Assign clinician…", self._bulk_staff)
+        self.change_menu.addAction("Set visit date and time…", self._bulk_date)
+        self.change_menu.addAction("Set payment method…", self._bulk_payment)
+        change.setMenu(self.change_menu)
         dele = QPushButton("Delete")
         dele.setObjectName("danger")
         dele.clicked.connect(self._delete)
-        for b in (edit, done, nd, sched, merge, a_staff, a_date, a_pay):
+        for b in (done, edit, change, nd, sched, merge):
             btns.addWidget(b)
         btns.addStretch(1)
         btns.addWidget(dele)

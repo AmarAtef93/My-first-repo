@@ -17,7 +17,8 @@ import datetime
 
 from PySide6.QtCore import QDate, QLocale, Qt, QTimer, Signal
 from PySide6.QtWidgets import (
-    QButtonGroup, QComboBox, QCompleter, QDateEdit, QHBoxLayout, QLabel, QPushButton, QTabWidget, QVBoxLayout, QWidget,
+    QButtonGroup, QComboBox, QCompleter, QDateEdit, QHBoxLayout, QLabel, QPushButton, QSizePolicy, QTabWidget,
+    QVBoxLayout, QWidget,
 )
 
 import db_core
@@ -79,17 +80,22 @@ class DashboardScreen(Screen):
         root.addWidget(self.backup_banner)
         root.addWidget(self._filter_bar())
 
+        # two rows so the cards fit a 1366-pixel screen: the queue right now, then the selected period
         row = QHBoxLayout()
-        self.k_pending = kpi("0", "Pending intake", "#0369a1", "requests")
-        self.k_arr = kpi("0", "In arrangement", "#0284c7", "calendar")
-        self.k_overdue = kpi("0", "Overdue visits", "#b91c1c", "alert")
-        self.k_done = kpi("0", "Visits in period", "#15803d", "check")
+        row2 = QHBoxLayout()
+        self.k_pending = kpi("0", "Pending intake", "#0B6FA4", "requests")
+        self.k_arr = kpi("0", "In arrangement", "#10A0D8", "calendar")
+        self.k_overdue = kpi("0", "Overdue visits", "#C0392B", "alert")
+        self.k_done = kpi("0", "Visits in period", "#0B7A3B", "check")
         self.k_rev = kpi("0.00", "Billed in period (EGP)", "#0f766e", "coin")
         self.k_unpaid = kpi("0.00", "Unpaid in period (EGP)", "#b45309", "clock")
-        self.k_notdone = kpi("0", "Not done in period", "#475569", "cancel")
-        for k in (self.k_pending, self.k_arr, self.k_overdue, self.k_done, self.k_rev, self.k_unpaid, self.k_notdone):
-            row.addWidget(k)
+        self.k_notdone = kpi("0", "Not done in period", "#52606D", "cancel")
+        for k in (self.k_pending, self.k_arr, self.k_overdue):
+            row.addWidget(k, 1)
+        for k in (self.k_done, self.k_rev, self.k_unpaid, self.k_notdone):
+            row2.addWidget(k, 1)
         root.addLayout(row)
+        root.addLayout(row2)
 
         body = QHBoxLayout()
         left = QVBoxLayout()
@@ -170,10 +176,12 @@ class DashboardScreen(Screen):
         reset = QPushButton("Reset filters")
         reset.clicked.connect(self.reset_filters)
         lay.addWidget(reset)
-        lay.addStretch(1)
         self.scope = QLabel("")
         self.scope.setObjectName("muted")
-        lay.addWidget(self.scope)
+        # the summary may be clipped on small screens instead of making the whole page wider (full text in the tooltip)
+        self.scope.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)
+        self.scope.setMinimumWidth(0)
+        lay.addWidget(self.scope, 1)
         return box
 
     @staticmethod
@@ -331,7 +339,7 @@ class DashboardScreen(Screen):
         lay.addWidget(self._heading("Needs attention"))
         self.tabs = QTabWidget()
         self.overdue = DataTable([
-            Column("request_id", "Request", 120),
+            Column("request_id", "Request", 150),
             Column("patient_name", "Patient", stretch=True),
             Column("service_type", "Service", 140, fmt=lambda v, r: data.service_name(v)),
             Column("scheduled_at", "Was due", 95, fmt=lambda v, r: str(v or "")[:10]),
@@ -599,6 +607,7 @@ class DashboardScreen(Screen):
         bits = [span, self.service.currentText() if f["service_type"] else i18n.tr("All services"),
                 self.clinician.currentText().split("  (")[0] if f["staff_id"] else i18n.tr("All clinicians")]
         self.scope.setText("  ·  ".join(bits))
+        self.scope.setToolTip("  ·  ".join(bits))
 
     # ---- navigation ---------------------------------------------------------------------
     def _open_overdue(self) -> None:

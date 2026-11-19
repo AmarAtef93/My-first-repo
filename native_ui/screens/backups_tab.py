@@ -80,7 +80,7 @@ class BackupsTab(QWidget):
             stale = hours >= 48
             self.status.setText(f"Last backup: {newest['created_at']} ({ago}).  {len(rows)} backup(s) stored."
                                 + ("  It has been more than 2 days: back up now." if stale else ""))
-            self.status.setStyleSheet("color:#b45309; font-weight:600;" if stale else "color:#15803d; font-weight:600;")
+            self.status.setStyleSheet("color:#b45309; font-weight:600;" if stale else "color:#0B7A3B; font-weight:600;")
         else:
             self.status.setText("No backup exists yet. Back up now.")
             self.status.setStyleSheet("color:#c0392b; font-weight:600;")

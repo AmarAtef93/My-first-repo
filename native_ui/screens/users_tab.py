@@ -137,7 +137,7 @@ class UsersTab(QWidget):
             warn(self, "Administrators only", str(exc))
             users = []
         rows = [{**u, "status": "Locked" if u["locked"] else ("Active" if u["is_active"] else "Disabled")} for u in users]
-        self.table.set_rows(rows, row_color=lambda r: "#64748b" if not r["is_active"] else None)
+        self.table.set_rows(rows, row_color=lambda r: "#52606D" if not r["is_active"] else None)
 
     def _selected(self) -> dict | None:
         u = self.table.selected_row()

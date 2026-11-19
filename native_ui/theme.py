@@ -1,34 +1,39 @@
 """Design tokens and the single application stylesheet."""
 
-PRIMARY = "#0369a1"
-PRIMARY_DARK = "#075985"
-SIDEBAR = "#0f172a"
-SIDEBAR_HOVER = "#1e293b"
-SIDEBAR_ACTIVE = "#0284c7"
-BG = "#f4f6f9"
+# Palette taken from the SGH heart logo: blue #10A0D8 and green #28A848 (see docs/UI_REVIEW_2026-11-19.md).
+BRAND_BLUE = "#10A0D8"
+BRAND_GREEN = "#28A848"
+PRIMARY = "#0B6FA4"          # buttons and links: the logo blue darkened so white text stays readable
+PRIMARY_DARK = "#095A86"
+SIDEBAR = "#0B2540"          # navy tinted with the brand blue
+SIDEBAR_HOVER = "#12355A"
+SIDEBAR_ACTIVE = BRAND_BLUE
+BG = "#F4F7FA"
 SURFACE = "#ffffff"
-BORDER = "#dce3ec"
-TEXT = "#0f172a"
-MUTED = "#475569"
-DANGER = "#c0392b"
-WARN = "#b45309"
-OK = "#15803d"
+BORDER = "#DCE3EC"
+TEXT = "#102A43"
+MUTED = "#52606D"
+DANGER = "#C0392B"           # the only red
+WARN = "#B45309"
+OK = "#0B7A3B"
+SELECTION = "#D8ECF8"
+HEADER = "#E6F0F8"
 
 QSS = f"""
 * {{ font-family: "Segoe UI", "Tahoma", sans-serif; font-size: 10pt; color: {TEXT}; }}
 QMainWindow, QWidget#content {{ background: {BG}; }}
 QWidget#sidebar {{ background: {SIDEBAR}; }}
 QLabel#brand {{ color: #ffffff; font-size: 13pt; font-weight: 700; }}
-QLabel#brandSub {{ color: #94a3b8; font-size: 9pt; }}
-QPushButton#nav {{ background: transparent; color: #e2e8f0; border: none; text-align: left;
+QLabel#brandSub {{ color: #9FC3DD; font-size: 9pt; }}
+QPushButton#nav {{ background: transparent; color: #D6E6F2; border: none; text-align: left;
     padding: 0px; border-radius: 8px; margin: 1px 10px; min-height: 38px; }}
 QPushButton#nav:hover {{ background: {SIDEBAR_HOVER}; }}
 QPushButton#nav:checked {{ background: {SIDEBAR_ACTIVE}; }}
 QFrame#logoTile {{ background: #ffffff; border-radius: 10px; }}
-QFrame#userCard {{ background: #1e293b; border-radius: 10px; margin: 6px 10px 4px 10px; }}
+QFrame#userCard {{ background: {SIDEBAR_HOVER}; border-radius: 10px; margin: 6px 10px 4px 10px; }}
 QLabel#avatar {{ background: {SIDEBAR_ACTIVE}; color: #ffffff; border-radius: 15px; font-weight: 600; }}
 QLabel#userName {{ color: #ffffff; font-weight: 600; }}
-QLabel#userRole {{ color: #94a3b8; font-size: 9pt; }}
+QLabel#userRole {{ color: #9FC3DD; font-size: 9pt; }}
 QWidget#topbar {{ background: {SURFACE}; border-bottom: 1px solid {BORDER}; }}
 QLabel#pageTitle {{ font-size: 13pt; font-weight: 600; }}
 QPushButton#topbtn {{ background: {SURFACE}; border: 1px solid {BORDER}; border-radius: 8px; padding: 6px 12px; }}
@@ -47,7 +52,7 @@ QLineEdit, QComboBox, QDateEdit, QSpinBox, QDoubleSpinBox, QTextEdit, QPlainText
 QLineEdit:focus, QComboBox:focus, QDateEdit:focus, QSpinBox:focus, QDoubleSpinBox:focus,
 QTextEdit:focus, QPlainTextEdit:focus {{ border: 1px solid {PRIMARY}; }}
 QPushButton {{ background: {SURFACE}; border: 1px solid {BORDER}; border-radius: 6px; padding: 7px 14px; }}
-QPushButton:hover {{ background: #eef3fa; }}
+QPushButton:hover {{ background: #EAF4FB; }}
 QPushButton:disabled {{ color: #9aa7b8; background: #f1f4f8; }}
 QPushButton#primary {{ background: {PRIMARY}; color: #ffffff; border: 1px solid {PRIMARY}; font-weight: 600; }}
 QPushButton#primary:hover {{ background: {PRIMARY_DARK}; }}
@@ -56,11 +61,11 @@ QPushButton#danger:hover {{ background: #fdf0ee; }}
 QPushButton#chip {{ border-radius: 12px; padding: 4px 12px; }}
 QPushButton#chip:checked {{ background: {PRIMARY}; color: #ffffff; border: 1px solid {PRIMARY}; }}
 QTableWidget {{ background: {SURFACE}; border: 1px solid {BORDER}; border-radius: 6px;
-    gridline-color: #edf1f6; alternate-background-color: #f8fafd; selection-background-color: #d6e9f7;
+    gridline-color: #edf1f6; alternate-background-color: #F7FAFC; selection-background-color: {SELECTION};
     selection-color: {TEXT}; }}
 QTableWidget::item {{ padding: 0 8px; }}
-QHeaderView::section {{ background: #eaf0f8; border: none; border-bottom: 1px solid {BORDER};
-    padding: 7px 8px; font-weight: 600; color: #33415a; }}
+QHeaderView::section {{ background: {HEADER}; border: none; border-bottom: 1px solid {BORDER};
+    padding: 7px 8px; font-weight: 600; color: #243B53; }}
 QTabBar::tab {{ background: transparent; padding: 8px 14px; border-bottom: 2px solid transparent; color: {MUTED}; }}
 QTabBar::tab:selected {{ color: {PRIMARY}; border-bottom: 2px solid {PRIMARY}; font-weight: 600; }}
 QStatusBar {{ background: {SURFACE}; border-top: 1px solid {BORDER}; color: {MUTED}; }}

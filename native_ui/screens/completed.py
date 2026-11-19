@@ -55,7 +55,7 @@ class CompletedScreen(Screen):
         lay = QVBoxLayout(box)
         lay.setContentsMargins(10, 10, 10, 10)
         self.table = DataTable([
-            Column("id", "Request", 110),
+            Column("id", "Request", 150),
             Column("scheduled_at", "Visit date", 135, fmt=lambda v, r: (str(v or "")[:10] + " " + str(r.get("scheduled_time") or "")).strip() or "—"),
             Column("patient_name", "Patient", stretch=True),
             Column("service_type", "Service", 150, fmt=lambda v, r: data.service_name(v)),

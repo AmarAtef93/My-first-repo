@@ -10,7 +10,7 @@ from . import icons
 BADGE_STYLES = {
     "blue": "background:#0ea5e9; color:#ffffff;",
     "orange": "background:#d97706; color:#ffffff;",
-    "gray": "background:#334155; color:#e2e8f0;",
+    "gray": "background:#334155; color:#D6E6F2;",
 }
 
 
@@ -44,7 +44,7 @@ class NavButton(QPushButton):
         color = "#ffffff" if checked else "#cbd5e1"
         self.icon_label.setPixmap(icons.pixmap(self.icon_name, 20, color))
         weight = "600" if checked else "400"
-        self.text_label.setStyleSheet(f"color:{'#ffffff' if checked else '#e2e8f0'}; font-weight:{weight}; background:transparent;")
+        self.text_label.setStyleSheet(f"color:{'#ffffff' if checked else '#D6E6F2'}; font-weight:{weight}; background:transparent;")
 
     def enterEvent(self, ev) -> None:  # noqa: N802
         if not self.isChecked():

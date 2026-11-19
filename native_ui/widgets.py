@@ -30,10 +30,17 @@ ENTITY_BY_KEY = {
 }
 
 
+KEEP_WIDTH_KEYS = {"id", "request_id", "scheduled_at", "visit_date", "received_at", "date",
+                   "amount", "total_amount", "visit_amount", "remaining_amount"}
+
+
 class Column:
     def __init__(self, key: str, title: str, width: int = 0, align: str = "left",
-                 fmt: Callable[[Any, dict], str] | None = None, stretch: bool = False, entity: str | None = None):
+                 fmt: Callable[[Any, dict], str] | None = None, stretch: bool = False, entity: str | None = None,
+                 keep: bool | None = None):
         self.key, self.title, self.width, self.align, self.fmt, self.stretch = key, title, width, align, fmt, stretch
+        # keep: never narrower than `width` when space is short (request numbers, dates); default for ids and dates
+        self.keep = keep if keep is not None else key in KEEP_WIDTH_KEYS
         # entity: "patient" | "clinician" | "service" | "receipt" | "request" | "" (none); None = decide from the key
         self.entity = entity if entity is not None else ENTITY_BY_KEY.get(key, "")
 
@@ -140,7 +147,12 @@ class DataTable(QWidget):
         total_w = self.table.viewport().width() - (vbar.sizeHint().width() if needs_bar else 0) - 4
         base = [self._base_width(c) for c in self.columns]
         if total_w <= sum(base):
-            widths = base
+            # short of space: text columns give up to a third of their width before the table scrolls sideways;
+            # request numbers and dates keep theirs
+            fixed = sum(b for b, c in zip(base, self.columns) if c.keep)
+            flex = sum(b for b, c in zip(base, self.columns) if not c.keep) or 1
+            scale = max(0.65, (total_w - fixed) / flex)
+            widths = [b if c.keep else max(56, int(b * scale)) for b, c in zip(base, self.columns)]
         else:                                   # every column grows by the same factor, so the proportions stay natural
             scale = total_w / sum(base)
             widths = [int(b * scale) for b in base]
@@ -318,7 +330,7 @@ class KpiCard(QFrame):
     def __init__(self, value: str, label: str, accent: str = "", icon: str = "") -> None:
         super().__init__()
         from . import icons
-        self.accent = accent or "#0369a1"
+        self.accent = accent or "#0B6FA4"
         self.icon_name = icon
         self._action_set = False
         self.setObjectName("kpiCard")
@@ -397,9 +409,12 @@ def kpi(value: str, label: str, accent: str = "", icon: str = "") -> KpiCard:
 
 
 def title_row(text: str, *right_widgets: QWidget) -> QHBoxLayout:
+    """The page's action buttons, right-aligned. The page name itself is shown once, in the top bar, so the
+    in-page title label is kept (for code that looks it up) but hidden."""
     row = QHBoxLayout()
     t = QLabel(text)
     t.setObjectName("title")
+    t.hide()
     row.addWidget(t)
     row.addStretch(1)
     for w in right_widgets:
@@ -502,24 +517,30 @@ class BarChart(QWidget):
         p.setFont(small)
         self._geom = []
         if not self.points or max(v for _l, v, _t in self.points) <= 0:
-            p.setPen(QColor("#475569"))
+            p.setPen(QColor("#52606D"))
             from . import i18n
             p.drawText(self.rect(), Qt.AlignCenter, i18n.tr(self.empty_text))
             p.end()
             return
         peak = self._nice_max(max(v for _l, v, _t in self.points))
-        p.setPen(QPen(QColor("#e2e8f0"), 1))
+        p.setPen(QPen(QColor("#D6E6F2"), 1))
         for i in range(5):
             y = area.bottom() - area.height() * i / 4
             p.drawLine(int(area.left()), int(y), int(area.right()), int(y))
-            p.setPen(QColor("#475569"))
+            p.setPen(QColor("#52606D"))
             p.drawText(QRectF(0, y - 8, left - 6, 16), Qt.AlignRight | Qt.AlignVCenter, f"{peak * i / 4:g}")
-            p.setPen(QPen(QColor("#e2e8f0"), 1))
+            p.setPen(QPen(QColor("#D6E6F2"), 1))
         n = len(self.points)
         slot = area.width() / n
         bar_w = max(2.0, min(34.0, slot * 0.7))
         widest = max(p.fontMetrics().horizontalAdvance(lab) for lab, _v, _t in self.points) + 10
         step = max(1, int(math.ceil(widest / max(1.0, slot))))
+        # every step-th label, and always the last one; the regular label just before the last is dropped when it
+        # would collide with it (it overlapped as "16 Nov9 Nov", worst in Arabic)
+        last_regular = ((n - 1) // step) * step
+        labelled = {i for i in range(0, n, step)} | {n - 1}
+        if last_regular != n - 1 and (n - 1 - last_regular) < step:
+            labelled.discard(last_regular)
         for i, (lab, val, _tip) in enumerate(self.points):
             x = area.left() + slot * i + (slot - bar_w) / 2
             shown = self._shown[i] if i < len(self._shown) else val
@@ -529,14 +550,14 @@ class BarChart(QWidget):
             chosen = i == self.selected
             if shown > 0 or chosen:
                 p.setPen(QPen(QColor("#b45309"), 2) if chosen else Qt.NoPen)
-                p.setBrush(QColor("#0284c7" if hot else ("#b45309" if chosen else "#0369a1")))
+                p.setBrush(QColor("#10A0D8" if hot else ("#b45309" if chosen else "#0B6FA4")))
                 p.drawRoundedRect(QRectF(x, area.bottom() - max(h, 2), bar_w, max(h, 2)), 2, 2)
             if hot and val > 0:  # value label above the hovered bar
-                p.setPen(QColor("#0f172a"))
+                p.setPen(QColor("#102A43"))
                 text = self.value_format.format(val)
                 p.drawText(QRectF(x + bar_w / 2 - 40, area.bottom() - h - 17, 80, 14), Qt.AlignCenter, text)
-            if i % step == 0 or i == n - 1:
-                p.setPen(QColor("#0f172a" if hot or chosen else "#475569"))
+            if i in labelled:
+                p.setPen(QColor("#102A43" if hot or chosen else "#52606D"))
                 p.drawText(QRectF(x + bar_w / 2 - widest / 2, area.bottom() + 3, widest, 16), Qt.AlignCenter, lab)
         p.end()
 

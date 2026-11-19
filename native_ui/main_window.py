@@ -191,7 +191,7 @@ class MainWindow(QMainWindow):
         tb.setContentsMargins(20, 0, 16, 0)
         self.menu_btn = QPushButton()
         self.menu_btn.setObjectName("topbtn")
-        self.menu_btn.setIcon(icons.icon("menu", 20, "#475569"))
+        self.menu_btn.setIcon(icons.icon("menu", 20, "#52606D"))
         self.menu_btn.setToolTip("Collapse or expand the side panel (Ctrl+B)")
         self.menu_btn.setCursor(Qt.PointingHandCursor)
         self.menu_btn.setFixedWidth(40)
@@ -201,17 +201,17 @@ class MainWindow(QMainWindow):
         self.page_title.setObjectName("pageTitle")
         self.search_btn = QPushButton("Search   Ctrl+K")
         self.search_btn.setObjectName("topbtn")
-        self.search_btn.setIcon(icons.icon("search", 18, "#475569"))
+        self.search_btn.setIcon(icons.icon("search", 18, "#52606D"))
         self.search_btn.setCursor(Qt.PointingHandCursor)
         self.search_btn.clicked.connect(self.open_palette)
         self.lang_btn = QPushButton("العربية")
         self.lang_btn.setObjectName("topbtn")
-        self.lang_btn.setIcon(icons.icon("globe", 18, "#475569"))
+        self.lang_btn.setIcon(icons.icon("globe", 18, "#52606D"))
         self.lang_btn.setCursor(Qt.PointingHandCursor)
         self.lang_btn.clicked.connect(self.toggle_language)
         self.bell_btn = QPushButton("")
         self.bell_btn.setObjectName("topbtn")
-        self.bell_btn.setIcon(icons.icon("bell", 18, "#475569"))
+        self.bell_btn.setIcon(icons.icon("bell", 18, "#52606D"))
         self.bell_btn.setCursor(Qt.PointingHandCursor)
         self.bell_btn.setToolTip("Notifications: overdue visits, packages near their target, backups")
         self.bell_btn.clicked.connect(self.show_alerts)
@@ -232,6 +232,9 @@ class MainWindow(QMainWindow):
         body.addWidget(self.stack, 1)
         self.details = DetailPanel()     # patient / clinician / service / receipt / request details (click any of them)
         self.details.covers = self.stack  # opens full screen over the page; Close / Esc returns to it
+        self.details.title_label = self.page_title  # shows "Patient — name" while a details page is open
+        self.details.restore_title = lambda: self.page_title.setText(
+            self.screens[self.stack.currentIndex()][1].replace("&&", "&"))
         body.addWidget(self.details, 1)
         cl.addLayout(body, 1)
         BUS.entity_requested.connect(self.details.request)
@@ -305,7 +308,7 @@ class MainWindow(QMainWindow):
             self.details.close_panel()
         self.stack.setCurrentIndex(index)
         self.nav[self.screens[index][0]].setChecked(True)
-        self.page_title.setText(f"Home Care Portal — {self.screens[index][1].replace('&&', '&')}")
+        self.page_title.setText(self.screens[index][1].replace('&&', '&'))
         self.screens[index][2].refresh()
         i18n.apply(self)
 
@@ -542,7 +545,7 @@ class MainWindow(QMainWindow):
             self._alerts = []
         n = len(self._alerts)
         self.bell_btn.setText(str(n) if n else "")
-        self.bell_btn.setStyleSheet("QPushButton#topbtn { color: #b91c1c; font-weight: 700; }" if n else "")
+        self.bell_btn.setStyleSheet("QPushButton#topbtn { color: #C0392B; font-weight: 700; }" if n else "")
 
     def show_alerts(self) -> None:
         from PySide6.QtWidgets import QMenu

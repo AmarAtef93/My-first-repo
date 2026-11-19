@@ -52,7 +52,7 @@ def _visit_cols(patient: bool = True, clinician: bool = True) -> list[Column]:
 
 
 def _request_cols(patient: bool = True) -> list[Column]:
-    cols = [Column("id", "Request", 105), Column("status", "Status", 75, fmt=lambda v, r: str(v or "").replace("_", " ").title())]
+    cols = [Column("id", "Request", 150), Column("status", "Status", 75, fmt=lambda v, r: str(v or "").replace("_", " ").title())]
     if patient:
         cols.append(Column("patient_name", "Patient", stretch=True))
     cols += [Column("service_type", "Service", 115, fmt=lambda v, r: data.service_name(v)),
@@ -206,7 +206,7 @@ def _request(value: str, row: dict) -> dict[str, Any]:
         facts.append(("Visit schedule", f"visit {r.get('schedule_seq')} of {r.get('schedule_total')}"))
     return {"kind": "request", "title": rid, "subtitle": data.service_name(r["service_type"]), "facts": facts,
             "context": {"id": rid, "pin": r.get("patient_pin") or "", "status": r["status"], "visit_id": r.get("visit_id")},
-            "tables": ([("Visit schedule", [Column("visit_no", "Visit #", 60), Column("id", "Request", 120),
+            "tables": ([("Visit schedule", [Column("visit_no", "Visit #", 60), Column("id", "Request", 150),
                                             Column("when", "Visit date", 125),
                                             Column("status", "Status", 80, fmt=lambda v, r: str(v or "").replace("_", " ").title())],
                          schedule)] if schedule else []) + [("Items", [Column("service_name", "Service", stretch=True), Column("qty", "Qty", 50, "right"),
@@ -226,6 +226,8 @@ class DetailPanel(QFrame):
         # Full screen: while open, the panel takes the whole content area and the page under it is hidden
         # (`covers` is set by the main window); Close or Esc brings the page back.
         self.covers: QWidget | None = None
+        self.title_label: QLabel | None = None
+        self.restore_title: Any = None     # called when the panel closes (the main window shows the page name again)
         self.setMinimumWidth(self.WIDTH)
         self.setStyleSheet("QFrame#detailPanel { background: #ffffff; border-left: 1px solid #d9e1ec; } QScrollArea, QScrollArea > QWidget > QWidget { background: #ffffff; }")
         self._history: list[tuple[str, str, dict]] = []
@@ -245,7 +247,7 @@ class DetailPanel(QFrame):
         self.back_btn.setToolTip("Back")
         self.back_btn.clicked.connect(self.back)
         self.kind_label = QLabel("")
-        self.kind_label.setStyleSheet("color:#0b6ea8; font-weight:700;")
+        self.kind_label.setStyleSheet("color:#0B6FA4; font-weight:700;")
         self.close_btn = QPushButton("Close")
         self.close_btn.setObjectName("primary")
         self.close_btn.setMinimumHeight(30)
@@ -299,6 +301,8 @@ class DetailPanel(QFrame):
         super().hideEvent(event)
         if self.covers is not None and not event.spontaneous():
             self.covers.show()
+        if self.restore_title is not None and not event.spontaneous():
+            self.restore_title()
 
     def reload(self) -> None:
         if self._current is not None and self.isVisible():
@@ -376,6 +380,8 @@ class DetailPanel(QFrame):
                      "tables": [], "links": []}
         self.back_btn.setVisible(bool(self._history))
         self.kind_label.setText(i18n.tr(KIND_TITLES[kind]))
+        if self.title_label is not None:
+            self.title_label.setText(f"{KIND_TITLES[kind]} — {model['title']}")
         body = QWidget()
         body.setObjectName("detailBody")
         body.setStyleSheet("QWidget#detailBody { background: #ffffff; }")
@@ -384,7 +390,7 @@ class DetailPanel(QFrame):
         lay.setSpacing(8)
         title = QLabel(str(model["title"]))
         title.setWordWrap(True)
-        title.setStyleSheet("font-size:17px; font-weight:700; color:#0f1b2d;")
+        title.setStyleSheet("font-size:17px; font-weight:700; color:#102A43;")
         title.setProperty("is_data", True)
         lay.addWidget(title)
         if model["subtitle"]:
@@ -419,8 +425,11 @@ class DetailPanel(QFrame):
             v.setWordWrap(True)
             v.setMinimumWidth(10)
             v.setTextInteractionFlags(Qt.TextSelectableByMouse)
+            # beside its label in both directions (an Arabic value in English mode drifted to the far right)
+            side = Qt.AlignRight if i18n.is_rtl() else Qt.AlignLeft
+            v.setAlignment(side | Qt.AlignAbsolute | Qt.AlignTop)
             if label == "Warning":
-                v.setStyleSheet("color:#b91c1c; font-weight:600;")
+                v.setStyleSheet("color:#C0392B; font-weight:600;")
             grid.addWidget(l, i, 0)
             grid.addWidget(v, i, 1)
         grid.setColumnStretch(1, 1)

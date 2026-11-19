@@ -46,6 +46,7 @@ class BackupsTab(QWidget):
             Column("size", "Size", 90, "right"),
             Column("filename", "File", 300),
         ], "No backups yet.")
+        self.table.set_empty_action("Back up now", self._backup_now)
         bl.addWidget(self.table)
         lay.addWidget(box, 1)
 

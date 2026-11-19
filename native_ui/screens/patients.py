@@ -160,7 +160,7 @@ class PatientsScreen(Screen):
             Column("name_ar", "Arabic name", 190),
             Column("phone", "Phone", 120),
             Column("district", "District", 110),
-            Column("visits", "Sessions", 80, "right", fmt=_progress),
+            Column("visits", "Visits / target", 110, "right", fmt=_progress),
             Column("billed", "Billed (EGP)", 100, "right", fmt=lambda v, r: data.money(v)),
             Column("requests_count", "Requests", 80, "right"),
             Column("flags", "Flags", 250, fmt=_flags),

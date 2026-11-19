@@ -7,10 +7,12 @@ from PySide6.QtWidgets import QHBoxLayout, QLabel, QPushButton
 
 from . import icons
 
+# filled badges mean work waiting; "total" is only a count (outlined, so it does not look like a to-do)
 BADGE_STYLES = {
-    "blue": "background:#0ea5e9; color:#ffffff;",
-    "orange": "background:#d97706; color:#ffffff;",
-    "gray": "background:#334155; color:#D6E6F2;",
+    "blue": "background:#10A0D8; color:#ffffff;",
+    "orange": "background:#D97706; color:#ffffff;",
+    "gray": "background:#12355A; color:#D6E6F2;",
+    "total": "background:transparent; color:#9FC3DD; border:1px solid #2E5378;",
 }
 
 
@@ -42,13 +44,13 @@ class NavButton(QPushButton):
 
     def _restyle(self, checked: bool) -> None:
         color = "#ffffff" if checked else "#cbd5e1"
-        self.icon_label.setPixmap(icons.pixmap(self.icon_name, 20, color))
+        self.icon_label.setPixmap(icons.pixmap(self.icon_name, 22, color))
         weight = "600" if checked else "400"
         self.text_label.setStyleSheet(f"color:{'#ffffff' if checked else '#D6E6F2'}; font-weight:{weight}; background:transparent;")
 
     def enterEvent(self, ev) -> None:  # noqa: N802
         if not self.isChecked():
-            self.icon_label.setPixmap(icons.pixmap(self.icon_name, 20, "#7dd3fc"))
+            self.icon_label.setPixmap(icons.pixmap(self.icon_name, 22, "#7dd3fc"))
         super().enterEvent(ev)
 
     def leaveEvent(self, ev) -> None:  # noqa: N802

@@ -6,7 +6,7 @@ from typing import Any, Callable, Sequence
 
 from PySide6.QtCore import QObject, Qt, Signal
 from PySide6.QtGui import QColor
-from . import i18n
+from . import i18n, theme
 from PySide6.QtWidgets import (
     QAbstractItemView, QFrame, QHBoxLayout, QHeaderView, QLabel, QMessageBox, QPushButton, QStackedLayout,
     QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget,
@@ -58,6 +58,32 @@ class _SortItem(QTableWidgetItem):
             return self._sort < o
         except TypeError:
             return str(self._sort) < str(o)
+
+
+_DOTS: dict[str, Any] = {}
+
+
+def service_dot(service_type: str) -> Any:
+    """A small round icon in the service's colour (shown before the service name in every list)."""
+    from PySide6.QtGui import QIcon, QPainter, QPixmap
+    from db_visits import HOMECARE_SERVICES
+    color = (HOMECARE_SERVICES.get(service_type) or {}).get("color")
+    if not color:
+        return None
+    if color not in _DOTS:
+        pm = QPixmap(12, 12)
+        pm.fill(Qt.transparent)
+        p = QPainter(pm)
+        p.setRenderHint(QPainter.Antialiasing)
+        p.setPen(Qt.NoPen)
+        p.setBrush(QColor(color))
+        p.drawEllipse(1, 1, 10, 10)
+        p.end()
+        _DOTS[color] = QIcon(pm)
+    return _DOTS[color]
+
+
+STATUS_KEYS = {"status", "to_status"}
 
 
 class DataTable(QWidget):
@@ -125,7 +151,71 @@ class DataTable(QWidget):
         stack.setContentsMargins(0, 0, 0, 0)
         self._stack = stack
         stack.addWidget(page)
-        stack.addWidget(self.empty)
+        # the empty state: the message, and optionally one button that does the obvious next thing
+        empty_box = QWidget()
+        el = QVBoxLayout(empty_box)
+        el.addStretch(1)
+        el.addWidget(self.empty)
+        self.empty_btn = QPushButton("")
+        self.empty_btn.setObjectName("primary")
+        self.empty_btn.hide()
+        brow = QHBoxLayout()
+        brow.addStretch(1)
+        brow.addWidget(self.empty_btn)
+        brow.addStretch(1)
+        el.addLayout(brow)
+        el.addStretch(1)
+        stack.addWidget(empty_box)
+
+        # remembered layout: widths and sort column the user chose last time for this table
+        self.state_key = "|".join(c.key for c in self.columns) + "|" + empty_text
+        self._restore_layout()
+        hdr.sortIndicatorChanged.connect(self._remember_sort)
+
+    def _restore_layout(self) -> None:
+        from . import ui_prefs
+        st = ui_prefs.table_state(self.state_key)
+        widths = st.get("widths") or {}
+        if widths and all(c.key in widths for c in self.columns):
+            self._fitting = True
+            try:
+                for i, c in enumerate(self.columns):
+                    self.table.setColumnWidth(i, max(40, int(widths[c.key])))
+            finally:
+                self._fitting = False
+            self._user_sized = True
+        self._saved_sort = st.get("sort") if self.sortable else None
+
+    def _save_layout(self) -> None:
+        from . import ui_prefs
+        try:
+            st = ui_prefs.table_state(self.state_key)
+            if self._user_sized:
+                st["widths"] = {c.key: self.table.columnWidth(i) for i, c in enumerate(self.columns)}
+            if self._saved_sort:
+                st["sort"] = self._saved_sort
+            ui_prefs.set_table_state(self.state_key, st)
+        except RuntimeError:                       # the table was already deleted
+            pass
+
+    def _remember_sort(self, section: int, order: Any) -> None:
+        if self._fitting or not self.sortable or not (0 <= section < len(self.columns)):
+            return
+        self._saved_sort = {"key": self.columns[section].key, "asc": order == Qt.AscendingOrder}
+        self._save_layout()
+
+    def reset_layout(self) -> None:
+        """Forget the remembered widths and sort for this table (back to the automatic layout)."""
+        from . import ui_prefs
+        ui_prefs.set_table_state(self.state_key, {})
+        self._user_sized, self._saved_sort = False, None
+        self._autofit()
+
+    def set_empty_action(self, text: str, slot: Callable[[], Any]) -> None:
+        """Show a button under the empty-state message ("Back up now", "Load today's visits")."""
+        self.empty_btn.setText(text)
+        self.empty_btn.clicked.connect(lambda *_: slot())
+        self.empty_btn.show()
 
     @staticmethod
     def _base_width(col: "Column") -> int:
@@ -134,6 +224,14 @@ class DataTable(QWidget):
     def _section_resized(self, *_: object) -> None:
         if not self._fitting:
             self._user_sized = True          # the user took over: stop adjusting this table
+            from PySide6.QtCore import QTimer
+            if not getattr(self, "_save_pending", False):
+                self._save_pending = True
+                QTimer.singleShot(400, self._flush_save)
+
+    def _flush_save(self) -> None:
+        self._save_pending = False
+        self._save_layout()
 
     def _autofit(self) -> None:
         """Spread the available width over all columns in proportion to their natural width."""
@@ -224,15 +322,31 @@ class DataTable(QWidget):
         return len(self.rows) > self.PAGE_SIZE
 
     def set_rows(self, rows: list[dict], row_color: Callable[[dict], str | None] | None = None) -> None:
+        saved = getattr(self, "_saved_sort", None)
+        keys = [c.key for c in self.columns]
+        if saved and saved.get("key") in keys:     # the sort the user chose last time for this table
+            key, asc = saved["key"], bool(saved.get("asc", True))
+
+            def k(row: dict):
+                v = row.get(key)
+                return (0, v) if isinstance(v, (int, float)) and not isinstance(v, bool) else (1, str(v or "").casefold())
+            rows = sorted(rows, key=k, reverse=not asc)
         self.rows = rows
         self._row_color = row_color
-        self._sort_key = None
+        self._sort_key = (saved["key"], bool(saved.get("asc", True))) if saved and saved.get("key") in keys else None
         self.table.setSortingEnabled(False)
         self.table.setRowCount(0)
         self._shown = 0
         self._fill(min(len(rows), self.PAGE_SIZE))
         # a short list sorts itself in the widget; a paged one is sorted as a whole by _header_clicked
         self.table.setSortingEnabled(self.sortable and not self.paged)
+        if self._sort_key:
+            self._fitting = True                     # showing the remembered sort is not a new choice to save
+            try:
+                self.table.horizontalHeader().setSortIndicator(
+                    keys.index(self._sort_key[0]), Qt.AscendingOrder if self._sort_key[1] else Qt.DescendingOrder)
+            finally:
+                self._fitting = False
         self._stack.setCurrentIndex(0 if rows else 1)
         from PySide6.QtCore import QTimer
         QTimer.singleShot(0, self._autofit)      # the vertical scrollbar may have appeared: refit
@@ -289,7 +403,15 @@ class DataTable(QWidget):
                     item.setData(Qt.UserRole, r)  # index into self.rows, stable across sorting
                 if col.entity:
                     item.setToolTip(i18n.tr("Click to see details"))
-                if color:
+                if col.key == "service_type" and raw:
+                    dot = service_dot(str(raw))
+                    if dot is not None:
+                        item.setIcon(dot)
+                if col.key in STATUS_KEYS and str(raw or "") in theme.STATUS_COLORS:
+                    bg, fg = theme.STATUS_COLORS[str(raw)]
+                    item.setBackground(QColor(bg))
+                    item.setForeground(QColor(fg))
+                elif color:
                     item.setForeground(QColor(color))
                 self.table.setItem(r, c, item)
         self.table.setUpdatesEnabled(True)

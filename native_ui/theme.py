@@ -1,5 +1,7 @@
 """Design tokens and the single application stylesheet."""
 
+import re
+
 # Palette taken from the SGH heart logo: blue #10A0D8 and green #28A848 (see docs/UI_REVIEW_2026-11-19.md).
 BRAND_BLUE = "#10A0D8"
 BRAND_GREEN = "#28A848"
@@ -18,6 +20,12 @@ WARN = "#B45309"
 OK = "#0B7A3B"
 SELECTION = "#D8ECF8"
 HEADER = "#E6F0F8"
+
+# status cells in every list: (background, text)
+STATUS_COLORS = {
+    "done": ("#E3F4E8", OK), "arranging": ("#E3F1FA", "#0B5A86"), "new": ("#EEF1F4", MUTED),
+    "received": ("#EEF1F4", MUTED), "not_done": ("#FBEAEA", "#9B2C22"),
+}
 
 QSS = f"""
 * {{ font-family: "Segoe UI", "Tahoma", sans-serif; font-size: 10pt; color: {TEXT}; }}
@@ -73,7 +81,18 @@ QToolTip {{ background: {SIDEBAR}; color: #ffffff; border: none; padding: 4px 8p
 """
 
 
-def qss(rtl: bool = False) -> str:
+def qss(rtl: bool = False, scale: int | None = None) -> str:
     """Application stylesheet. Identical in both directions on purpose: re-applying a stylesheet re-polishes every
-    widget (seconds on a full window), and nothing in it needs to change for right-to-left."""
-    return QSS
+    widget (seconds on a full window), and nothing in it needs to change for right-to-left.
+
+    `scale` is the text size in percent (100 / 115 / 130, Settings & Tools > About); every point size grows with it.
+    """
+    if scale is None:
+        from . import ui_prefs
+        scale = ui_prefs.text_size()
+    if scale == 100:
+        return QSS
+    return _PT.sub(lambda m: f"{float(m.group(1)) * scale / 100:.1f}pt", QSS)
+
+
+_PT = re.compile(r"(\d+(?:\.\d+)?)pt")

@@ -288,6 +288,16 @@ class MainWindow(QMainWindow):
         refresh.setShortcut(QKeySequence("F5"))
         refresh.triggered.connect(self.refresh_all)
         self.addAction(refresh)
+        new_req = QAction(self)                      # Ctrl+N: log a new request (patient box ready to type)
+        new_req.setShortcut(QKeySequence("Ctrl+N"))
+        new_req.triggered.connect(self.new_request)
+        self.addAction(new_req)
+        edit = QAction(self)                         # Ctrl+E: edit the selected row of the current screen
+        edit.setShortcut(QKeySequence("Ctrl+E"))
+        edit.triggered.connect(self.edit_current)
+        self.addAction(edit)
+        for i, (key, label, _s) in enumerate(self.screens):  # every menu item names its shortcut
+            self.nav[key].setToolTip(f"{label.replace('&&', '&')}  (Ctrl+{i + 1})")
 
         self.sidebar_collapsed = False
         self.restore_state()
@@ -595,12 +605,27 @@ class MainWindow(QMainWindow):
         except Exception:
             pass
 
+    def new_request(self) -> None:
+        self.show_screen(self._screen_index("requests"))
+        scr = self._screen_obj("requests")
+        scr.patient.setFocus()
+        scr.patient.lineEdit().selectAll()
+
+    def edit_current(self) -> None:
+        """Edit the selected row of the screen on show (Arrangement, Completed Visits, Patients)."""
+        scr = self.screens[self.stack.currentIndex()][2]
+        for name in ("edit_selected", "_edit"):
+            fn = getattr(scr, name, None)
+            if callable(fn):
+                fn()
+                return
+
     def refresh_badges(self) -> None:
         self.refresh_alerts()
         c = data.counts()
         self.nav["requests"].set_badge(f"{c['new']} New" if c["new"] else "", "blue")
         self.nav["arrangement"].set_badge(str(c["arranging"]) if c["arranging"] else "", "orange")
-        self.nav["patients"].set_badge(str(c["patients"]) if c["patients"] else "", "gray")
+        self.nav["patients"].set_badge(str(c["patients"]) if c["patients"] else "", "total")
 
     # ---- remembered window geometry -------------------------------------------------------
     def restore_state(self) -> None:

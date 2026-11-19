@@ -285,6 +285,7 @@
   "Fleet / Transport Coordinator": "منسق الأسطول والنقل",
   "Foreign": "أجنبي",
   "Foreign Nursing": "التمريض الأجنبي",
+  "Forget the column widths and sort order remembered for every list": "نسيان عرض الأعمدة وترتيب الفرز المحفوظ لكل القوائم",
   "Fri": "الجمعة",
   "From": "من",
   "From YYYY-MM-DD": "من YYYY-MM-DD",
@@ -344,6 +345,7 @@
   "less than an hour ago": "منذ أقل من ساعة",
   "Linked request": "الطلب المرتبط",
   "Load": "تحميل",
+  "Load today's visits…": "تحميل زيارات اليوم…",
   "Load visits from the schedule": "تحميل الزيارات من الجدول",
   "Load visits from the schedule…": "تحميل الزيارات من الجدول…",
   "Local": "محلي",
@@ -639,6 +641,7 @@
   "Requests on this receipt": "الطلبات على هذا الإيصال",
   "Required": "مطلوب",
   "Reschedule Pathway": "مسار إعادة الجدولة",
+  "Reset column widths and sorting": "إعادة ضبط عرض الأعمدة والترتيب",
   "Reset filters": "إعادة ضبط التصفية",
   "Reset password": "إعادة تعيين كلمة المرور",
   "Reset password…": "إعادة تعيين كلمة المرور…",
@@ -793,6 +796,7 @@
   "Temporary PIN": "رقم مؤقت",
   "Temporary PIN. Enter the hospital PIN so visits can be marked Done.": "رقم مؤقت. أدخل رقم المستشفى ليمكن إتمام الزيارات.",
   "Temporary PIN: the hospital PIN is needed before a visit can be marked Done.": "رقم مؤقت: يلزم رقم المستشفى قبل إتمام أي زيارة.",
+  "Text size": "حجم النص",
   "The new password is temporary: the person must choose their own at next sign-in.": "كلمة المرور الجديدة مؤقتة: على الشخص اختيار كلمته بنفسه عند الدخول التالي.",
   "The patient name is required.": "اسم المريض مطلوب.",
   "The privacy PIN needs at least 4 characters.": "يحتاج رقم الخصوصية إلى 4 أحرف على الأقل.",
@@ -874,6 +878,7 @@
   "Visit schedule": "جدول الزيارات",
   "Visit time": "وقت الزيارة",
   "Visits": "الزيارات",
+  "Visits / target": "الزيارات / الهدف",
   "Visits in period": "زيارات الفترة",
   "Visits on this receipt": "الزيارات على هذا الإيصال",
   "Visits over time": "الزيارات عبر الزمن",
@@ -1447,6 +1452,10 @@
   [
    "Service — {}",
    "الخدمة — {}"
+  ],
+  [
+   "{}  (Ctrl+{})",
+   "{}  (Ctrl+{})"
   ]
  ],
  "pathway_descriptions": {

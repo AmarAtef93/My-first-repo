@@ -543,6 +543,7 @@ class RouteTab(QWidget):
         self.stop_table = DataTable([Column("n", "#", 34, "right"), Column("label", "Stop", 150, entity=""),
                                      Column("proc", "Procedure", 110), Column("min", "Min", 40, "right")],
                                     "Add stops, or click districts on the map.", sortable=False)
+        self.stop_table.set_empty_action("Load today's visits…", self.load_from_schedule)
         self.stop_table.setMinimumHeight(170)
         self.stop_table.table.itemSelectionChanged.connect(self._sync_selection)
         self.stop_table.table.installEventFilter(self)          # Delete removes the selected stop

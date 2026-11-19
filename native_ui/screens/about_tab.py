@@ -5,7 +5,7 @@ from __future__ import annotations
 import os
 
 from PySide6.QtWidgets import (
-    QFormLayout, QHBoxLayout, QLabel, QPushButton, QVBoxLayout, QWidget,
+    QComboBox, QFormLayout, QHBoxLayout, QLabel, QPushButton, QVBoxLayout, QWidget,
 )
 
 from app_paths import DATA_DIR, DB_PATH
@@ -34,6 +34,18 @@ class AboutTab(QWidget):
             lab.setTextInteractionFlags(lab.textInteractionFlags() | lab.textInteractionFlags().TextSelectableByMouse)
             self.labels[key] = lab
             form.addRow(title, lab)
+        # text size for small or distant screens (saved per user on this PC)
+        from .. import ui_prefs
+        self.text_size = QComboBox()
+        for pct in ui_prefs.TEXT_SIZES:
+            self.text_size.addItem(f"{pct}%", pct)
+        self.text_size.setCurrentIndex(max(0, self.text_size.findData(ui_prefs.text_size())))
+        self.text_size.currentIndexChanged.connect(self._text_size_changed)
+        form.addRow("Text size", self.text_size)
+        reset = QPushButton("Reset column widths and sorting")
+        reset.setToolTip("Forget the column widths and sort order remembered for every list")
+        reset.clicked.connect(self._reset_layouts)
+        form.addRow("", reset)
         lay.addWidget(box)
         btns = QHBoxLayout()
         b1 = QPushButton("Open data folder")
@@ -45,6 +57,20 @@ class AboutTab(QWidget):
         btns.addStretch(1)
         lay.addLayout(btns)
         lay.addStretch(1)
+
+    def _text_size_changed(self, *_: object) -> None:
+        from PySide6.QtWidgets import QApplication
+        from .. import theme, ui_prefs
+        ui_prefs.set_text_size(int(self.text_size.currentData() or 100))
+        QApplication.instance().setStyleSheet(theme.qss())
+
+    def _reset_layouts(self) -> None:
+        from .. import ui_prefs
+        from ..widgets import DataTable
+        ui_prefs.load()["tables"] = {}
+        ui_prefs.save()
+        for t in self.window().findChildren(DataTable):
+            t.reset_layout()
 
     @staticmethod
     def _exports() -> str:

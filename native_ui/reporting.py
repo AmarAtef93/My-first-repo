@@ -250,14 +250,14 @@ def write_xlsx(report: Report, path: str) -> None:
         ws.oddFooter.center.text = privacy.notice()
         wb.properties.keywords = "CONFIDENTIAL"
     ws.title = report.title[:31]
-    head_fill = PatternFill("solid", fgColor="EAF0F8")
+    head_fill = PatternFill("solid", fgColor="E6F0F8")
     row = 1
-    ws.cell(row=row, column=1, value=f"{HOSPITAL} — {DEPARTMENT}").font = Font(bold=True, size=12)
+    ws.cell(row=row, column=1, value=f"{HOSPITAL} — {DEPARTMENT}").font = Font(bold=True, size=12, color="0B6FA4")
     row += 1
     ws.cell(row=row, column=1, value=report.title).font = Font(bold=True, size=14)
     row += 1
     if report.confidential:
-        ws.cell(row=row, column=1, value=privacy.notice()).font = Font(bold=True, size=9, color="B91C1C")
+        ws.cell(row=row, column=1, value=privacy.notice()).font = Font(bold=True, size=9, color="C0392B")
         row += 1
     if report.subtitle:
         ws.cell(row=row, column=1, value=report.subtitle)
@@ -326,14 +326,17 @@ def to_html(report: Report, with_logo: bool = True) -> str:
         report = localized(report)
     lead, trail = ("right", "left") if rtl else ("left", "right")
     printed = i18n.tr("Printed")
-    parts = [f"<html><body dir='{'rtl' if rtl else 'ltr'}' style='font-family:Segoe UI, Tahoma, sans-serif; font-size:8.5pt; color:#1b2638;'>"]
+    parts = [f"<html><body dir='{'rtl' if rtl else 'ltr'}' style='font-family:Segoe UI, Tahoma, sans-serif; font-size:8.5pt; color:#102A43;'>"]
     logo = "<img src='sgh_logo' width='46' height='46'>" if (with_logo and logo_path()) else ""
     parts.append(
         f"<table width='100%'><tr><td width='60'>{logo}</td>"
-        f"<td><span style='font-size:13pt; font-weight:600;'>{esc(i18n.tr(HOSPITAL))}</span><br>"
+        f"<td><span style='font-size:13pt; font-weight:600; color:#0B6FA4;'>{esc(i18n.tr(HOSPITAL))}</span><br>"
         f"<span style='color:#52606D;'>{esc(i18n.tr(DEPARTMENT))}</span></td>"
         f"<td align='{trail}' style='color:#52606D;'>{esc(printed)} {datetime.datetime.now():%Y-%m-%d %H:%M}</td></tr></table>")
-    parts.append("<hr>")
+    # brand rule under the header: logo blue then logo green (the hospital colours on every printout)
+    parts.append("<table width='100%' cellspacing='0' cellpadding='0'><tr>"
+                 "<td width='70%' height='4' style='background-color:#10A0D8;'></td>"
+                 "<td width='30%' height='4' style='background-color:#28A848;'></td></tr></table>")
     if report.confidential:
         parts.append(f"<p style='color:#C0392B; font-size:7.5pt; font-weight:600; margin:0 0 4px 0;'>{esc(privacy.notice())}</p>")
     parts.append(f"<p style='font-size:15pt; font-weight:600; margin:6px 0 2px 0;'>{esc(report.title)}</p>")
@@ -351,9 +354,9 @@ def to_html(report: Report, with_logo: bool = True) -> str:
             parts.append(f"<p style='color:#52606D;'>{esc(i18n.tr('No data.'))}</p>")
             continue
         parts.append("<table width='100%' border='1' cellspacing='0' cellpadding='3' "
-                     "style='border-color:#d9e1ec; border-collapse:collapse;'>")
+                     "style='border-color:#DCE3EC; border-collapse:collapse;'>")
         widths = _column_widths(sec.columns)
-        parts.append("<tr style='background-color:#eaf0f8;'>" + "".join(
+        parts.append("<tr style='background-color:#E6F0F8; color:#0B5A86;'>" + "".join(
             f"<th width='{w}%' align='{trail if k == 'money' else lead}'>{esc(t)}</th>"
             for (_key, t, k), w in zip(sec.columns, widths)) + "</tr>")
         body = list(sec.rows) + ([sec.totals] if sec.totals else [])

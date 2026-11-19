@@ -3010,6 +3010,47 @@ class NativeUiTests(unittest.TestCase):
         self.assertEqual(data.patient_row("NM-2")["name_ar"], "منى عبد الستار")
         self.assertEqual(patient_names.fill_missing_patient_names()["filled"], 0)
 
+    def test_04zf_review_medium_items(self) -> None:
+        """Service dots, status colours, remembered table layout, text size, empty-state action, shortcuts."""
+        from PySide6.QtGui import QColor
+        from native_ui import theme, ui_prefs
+        from native_ui.widgets import Column, DataTable
+        cols = [Column("id", "Request", 150), Column("service_type", "Service", 120), Column("status", "Status", 90),
+                Column("total_amount", "Amount", 90, "right")]
+        rows = [{"id": "R1", "service_type": "nursing", "status": "done", "total_amount": 5},
+                {"id": "R2", "service_type": "physio", "status": "not_done", "total_amount": 9}]
+        t = DataTable(cols, "Zz layout test")
+        t.set_rows(rows)
+        self.assertFalse(t.table.item(0, 1).icon().isNull())                       # service dot
+        self.assertEqual(t.table.item(0, 2).background().color(), QColor(theme.STATUS_COLORS["done"][0]))
+        # sort and widths are remembered for the next table with the same columns
+        t._remember_sort(3, Qt.DescendingOrder)
+        t._fitting = False
+        t.table.setColumnWidth(1, 222)
+        t._flush_save()
+        t2 = DataTable(cols, "Zz layout test")
+        t2.set_rows(rows)
+        self.assertEqual(t2.rows[0]["id"], "R2")                                    # amount, highest first
+        self.assertEqual(t2.table.columnWidth(1), 222)
+        t2.reset_layout()
+        self.assertEqual(ui_prefs.table_state(t2.state_key), {})
+        # empty state with an action
+        hit = []
+        t3 = DataTable(cols, "Nothing here")
+        t3.set_empty_action("Do it", lambda: hit.append(1))
+        t3.set_rows([])
+        t3.empty_btn.click()
+        self.assertEqual(hit, [1])
+        # text size scales every point size
+        self.assertIn("13.0pt", theme.qss(False, 130))
+        self.assertEqual(theme.qss(False, 100), theme.QSS)
+        # Ctrl+N opens Requests, Ctrl+E reaches the screen's edit
+        win = MainWindow()
+        win.new_request()
+        self.assertEqual(win.screens[win.stack.currentIndex()][0], "requests")
+        self.assertIn("Ctrl+1", win.nav["dashboard"].toolTip())
+        win.close()
+
     def test_05_no_web_stack_in_native_entry(self) -> None:
         # The native entry point must not import the web server or webview.
         import ast

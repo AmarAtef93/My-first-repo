@@ -2,6 +2,13 @@
 
 ## [Unreleased] — branch `hardening/phase1`
 
+### Interface review: medium and lower items (2026-11-19)
+- Every service name has a dot in the service's colour; status cells are coloured (Done, Arranging, Queue, Not done).
+- Menu badges: filled = work waiting, outlined = a total (Patients). Empty lists offer the next step ("Back up now", "Load today's visits…"). Patients shows "Visits / target".
+- Lists remember the column widths and sort a user chose (`ui_prefs.json`); Settings & Tools > About can reset them, and has a Text size setting (100 / 115 / 130 %).
+- Shortcuts: Ctrl+N new request, Ctrl+E edit the selected row; menu tooltips show Ctrl+1…8. Larger sidebar icons.
+- PDF and Excel headers in the hospital blue, with a blue-green brand line.
+
 ### New colours and interface fixes (2026-11-19)
 - **Palette from the SGH logo**: logo blue `#10A0D8`, primary buttons `#0B6FA4`, brand green `#28A848`, success `#0B7A3B`, navy sidebar `#0B2540`, one red `#C0392B`; the old slate / sky colours were replaced in every screen (65 places).
 - **Fits a 1366-pixel screen**: Dashboard cards in two rows (queue now, then the period) and a filter summary that clips instead of widening the page; tables shrink text columns before scrolling sideways while request numbers, dates and amounts keep their width.

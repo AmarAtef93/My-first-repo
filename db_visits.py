@@ -620,6 +620,7 @@ def get_physio_data(service_type: str = "physio", conn: sqlite3.Connection | Non
 DEFAULT_SGH_CODE_BY_SERVICE: dict[str, tuple[str, str]] = {
     "physio": ("EGHOC-0127", "HOME CARE PHYSIOTHERAPY ONE SESSION"),
     "nursing": ("EGHOC-0089", "HOME CARE SHORT NURSE CARE (2HRS)"),
+    "extended": ("EGHOC-0093", "HOME CARE NURSING SHIFT 12 HOURS"),
     "doctor": ("EGHOC-0024", "HOME CARE SPECIALIST FOLLOW UP"),
     "lab": ("EGHOC-0046", "HOME CARE LAB SAMPLING FOR NEAR AREAS UP TO 5 KM"),
     "radiology": ("EGHOC-0155", "HOME CARE PORTAL XRAY ONE VIEW"),

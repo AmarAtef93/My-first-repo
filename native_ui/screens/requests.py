@@ -4,8 +4,9 @@ from __future__ import annotations
 
 from PySide6.QtCore import QDate, Qt, QTimer, Signal
 from PySide6.QtWidgets import (
-    QAbstractItemView, QComboBox, QCompleter, QDateEdit, QDoubleSpinBox, QFormLayout, QHBoxLayout, QHeaderView,
-    QLabel, QLineEdit, QPushButton, QSpinBox, QSplitter, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget,
+    QAbstractItemView, QButtonGroup, QComboBox, QCompleter, QDateEdit, QDoubleSpinBox, QFormLayout, QHBoxLayout,
+    QHeaderView, QLabel, QLineEdit, QPushButton, QSpinBox, QSplitter, QStackedWidget, QTableWidget, QTableWidgetItem,
+    QVBoxLayout, QWidget,
 )
 
 import db
@@ -38,9 +39,9 @@ class RequestsScreen(Screen):
         for k in (self.k_pending, self.k_urgent, self.k_value, self.k_arr):
             kpis.addWidget(k)
         root.addLayout(kpis)
-        self.k_pending.set_action(lambda: (self.q_search.clear(), self._set_urgent_only(False), self.queue.table.setFocus()),
-                                  "Show every pending request")
-        self.k_urgent.set_action(lambda: self._set_urgent_only(not self.urgent_only),
+        self.k_pending.set_action(lambda: (self.show_side(1), self.q_search.clear(), self._set_urgent_only(False),
+                                           self.queue.table.setFocus()), "Show every pending request")
+        self.k_urgent.set_action(lambda: (self.show_side(1), self._set_urgent_only(not self.urgent_only)),
                                  "Show only urgent requests (click again to show all)")
         self.k_arr.set_action(lambda: self.navigate.emit("arrangement", ""), "Open Arrangement")
 
@@ -187,11 +188,111 @@ class RequestsScreen(Screen):
         lab.setStyleSheet("font-weight:600; font-size:11pt;")
         return lab
 
-    # ---- queue --------------------------------------------------------------------------
+    # ---- right side: the patient's past visits and current arrangement, or the queue -----------------------
     def _build_queue(self) -> QWidget:
         box = card()
         lay = QVBoxLayout(box)
         lay.setContentsMargins(14, 12, 14, 12)
+        top = QHBoxLayout()
+        self.chip_patient = QPushButton("Patient")
+        self.chip_queue = QPushButton("Queue")
+        group = QButtonGroup(self)
+        group.setExclusive(True)
+        for i, chip in enumerate((self.chip_patient, self.chip_queue)):
+            chip.setObjectName("chip")
+            chip.setCheckable(True)
+            group.addButton(chip)
+            chip.clicked.connect(lambda _=False, n=i: self.show_side(n))
+            top.addWidget(chip)
+        top.addStretch(1)
+        lay.addLayout(top)
+        self.side = QStackedWidget()
+        self.side.addWidget(self._build_patient_side())
+        self.side.addWidget(self._build_queue_page())
+        lay.addWidget(self.side, 1)
+        self.show_side(0)
+        return box
+
+    def show_side(self, index: int) -> None:
+        """0: the picked patient's past visits and current arrangement; 1: the queue awaiting arrangement."""
+        self.side.setCurrentIndex(index)
+        (self.chip_patient if index == 0 else self.chip_queue).setChecked(True)
+
+    def _build_patient_side(self) -> QWidget:
+        w = QWidget()
+        lay = QVBoxLayout(w)
+        lay.setContentsMargins(0, 6, 0, 0)
+        self.side_title = QLabel("Pick a patient on the left to see their past visits and current arrangement.")
+        self.side_title.setObjectName("muted")
+        self.side_title.setWordWrap(True)
+        lay.addWidget(self.side_title)
+        split = QSplitter(Qt.Vertical)
+        past = QWidget()
+        pl = QVBoxLayout(past)
+        pl.setContentsMargins(0, 0, 0, 0)
+        self.past_head = self._heading("Past visits")
+        pl.addWidget(self.past_head)
+        self.past = DataTable([
+            Column("visit_date", "Visit date", 90, fmt=lambda v, r: str(v or "")[:10]),
+            Column("service_type", "Service", 105, fmt=lambda v, r: data.service_name(v)),
+            Column("service_detail", "Sub-category", stretch=True),
+            Column("staff_name", "Clinician", 170, fmt=lambda v, r: data.all_staff(v, r)),
+            Column("amount", "Amount", 80, "right", fmt=lambda v, r: data.money(v)),
+            Column("remaining_amount", "Unpaid", 70, "right", fmt=lambda v, r: data.money(v) if float(v or 0) else "—"),
+        ], "No past visits.")
+        pl.addWidget(self.past, 1)
+        cur = QWidget()
+        cl = QVBoxLayout(cur)
+        cl.setContentsMargins(0, 0, 0, 0)
+        self.open_head = self._heading("Current arrangement")
+        cl.addWidget(self.open_head)
+        self.open_reqs = DataTable([
+            Column("id", "Request", 120),
+            Column("status", "Status", 85, fmt=lambda v, r: {"new": "Queue", "received": "Queue",
+                                                             "arranging": "Arranging"}.get(str(v), str(v).title())),
+            Column("scheduled_at", "Visit date", 115,
+                   fmt=lambda v, r: (str(v or "")[:10] + " " + str(r.get("scheduled_time") or "")).strip() or "—"),
+            Column("service_type", "Service", 105, fmt=lambda v, r: data.service_name(v)),
+            Column("staff_name", "Clinician", stretch=True, fmt=lambda v, r: data.all_staff(v, r)),
+            Column("total_amount", "Amount", 80, "right", fmt=lambda v, r: data.money(v)),
+        ], "Nothing in arrangement for this patient.")
+        self.open_reqs.table.doubleClicked.connect(self._open_arrangement_row)
+        cl.addWidget(self.open_reqs, 1)
+        split.addWidget(past)
+        split.addWidget(cur)
+        split.setStretchFactor(0, 3)
+        split.setStretchFactor(1, 2)
+        lay.addWidget(split, 1)
+        return w
+
+    def load_patient_side(self, pin: str) -> None:
+        """Fill the split view for one patient ('' clears it)."""
+        if not pin:
+            self.side_title.setText("Pick a patient on the left to see their past visits and current arrangement.")
+            self.past.set_rows([])
+            self.open_reqs.set_rows([])
+            self.past_head.setText("Past visits")
+            self.open_head.setText("Current arrangement")
+            return
+        visits = data.patient_visits(pin)
+        open_reqs = data.patient_open_requests(pin)
+        p = data.patient_row(pin)
+        self.side_title.setText(f"{p.get('name') or pin}  ·  {pin}")
+        self.past.set_rows(visits)
+        self.open_reqs.set_rows(open_reqs)
+        self.past_head.setText(f"Past visits ({len(visits)})")
+        self.open_head.setText(f"Current arrangement ({len(open_reqs)})")
+        self.show_side(0)
+
+    def _open_arrangement_row(self) -> None:
+        r = self.open_reqs.selected_row()
+        if r:
+            self.navigate.emit("arrangement" if r.get("status") == "arranging" else "requests", r["id"])
+
+    def _build_queue_page(self) -> QWidget:
+        box = QWidget()
+        lay = QVBoxLayout(box)
+        lay.setContentsMargins(0, 6, 0, 0)
         top = QHBoxLayout()
         top.addWidget(self._heading("Queue (awaiting arrangement)"))
         top.addStretch(1)
@@ -232,6 +333,8 @@ class RequestsScreen(Screen):
     # ---- data ---------------------------------------------------------------------------
     def show_search(self, text: str) -> None:
         self.q_search.setText(text)
+        if text:
+            self.show_side(1)
 
     def prefill_service(self, service_type: str) -> None:
         idx = self.service.findData(service_type)
@@ -244,6 +347,9 @@ class RequestsScreen(Screen):
         counts = data.counts()
         queue = data.requests("new")
         self.k_pending.value_label.setText(str(len(queue)))
+        self.chip_queue.setText(f"Queue ({len(queue)})")
+        if self.side.currentIndex() == 0:
+            self.load_patient_side(self._patient_pin())
         self.k_urgent.value_label.setText(str(sum(1 for r in queue if r.get("priority") == "urgent")))
         self.k_value.value_label.setText(data.money(sum(float(r.get("total_amount") or 0) for r in queue)))
         self.k_arr.value_label.setText(str(counts["arranging"]))
@@ -407,6 +513,7 @@ class RequestsScreen(Screen):
         text = self.patient.currentText().strip()
         if not text:
             self.patient_card.hide()
+            self.load_patient_side("")
             return
         pin = self.find_patient(text)
         if pin:
@@ -431,7 +538,9 @@ class RequestsScreen(Screen):
                     bits.append(i18n.tr("Temporary PIN: the hospital PIN is needed before a visit can be marked Done."))
                 self.patient_card.setText("\n".join(bits))
                 self.patient_card.show()
+                self.load_patient_side(pin)
                 return
+        self.load_patient_side("")
         kind = self._looks_like(text)
         if kind == "phone" or (kind == "pin" and len(text) >= 7):
             self.patient_card.setText(i18n.tr("No registered patient has this PIN or mobile number. Click New patient to register "
@@ -482,6 +591,7 @@ class RequestsScreen(Screen):
             w.clear()
         self.discount.setValue(0)
         self.patient_card.hide()
+        self.load_patient_side("")
         self.urgent.setChecked(False)
         self.date.setDate(QDate.currentDate())
         self._load_tariff()

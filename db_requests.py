@@ -1028,6 +1028,40 @@ def delete_request(request_id: str, delete_linked_visit: bool = True) -> dict[st
     return {"success": True, "deleted_id": rid, "deleted_visit_id": visit_id}
 
 
+def set_request_amount(request_id: str, items: list[dict[str, Any]] | None = None, amount: float | None = None) -> dict[str, Any]:
+    """Give a request (typically a not-done one) its services and amount: price-list items, or one plain amount."""
+    rid = str(request_id or "").strip()
+    conn = get_connection()
+    try:
+        req = conn.execute("SELECT * FROM hc_requests WHERE id = ?", (rid,)).fetchone()
+        if not req:
+            return {"success": False, "error": f"Request {rid} not found"}
+        old_items = [dict(r) for r in conn.execute("SELECT * FROM hc_request_items WHERE request_id = ?", (rid,))]
+        with conn:
+            total = 0.0
+            if items:
+                conn.execute("DELETE FROM hc_request_items WHERE request_id = ?", (rid,))
+                for it in items:
+                    qty = max(1, int(it.get("qty") or 1))
+                    price = max(0.0, float(it.get("unit_price") or 0))
+                    line = round(qty * price, 2)
+                    total += line
+                    conn.execute("INSERT INTO hc_request_items (request_id, service_code, service_name, qty, unit_price, "
+                                 "line_total) VALUES (?, ?, ?, ?, ?, ?)",
+                                 (rid, str(it.get("service_code") or ""), str(it.get("service_name") or ""), qty, price, line))
+            else:
+                total = max(0.0, float(amount or 0))
+            total = round(total * (1 - float(req["discount_pct"] or 0) / 100.0), 2)
+            conn.execute("UPDATE hc_requests SET total_amount = ?, updated_at = ? WHERE id = ?", (total, time.time(), rid))
+            db_core.log_audit_event(conn, "request", rid, "amount", request_id=rid,
+                                    old_value={"total_amount": req["total_amount"], "items": old_items},
+                                    new_value={"total_amount": total, "items": items or []},
+                                    note=f"Amount set to {total:,.2f} EGP")
+    finally:
+        conn.close()
+    return {"success": True, "total_amount": total}
+
+
 def delete_done_request(request_id: str) -> dict[str, Any]:
     """Delete a completed request and its visit, after an encrypted backup; the audit event keeps both old rows."""
     rid = str(request_id or "").strip()

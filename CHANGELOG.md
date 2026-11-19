@@ -2,6 +2,13 @@
 
 ## [Unreleased] — branch `hardening/phase1`
 
+### Requests split view, full-screen details, not-done amounts (2026-11-19)
+- **Requests**: the right side shows the picked patient's **past visits** (type of visit, every staff member, amount, unpaid) above their **current arrangement** (queue and arranging requests, date and time, clinician); double-click opens it. The pending queue is one click away ("Queue (n)" chip, and the Pending / Urgent cards).
+- **Details open full screen**: clicking a patient, request, receipt, clinician or service shows its details over the whole page with a **Close** button (Esc too); choosing another screen closes it.
+- **Edit request…** button in the request details.
+- **Not Done**: every case has a visit amount: its recorded total, or (marked ≈) the standard price of one visit of its service; "Value not realised" and the reasons summary use it. **Set amount…** records the real service from the price list or a typed amount (audited).
+- Combining all same-day visits of a patient names the backup in every day's audit note.
+
 ### Edit and delete in Completed Visits (2026-11-18, night)
 - **Edit** opens the request editor on a completed visit: patient (hospital PIN, name, merge), clinician, **other staff** (add / clear, e.g. the second nurse of a combined day), date, time, receipt, payment, amount, notes. Changing the amount of a settled visit keeps it settled; an open balance follows the new amount.
 - **Delete** removes the visit and its request after an encrypted backup; the audit event keeps the deleted request, items and visit.

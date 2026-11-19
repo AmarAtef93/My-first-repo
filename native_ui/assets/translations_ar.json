@@ -50,6 +50,7 @@
   "All time": "كل الفترات",
   "Amount": "المبلغ",
   "Amount (EGP)": "المبلغ (ج.م)",
+  "Amount (EGP):": "المبلغ (ج.م):",
   "Amount per visit (EGP)": "المبلغ لكل زيارة (ج.م)",
   "Apply import": "تطبيق الاستيراد",
   "Appointment": "الموعد",
@@ -57,6 +58,7 @@
   "Arabic names": "الأسماء العربية",
   "Arrangement": "الجدولة",
   "arranging": "قيد الجدولة",
+  "Arranging": "قيد الترتيب",
   "Arrive": "الوصول",
   "Ask for confirmation before any export or print": "طلب التأكيد قبل أي تصدير أو طباعة",
   "Asking OSRM for road routes…": "جارٍ طلب مسارات الطرق من OSRM…",
@@ -140,6 +142,7 @@
   "Clinician": "الأخصائي",
   "Clinicians": "الأخصائيون",
   "Close": "إغلاق",
+  "Close (Esc)": "إغلاق (Esc)",
   "Code": "الكود",
   "Collapse or expand the side panel (Ctrl+B)": "طيّ اللوحة الجانبية أو توسيعها (Ctrl+B)",
   "Collapse the side panel (Ctrl+B)": "طيّ اللوحة الجانبية (Ctrl+B)",
@@ -175,6 +178,7 @@
   "Create schedule": "إنشاء الجدول",
   "Created": "تاريخ الإنشاء",
   "CSV (*.csv)": "ملف CSV (*.csv)",
+  "Current arrangement": "الترتيب الحالي",
   "Custom": "مخصص",
   "Custom minutes": "دقائق مخصصة",
   "Custom range": "نطاق مخصص",
@@ -223,6 +227,7 @@
   "East Coast": "الساحل الشرقي",
   "Edit": "تعديل",
   "Edit patient": "تعديل مريض",
+  "Edit request…": "تعديل الطلب…",
   "Edit the selected visit: patient, clinician and other staff, date, time, receipt, payment, amount, notes": "تعديل الزيارة المحددة: المريض، والممارس والطاقم الآخر، والتاريخ، والوقت، والإيصال، والدفع، والمبلغ، والملاحظات",
   "Edit user": "تعديل مستخدم",
   "Edit user…": "تعديل مستخدم…",
@@ -420,6 +425,7 @@
   "No not-done requests for this selection.": "لا توجد طلبات لم تتم لهذا الاختيار.",
   "No overdue visits.": "لا توجد زيارات متأخرة.",
   "No packages close to their session target.": "لا توجد باقات قريبة من عدد جلساتها المستهدف.",
+  "No past visits.": "لا توجد زيارات سابقة.",
   "No patients yet. Use “New patient”.": "لا يوجد مرضى بعد. استخدم «مريض جديد».",
   "No pending requests.": "لا توجد طلبات معلقة.",
   "No privacy PIN": "لا يوجد رقم خصوصية",
@@ -462,6 +468,7 @@
   "Note": "ملاحظة",
   "Notes": "ملاحظات",
   "Nothing has been exported yet.": "لم يتم تصدير أي شيء بعد.",
+  "Nothing in arrangement for this patient.": "لا شيء قيد الترتيب لهذا المريض.",
   "Nothing needs attention.": "لا شيء يحتاج انتباهًا.",
   "Nothing new to add.": "لا يوجد جديد للإضافة.",
   "Nothing scheduled for today.": "لا شيء مجدول اليوم.",
@@ -516,6 +523,7 @@
   "Password reset": "تمت إعادة التعيين",
   "Passwords differ": "كلمتا المرور مختلفتان",
   "Passwords need at least 10 characters with letters and numbers. The person chooses their own password the first time they sign in.": "تتطلب كلمات المرور 10 أحرف على الأقل مع حروف وأرقام. يختار الشخص كلمة مروره بنفسه عند أول دخول.",
+  "Past visits": "الزيارات السابقة",
   "Pathway": "المسار",
   "Patient": "المريض",
   "Patient *": "المريض *",
@@ -553,6 +561,7 @@
   "Physiotherapy": "العلاج الطبيعي",
   "Physiotherapy & Rehab": "العلاج الطبيعي والتأهيل",
   "Physiotherapy Specialist": "أخصائي العلاج الطبيعي",
+  "Pick a patient on the left to see their past visits and current arrangement.": "اختر مريضاً على اليسار لعرض زياراته السابقة وترتيبه الحالي.",
   "PIN": "الرقم الطبي",
   "PIN *": "الرقم الطبي *",
   "PIN and name are required.": "الرقم الطبي والاسم مطلوبان.",
@@ -577,6 +586,7 @@
   "Procedure": "الإجراء",
   "Qty": "الكمية",
   "Quality / MRD Registrar": "مسجل الجودة / السجلات الطبية",
+  "Queue": "قائمة الانتظار",
   "Queue (awaiting arrangement)": "قائمة الانتظار (بانتظار الجدولة)",
   "Radiology": "الأشعة",
   "Radiology & Imaging": "الأشعة والتصوير",
@@ -600,6 +610,7 @@
   "Recent visits": "أحدث الزيارات",
   "Record": "السجل",
   "Record id": "رقم السجل",
+  "Record the services and amount of the selected not-done case": "سجّل خدمات ومبلغ الحالة غير المنفذة المحددة",
   "Record type": "نوع السجل",
   "Records": "السجلات",
   "Refresh": "تحديث",
@@ -701,6 +712,8 @@
   "Sessions": "الجلسات",
   "Set": "معيّنة",
   "Set a visit time": "تحديد وقت الزيارة",
+  "Set amount": "تحديد المبلغ",
+  "Set amount…": "تحديد المبلغ…",
   "Set date": "تحديد التاريخ",
   "Set for selected stop": "تطبيق على المحطة المحددة",
   "Set payment": "تحديد الدفع",
@@ -817,6 +830,7 @@
   "Triage Officer": "مسؤول الفرز",
   "Tue": "الثلاثاء",
   "Type": "النوع",
+  "Type an amount…": "اكتب مبلغاً…",
   "Type PIN or patient name": "اكتب الرقم الطبي أو اسم المريض",
   "Type PIN, patient name or mobile": "اكتب الرقم الطبي أو اسم المريض أو رقم الموبايل",
   "Unassigned": "غير مُسنَد",
@@ -847,6 +861,7 @@
   "Visit": "الزيارة",
   "Visit #": "رقم الزيارة",
   "Visit (min)": "الزيارة (د)",
+  "Visit amount (EGP)": "مبلغ الزيارة (ج.م)",
   "Visit date": "تاريخ الزيارة",
   "Visit patients in the order of their appointment times (stops without a time go last)": "زيارة المرضى بترتيب مواعيدهم (المحطات بلا وقت في النهاية)",
   "Visit route plan": "خطة مسار الزيارات",
@@ -1378,6 +1393,34 @@
   [
    "{} deleted (backup {})",
    "تم حذف {} (نسخة احتياطية {})"
+  ],
+  [
+   "Queue ({})",
+   "قائمة الانتظار ({})"
+  ],
+  [
+   "Past visits ({})",
+   "الزيارات السابقة ({})"
+  ],
+  [
+   "Current arrangement ({})",
+   "الترتيب الحالي ({})"
+  ],
+  [
+   "{}: service that was not done",
+   "{}: الخدمة التي لم تُنفذ"
+  ],
+  [
+   "{}: amount {} EGP",
+   "{}: المبلغ {} ج.م"
+  ],
+  [
+   "{} of {} case(s) have no recorded amount; for those the standard price of one visit of the service is used (marked ≈). Use Set amount to record the real one.",
+   "{} من {} حالة بدون مبلغ مسجل؛ يُستخدم لها السعر القياسي لزيارة واحدة من الخدمة (مُعلَّم ≈). استخدم تحديد المبلغ لتسجيل المبلغ الفعلي."
+  ],
+  [
+   "≈ estimated from the standard visit price of the service ({} case(s) without a recorded amount)",
+   "≈ تقدير من السعر القياسي لزيارة الخدمة ({} حالة بدون مبلغ مسجل)"
   ]
  ],
  "pathway_descriptions": {

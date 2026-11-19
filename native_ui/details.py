@@ -223,7 +223,10 @@ class DetailPanel(QFrame):
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
         self.setObjectName("detailPanel")
-        self.setFixedWidth(self.WIDTH)
+        # Full screen: while open, the panel takes the whole content area and the page under it is hidden
+        # (`covers` is set by the main window); Close or Esc brings the page back.
+        self.covers: QWidget | None = None
+        self.setMinimumWidth(self.WIDTH)
         self.setStyleSheet("QFrame#detailPanel { background: #ffffff; border-left: 1px solid #d9e1ec; } QScrollArea, QScrollArea > QWidget > QWidget { background: #ffffff; }")
         self._history: list[tuple[str, str, dict]] = []
         self._current: tuple[str, str, dict] | None = None
@@ -242,10 +245,10 @@ class DetailPanel(QFrame):
         self.back_btn.clicked.connect(self.back)
         self.kind_label = QLabel("")
         self.kind_label.setStyleSheet("color:#0b6ea8; font-weight:700;")
-        self.close_btn = QPushButton("×")
-        self.close_btn.setFixedSize(30, 28)
-        self.close_btn.setStyleSheet("padding:0; font-size:18px; font-weight:700;")
-        self.close_btn.setToolTip("Close")
+        self.close_btn = QPushButton("Close")
+        self.close_btn.setObjectName("primary")
+        self.close_btn.setMinimumHeight(30)
+        self.close_btn.setToolTip("Close (Esc)")
         self.close_btn.clicked.connect(self.close_panel)
         hl.addWidget(self.back_btn)
         hl.addWidget(self.kind_label, 1)
@@ -286,6 +289,16 @@ class DetailPanel(QFrame):
         self._history.clear()
         self._current = None
 
+    def showEvent(self, event) -> None:  # noqa: N802
+        super().showEvent(event)
+        if self.covers is not None and not event.spontaneous():
+            self.covers.hide()
+
+    def hideEvent(self, event) -> None:  # noqa: N802
+        super().hideEvent(event)
+        if self.covers is not None and not event.spontaneous():
+            self.covers.show()
+
     def reload(self) -> None:
         if self._current is not None and self.isVisible():
             self._render()
@@ -297,6 +310,7 @@ class DetailPanel(QFrame):
             return
         buttons: list[tuple[str, Any]] = []
         if model["kind"] == "request":
+            buttons.append(("Edit request…", lambda: self.edit_request(ctx["id"])))
             buttons.append(("Merge with registered patient…", lambda: self._merge_patient(ctx["pin"], ctx["id"])))
             if not (ctx["status"] == "done" and ctx.get("visit_id")):
                 buttons.append(("Merge with a visit…", lambda: self._merge_visit(ctx["id"])))
@@ -317,6 +331,20 @@ class DetailPanel(QFrame):
         """Run a merge after the click has finished (the panel is rebuilt afterwards)."""
         from PySide6.QtCore import QTimer
         QTimer.singleShot(0, fn)
+
+    def edit_request(self, request_id: str, dialog_cls: Any = None) -> bool:
+        """Open the request editor (patient, clinician and other staff, date, time, receipt, payment, amount, notes)."""
+        from .dialogs import EditRequestDialog
+        req = db.get_request(request_id)
+        if not req:
+            return False
+        p = data.patient_row(str(req.get("patient_pin") or ""))
+        dlg = (dialog_cls or EditRequestDialog)(self, {**req, "patient_name": p.get("name") or ""})
+        if not dlg.exec():
+            return False
+        BUS.data_changed.emit()
+        self.show_entity("request", request_id, {}, push=False)
+        return True
 
     def _merge_patient(self, pin: str, request_id: str) -> None:
         from .merge_flows import merge_patient_into_registered

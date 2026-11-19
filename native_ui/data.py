@@ -123,6 +123,18 @@ def all_staff(name: Any, row: dict[str, Any]) -> str:
     return with_all_staff([{"staff_name": name, "additional_staff_ids": row.get("additional_staff_ids")}])[0]["all_staff"] or "—"
 
 
+def visit_amount(row: dict[str, Any]) -> tuple[float, bool]:
+    """The amount a request stands for: its own total, else the standard price of one visit of its service
+    (the second value is True when it is that estimate)."""
+    total = float(row.get("total_amount") or 0)
+    if total > 0:
+        return total, False
+    from db_visits import DEFAULT_SGH_CODE_BY_SERVICE
+    from sgh_master_catalog import SGH_2026_PRICE_LIST_BY_CODE
+    code = (DEFAULT_SGH_CODE_BY_SERVICE.get(str(row.get("service_type") or "")) or ("", ""))[0]
+    return float((SGH_2026_PRICE_LIST_BY_CODE.get(code) or {}).get("cash_26") or 0), True
+
+
 def category_of(code: str) -> str:
     """The price-list sub-category of a service code ('' when unknown)."""
     return service_categories.category_name(code)
@@ -233,6 +245,32 @@ def patient_summary(pin: str) -> dict[str, Any]:
               "FROM clinical_visits WHERE patient_pin = ?", (pin,))[0]
     r = _rows("SELECT COUNT(*) n FROM hc_requests WHERE patient_pin = ? AND status IN ('received','arranging')", (pin,))[0]
     return {**p, "visits": v["n"], "last": v["last"] or "", "unpaid": v["rem"], "open_requests": r["n"]}
+
+
+def patient_visits(pin: str, limit: int = 500) -> list[dict[str, Any]]:
+    """One patient's visits, newest first, with every staff member and the type of visit."""
+    rows = _rows(
+        "SELECT v.id, v.visit_date, v.service_type, COALESCE(v.service_code, '') AS service_code, v.doctor_id, "
+        "COALESCE(sm.name, cs.name, v.doctor_id) AS staff_name, COALESCE(v.additional_staff_ids, '[]') AS additional_staff_ids, "
+        "v.receipt_number, v.amount, v.amount_paid, v.remaining_amount, v.request_id, v.patient_pin, "
+        "MAX(1, COALESCE(v.units, 1)) AS units FROM clinical_visits v "
+        "LEFT JOIN hc_staff_master sm ON sm.id = v.doctor_id LEFT JOIN clinical_staff cs ON cs.id = v.doctor_id "
+        "WHERE v.patient_pin = ? ORDER BY v.visit_date DESC, v.id DESC LIMIT ?", (str(pin), int(limit)))
+    for r in rows:
+        r["service_detail"] = service_detail(r["service_code"], int(r["units"] or 1))
+    return rows
+
+
+def patient_open_requests(pin: str) -> list[dict[str, Any]]:
+    """One patient's requests that are still open (queue or in arrangement), soonest first."""
+    rows = _rows(
+        "SELECT r.id, r.status, r.service_type, r.scheduled_at, r.scheduled_time, r.total_amount, r.patient_pin, "
+        "COALESCE(sm.name, cs.name, '') AS staff_name, COALESCE(r.additional_staff_ids, '[]') AS additional_staff_ids "
+        "FROM hc_requests r LEFT JOIN hc_staff_master sm ON sm.id = r.assigned_staff_id "
+        "LEFT JOIN clinical_staff cs ON cs.id = r.assigned_staff_id "
+        "WHERE r.patient_pin = ? AND r.status IN ('new', 'received', 'arranging') "
+        "ORDER BY COALESCE(NULLIF(r.scheduled_at, ''), '9999'), COALESCE(r.scheduled_time, ''), r.id", (str(pin),))
+    return rows
 
 
 def scheduled_visits(day: str, staff_id: str = "") -> list[dict[str, Any]]:

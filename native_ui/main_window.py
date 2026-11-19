@@ -231,7 +231,8 @@ class MainWindow(QMainWindow):
         body.setSpacing(0)
         body.addWidget(self.stack, 1)
         self.details = DetailPanel()     # patient / clinician / service / receipt / request details (click any of them)
-        body.addWidget(self.details)
+        self.details.covers = self.stack  # opens full screen over the page; Close / Esc returns to it
+        body.addWidget(self.details, 1)
         cl.addLayout(body, 1)
         BUS.entity_requested.connect(self.details.request)
         BUS.data_changed.connect(self._after_data_changed)
@@ -300,6 +301,8 @@ class MainWindow(QMainWindow):
     # ---- navigation -----------------------------------------------------------------------
     def show_screen(self, index: int) -> None:
         index = max(0, min(index, len(self.screens) - 1))
+        if self.details.isVisible():         # a full-screen details page closes when another screen is chosen
+            self.details.close_panel()
         self.stack.setCurrentIndex(index)
         self.nav[self.screens[index][0]].setChecked(True)
         self.page_title.setText(f"Home Care Portal — {self.screens[index][1].replace('&&', '&')}")

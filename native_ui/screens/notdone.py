@@ -7,7 +7,7 @@ import os
 
 from PySide6.QtCore import QStandardPaths
 from PySide6.QtWidgets import (
-    QComboBox, QFileDialog, QHBoxLayout, QLineEdit, QPushButton, QTabBar, QTabWidget, QVBoxLayout,
+    QComboBox, QFileDialog, QHBoxLayout, QLabel, QLineEdit, QPushButton, QTabBar, QTabWidget, QVBoxLayout,
 )
 
 import db
@@ -77,7 +77,8 @@ class NotDoneScreen(Screen):
             Column("not_done_reason", "Reason", 230, fmt=lambda v, r: v or "—"),
             Column("category", "Type", 110, fmt=lambda v, r: v or "—"),
             Column("not_done_stage", "Stage", 100, fmt=lambda v, r: str(v or "").replace("_", " ").title()),
-            Column("total_amount", "Amount", 90, "right", fmt=lambda v, r: data.money(v)),
+            Column("visit_amount", "Visit amount (EGP)", 130, "right",
+                   fmt=lambda v, r: ("≈ " if r.get("amount_estimated") else "") + data.money(v)),
             Column("not_done_note", "Note", 200, fmt=lambda v, r: v or ""),
         ], "No not-done requests for this selection.")
         self.reasons = DataTable([
@@ -100,6 +101,13 @@ class NotDoneScreen(Screen):
         self.reopen.setObjectName("primary")
         self.reopen.clicked.connect(self._reopen)
         btns.addWidget(self.reopen)
+        self.amount_btn = QPushButton("Set amount…")
+        self.amount_btn.setToolTip("Record the services and amount of the selected not-done case")
+        self.amount_btn.clicked.connect(self.set_amount)
+        btns.addWidget(self.amount_btn)
+        self.amount_note = QLabel("")
+        self.amount_note.setObjectName("muted")
+        btns.addWidget(self.amount_note)
         btns.addStretch(1)
         root.addLayout(btns)
 
@@ -131,6 +139,7 @@ class NotDoneScreen(Screen):
         out = []
         for r in rows:
             r["category"] = cats.get(r.get("not_done_reason") or "", "")
+            r["visit_amount"], r["amount_estimated"] = data.visit_amount(r)
             if since and str(r.get("received_at") or "")[:10] < since:
                 continue
             if cat and r["category"] != cat:
@@ -140,13 +149,14 @@ class NotDoneScreen(Screen):
         self.table.set_rows(out)
 
         total_all = data.request_total() or 1
-        value = sum(float(r.get("total_amount") or 0) for r in out)
+        value = sum(float(r["visit_amount"]) for r in out)
+        estimated = sum(1 for r in out if r["amount_estimated"])
         by_reason: dict[str, dict] = {}
         for r in out:
             key = r.get("not_done_reason") or "Not recorded"
             g = by_reason.setdefault(key, {"reason": key, "category": r["category"], "count": 0, "amount": 0.0})
             g["count"] += 1
-            g["amount"] += float(r.get("total_amount") or 0)
+            g["amount"] += float(r["visit_amount"])
         summary = sorted(by_reason.values(), key=lambda g: (-g["count"], g["reason"]))
         for g in summary:
             g["share"] = 100.0 * g["count"] / max(1, len(out))
@@ -154,6 +164,12 @@ class NotDoneScreen(Screen):
         self.k_total.value_label.setText(str(len(out)))
         self.k_share.value_label.setText(f"{100.0 * len(out) / total_all:.1f}%")
         self.k_value.value_label.setText(data.money(value))
+        self.k_value.setToolTip((
+            f"{estimated} of {len(out)} case(s) have no recorded amount; for those the standard price of one visit "
+            "of the service is used (marked ≈). Use Set amount to record the real one.") if estimated else "")
+        self.amount_note.setText((
+            f"≈ estimated from the standard visit price of the service ({estimated} case(s) without a recorded amount)")
+            if estimated else "")
         top = summary[0]["reason"] if summary else "—"
         self.k_top.value_label.setText(top)  # the setter translates it
         self.k_top.value_label.setStyleSheet("font-size:11pt; font-weight:600;")
@@ -172,6 +188,42 @@ class NotDoneScreen(Screen):
                 warn(self, "Could not reopen", f"{r['id']}: {exc}")
         self.status.emit(f"{len(rows)} request(s) reopened to arrangement")
         self.changed.emit()
+
+    def set_amount(self, *_: object, choice: object = None, amount: float | None = None) -> bool:
+        """Give the selected not-done case its service (price list) or a typed amount."""
+        from PySide6.QtWidgets import QInputDialog
+        from ..dialogs import ask_choice
+        r = self.table.selected_row()
+        if not r:
+            warn(self, "Nothing selected", "Select one or more rows first.")
+            return False
+        if choice is None:
+            options: list[tuple[str, object]] = [(i18n.tr("Type an amount…"), "custom")]
+            for s in data.prelist(r.get("service_type") or ""):
+                options.append((f"{data.visit_type(s['code'])}  ·  {s['code']}  ·  {data.money(s.get('cash_26'))}", s))
+            choice = ask_choice(self, "Set amount", i18n.tr(
+                f"{r['id']}  ·  {r.get('patient_name') or r.get('patient_pin')}: service that was not done"), options)
+            if not choice:
+                return False
+        if choice == "custom":
+            if amount is None:
+                val, ok = QInputDialog.getDouble(self, i18n.tr("Set amount"), i18n.tr("Amount (EGP):"),
+                                                 float(r.get("visit_amount") or 0), 0, 10_000_000, 2)
+                if not ok:
+                    return False
+                amount = val
+            res = db.set_request_amount(r["id"], amount=amount)
+        else:
+            s = dict(choice)  # type: ignore[call-overload]
+            res = db.set_request_amount(r["id"], items=[{"service_code": s["code"], "qty": 1, "unit_price": s.get("cash_26"),
+                                                         "service_name": s.get("smart_name") or s.get("name")}])
+        if not res.get("success"):
+            warn(self, "Could not save", str(res.get("error") or "Unknown error"))
+            return False
+        self.status.emit(f"{r['id']}: amount {data.money(res['total_amount'])} EGP")
+        self.changed.emit()
+        self.refresh()
+        return True
 
     def _export(self) -> None:
         rows = self._rows
@@ -198,7 +250,9 @@ class NotDoneScreen(Screen):
                 ws.append(privacy.mask_row_values(heads, [
                     r["id"], str(r.get("received_at") or "")[:10], r.get("patient_pin"), r.get("patient_name") or "",
                     data.service_name(r.get("service_type", "")), r.get("not_done_reason") or "", r.get("category") or "",
-                    str(r.get("not_done_stage") or ""), float(r.get("total_amount") or 0), r.get("not_done_note") or ""]))
+                    str(r.get("not_done_stage") or ""), float(r.get("visit_amount") or 0)
+                    if not r.get("amount_estimated") else f"≈ {float(r.get('visit_amount') or 0):.2f}",
+                    r.get("not_done_note") or ""]))
             for col, width in zip("ABCDEFGHIJ", (14, 12, 14, 30, 18, 36, 14, 14, 14, 36)):
                 ws.column_dimensions[col].width = width
             wb.save(path)

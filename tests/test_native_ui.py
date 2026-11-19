@@ -2874,6 +2874,79 @@ class NativeUiTests(unittest.TestCase):
         self.assertTrue(scr.edit_btn.isVisible() or not scr.isVisible())
         win.close()
 
+    def test_04zc_requests_split_details_fullscreen_notdone_amount(self) -> None:
+        """Requests: patient past visits + arrangement; details panel full screen with Close and Edit; not-done amounts."""
+        import db_core
+        conn = db_core.get_connection()
+        with conn:
+            conn.execute("INSERT OR IGNORE INTO clinical_patients (pin, name) VALUES ('SPL-1', 'Zz Split Patient')")
+            cur = conn.execute(
+                "INSERT INTO clinical_visits (patient_pin, doctor_id, visit_date, next_visit_date, notes, created_at, "
+                "service_type, service_code, service_name, amount, amount_paid, remaining_amount) "
+                "VALUES ('SPL-1', '101017', '2026-11-01', '', '', 0, 'nursing', 'EGHOC-0089', 'Short', 1090, 1090, 0)")
+            db_core.sync_visit_to_request(conn, cur.lastrowid)
+        conn.close()
+        arr = db.create_request({"patient_pin": "SPL-1", "service_type": "nursing", "items": []})
+        db.transition_request_status(arr["id"], "arranging", {})
+        nd = db.create_request({"patient_pin": "SPL-1", "service_type": "doctor", "items": []})
+        db.transition_request_status(nd["id"], "not_done", {"not_done_reason": "Price not accepted"})
+
+        win = MainWindow()
+        win.show()
+        req = next(s for k, _l, s in win.screens if k == "requests")
+        req.patient.setEditText("SPL-1")
+        req._lookup()
+        self.assertEqual(req.side.currentIndex(), 0)
+        self.assertEqual(len(req.past.rows), 1)
+        self.assertEqual([r["id"] for r in req.open_reqs.rows], [arr["id"]])
+        self.assertIn("Short Nursing Visit", req.past.rows[0]["service_detail"])
+        req.show_side(1)
+        self.assertEqual(req.side.currentIndex(), 1)
+        req._clear()
+        self.assertEqual(req.past.rows, [])
+
+        # details: full screen over the page, Close brings the page back; Edit opens the request editor
+        win.details.show_entity("request", arr["id"], {})
+        QApplication.processEvents()
+        self.assertTrue(win.details.isVisible())
+        self.assertFalse(win.stack.isVisible())
+        self.assertEqual(win.details.close_btn.text(), "Close")
+        seen = {}
+
+        class _FakeDlg:
+            def __init__(self, parent, req_row):
+                seen["id"] = req_row["id"]
+
+            def exec(self):
+                return False
+
+        self.assertFalse(win.details.edit_request(arr["id"], dialog_cls=_FakeDlg))
+        self.assertEqual(seen["id"], arr["id"])
+        win.details.close_panel()
+        QApplication.processEvents()
+        self.assertTrue(win.stack.isVisible())
+        win.details.show_entity("request", arr["id"], {})
+        win.show_screen(0)
+        self.assertFalse(win.details.isVisible())
+        self.assertTrue(win.stack.isVisible())
+
+        # not done: estimated amount, then a recorded one
+        amount, est = data.visit_amount({"service_type": "doctor", "total_amount": 0})
+        self.assertTrue(est and amount == 2905)
+        scr = next(s for k, _l, s in win.screens if k == "notdone")
+        scr.search.setText(nd["id"])
+        scr.refresh()
+        self.assertTrue(scr._rows and scr._rows[0]["amount_estimated"])
+        scr.table.table.selectRow(0)
+        self.assertTrue(scr.set_amount(choice="custom", amount=3630))
+        scr.refresh()
+        self.assertEqual((scr._rows[0]["visit_amount"], scr._rows[0]["amount_estimated"]), (3630, False))
+        scr.table.table.selectRow(0)
+        item = next(s for s in data.prelist("doctor") if s["code"] == "EGHOC-0017")
+        self.assertTrue(scr.set_amount(choice=item))
+        self.assertEqual(float((db.get_request(nd["id"]) or {})["total_amount"]), 5810)
+        win.close()
+
     def test_05_no_web_stack_in_native_entry(self) -> None:
         # The native entry point must not import the web server or webview.
         import ast

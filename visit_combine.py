@@ -64,7 +64,7 @@ def same_day_groups(pin: str, conn: Any = None) -> list[dict[str, Any]]:
     return out
 
 
-def combine_visits(visit_ids: list[int], backup: bool = True) -> dict[str, Any]:
+def combine_visits(visit_ids: list[int], backup: bool = True, backup_name: str = "") -> dict[str, Any]:
     """Combine visits of one patient, one day and one service code into one visit. Returns what was kept/removed."""
     ids = sorted({int(i) for i in visit_ids})
     if len(ids) < 2:
@@ -109,7 +109,8 @@ def combine_visits(visit_ids: list[int], backup: bool = True) -> dict[str, Any]:
         extra_note += f"; other receipt(s): {', '.join(other_receipts)}"
     note = f"{note} | {extra_note}" if note else extra_note
 
-    backup_name = db_core.backup_database(reason="pre_combine_visits")["filename"] if backup else ""
+    if backup:
+        backup_name = db_core.backup_database(reason="pre_combine_visits")["filename"]
     conn = db_core.get_connection()
     removed_requests: list[str] = []
     try:
@@ -154,5 +155,5 @@ def combine_all_same_day(pin: str) -> dict[str, Any]:
     backup_name = db_core.backup_database(reason="pre_combine_visits")["filename"]
     removed = 0
     for g in groups:
-        removed += len(combine_visits(g["visit_ids"], backup=False)["removed_visits"])
+        removed += len(combine_visits(g["visit_ids"], backup=False, backup_name=backup_name)["removed_visits"])
     return {"days": len(groups), "removed": removed, "backup": backup_name}

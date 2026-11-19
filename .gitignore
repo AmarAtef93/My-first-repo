@@ -34,3 +34,6 @@ desktop.ini
 .idea/
 build_next/
 dist_next/
+
+# phone-app local test data
+mobile_server/local_test_data/

@@ -49,7 +49,10 @@ def staff_combo(service_type: str = "", include_blank: bool = True) -> QComboBox
 def link_names(name: QLineEdit, name_ar: QLineEdit) -> None:
     """Type the name in English or Arabic and the other box fills in by itself (a suggestion: a box the user has
     edited by hand is never overwritten)."""
-    state = {"auto_ar": not name_ar.text().strip(), "auto_en": not name.text().strip()}
+    en0, ar0 = name.text().strip(), name_ar.text().strip()
+    # a side counts as "automatic" when empty or still equal to the suggestion made from the other side
+    state = {"auto_ar": not ar0 or (bool(en0) and ar0 == translit.to_arabic(en0)),
+             "auto_en": not en0 or (bool(ar0) and en0 == translit.to_english(ar0))}
 
     def en_edited(text: str) -> None:
         if translit.has_arabic(text):                     # Arabic typed in the English box: move it where it belongs
@@ -79,6 +82,11 @@ def link_names(name: QLineEdit, name_ar: QLineEdit) -> None:
 
     name.textEdited.connect(en_edited)
     name_ar.textEdited.connect(ar_edited)
+    # on opening: a name present in one language only (or Arabic sitting in the English box) gets its counterpart
+    if en0 and (not ar0 or translit.has_arabic(en0)):
+        en_edited(en0)
+    elif ar0 and not en0:
+        ar_edited(ar0)
 
 
 def to_qdate(text: str) -> QDate:
@@ -155,14 +163,14 @@ class PatientDialog(QDialog):
         self.phone = QLineEdit(patient.get("phone", "") if patient else "")
         self.phone.setMaxLength(30)
         self.district = district_combo(patient.get("district", "") if patient else "")
-        link_names(self.name, self.name_ar)
-        for key, box in (prefill or {}).items():     # e.g. the PIN or mobile that was typed on the Requests screen
+        for key, box in (prefill or {}).items():     # e.g. the PIN, mobile or name typed on the Requests screen
             if key == "pin":
                 self.pin.setText(str(box))
             elif key == "phone":
                 self.phone.setText(str(box))
             elif key == "name":
                 self.name.setText(str(box))
+        link_names(self.name, self.name_ar)          # after the prefill, so a typed name (either language) is translated
         # The session target is no longer asked for: an existing patient keeps theirs, a new one gets the default.
         self._target = int(patient.get("target_sessions", 0)) if patient else DEFAULT_TARGET_SESSIONS
         form.addRow("Name *", self.name)

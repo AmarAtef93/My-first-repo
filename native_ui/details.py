@@ -235,7 +235,8 @@ class DetailPanel(QFrame):
         root.setContentsMargins(0, 0, 0, 0)
         root.setSpacing(0)
         head = QFrame()
-        head.setStyleSheet("background:#eaf0f8;")
+        head.setObjectName("detailHead")
+        head.setStyleSheet("QFrame#detailHead { background:#eaf0f8; }")  # only the bar, not its buttons
         hl = QHBoxLayout(head)
         hl.setContentsMargins(10, 8, 10, 8)
         self.back_btn = QPushButton("‹")

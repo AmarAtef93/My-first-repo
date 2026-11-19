@@ -2947,6 +2947,69 @@ class NativeUiTests(unittest.TestCase):
         self.assertEqual(float((db.get_request(nd["id"]) or {})["total_amount"]), 5810)
         win.close()
 
+    def test_04zd_startup_keeps_staff_edits_and_amp_tabs(self) -> None:
+        """Start-up must not wipe Arabic names / corrected fields or delete imported staff; '&' shows in service tabs."""
+        import db_core
+        import db_visits
+        conn = db_core.get_connection()
+        with conn:
+            sid = conn.execute("SELECT id FROM hc_staff_master ORDER BY id LIMIT 1").fetchone()
+            sid = sid[0] if sid else "ZZ-AR-1"
+            conn.execute("INSERT OR IGNORE INTO hc_staff_master (id, name, position, department, service_type) "
+                         "VALUES (?, 'Zz Staff', 'Nurse', 'Nursing', 'nursing')", (sid,))
+            conn.execute("UPDATE hc_staff_master SET arabic_name = 'اسم عربي', position = 'Corrected Position' WHERE id = ?", (sid,))
+            conn.execute("INSERT OR REPLACE INTO hc_staff_master (id, name, position, department, service_type) "
+                         "VALUES ('ZZ-RAD-1', 'Zz Radiographer', 'Technologist', 'Radiology', 'radiology')")
+        conn.close()
+        db_visits._SERVICES_SEEDED = False
+        db_visits.ensure_physio_seeded(force_reset=False)
+        conn = db_core.get_connection()
+        try:
+            row = conn.execute("SELECT arabic_name, position FROM hc_staff_master WHERE id = ?", (sid,)).fetchone()
+            self.assertEqual(tuple(row), ("اسم عربي", "Corrected Position"))
+            self.assertIsNotNone(conn.execute("SELECT 1 FROM hc_staff_master WHERE id = 'ZZ-RAD-1'").fetchone())
+        finally:
+            conn.close()
+        win = MainWindow()
+        scr = next(s for k, _l, s in win.screens if k == "completed")
+        texts = [scr.tabs.tabText(i) for i in range(scr.tabs.count())]
+        self.assertTrue(any("&&" in t for t in texts), texts)     # shown as a single "&"
+        self.assertFalse(any("_" in t for t in texts), texts)
+        from PySide6.QtWidgets import QFrame
+        self.assertIn("detailHead", [c.objectName() for c in win.details.findChildren(QFrame)])
+        win.close()
+
+    def test_04ze_patient_names_both_languages(self) -> None:
+        """A patient name entered in either language gets the other: forms, saves and stored records."""
+        import db_core
+        import patient_names
+        from native_ui.dialogs import PatientDialog
+        self.assertEqual(patient_names.complete("فريدة حسن هارون", ""), ("Farida Hassan Haroun", "فريدة حسن هارون"))
+        self.assertEqual(patient_names.complete("Mona Abdelsatar", "")[1], "منى عبد الستار")
+        self.assertEqual(patient_names.complete("Ahmed محمد", ""), ("Ahmed Mohamed", "أحمد محمد"))
+        self.assertEqual(patient_names.complete("Mona", "منى مختلفة"), ("Mona", "منى مختلفة"))   # typed names stay
+        # new patient from the Requests screen with an Arabic name typed: both boxes filled
+        dlg = PatientDialog(None, prefill={"name": "فريدة حسن هارون", "phone": "01000000001"})
+        self.assertEqual((dlg.name.text(), dlg.name_ar.text()), ("Farida Hassan Haroun", "فريدة حسن هارون"))
+        # an existing patient with only an English name: the Arabic box is filled on opening
+        dlg = PatientDialog(None, patient={"pin": "X", "name": "Mona Abdelsatar", "name_ar": "", "phone": "", "district": ""})
+        self.assertEqual(dlg.name_ar.text(), "منى عبد الستار")
+        # saving through the database layer stores both, and stored records missing one are filled (backup first)
+        db.add_physio_patient("NM-1", "يوسف موسى", phone="01000000002")
+        conn = db_core.get_connection()
+        try:
+            self.assertEqual(tuple(conn.execute("SELECT name, name_ar FROM clinical_patients WHERE pin = 'NM-1'").fetchone()),
+                             ("Youssef Mousa", "يوسف موسى"))
+            with conn:
+                conn.execute("INSERT OR REPLACE INTO clinical_patients (pin, name, name_ar) VALUES ('NM-2', 'Mona Abdelsatar', '')")
+        finally:
+            conn.close()
+        res = patient_names.fill_missing_patient_names()
+        self.assertGreaterEqual(res["filled"], 1)
+        self.assertTrue(res["backup"])
+        self.assertEqual(data.patient_row("NM-2")["name_ar"], "منى عبد الستار")
+        self.assertEqual(patient_names.fill_missing_patient_names()["filled"], 0)
+
     def test_05_no_web_stack_in_native_entry(self) -> None:
         # The native entry point must not import the web server or webview.
         import ast

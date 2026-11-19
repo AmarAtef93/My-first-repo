@@ -2,6 +2,12 @@
 
 ## [Unreleased] — branch `hardening/phase1`
 
+### Test run, interface review and fixes (2026-11-19)
+- Review report: `docs/UI_REVIEW_2026-11-19.md` (test results, 20 interface improvements, logo and colour palette proposal).
+- **Staff Arabic names no longer wiped at start-up**: the staff master file only adds new staff and fills empty fields (it used to rewrite every row, erasing Arabic names and Excel-import corrections, and to delete staff of other departments).
+- **Patient names in both languages** wherever they are entered: forms fill the other box on opening and from a name typed on the Requests screen; every save stores both; patients missing one get it at start-up (backup first); merges keep a typed Arabic name over a suggestion. Mixed names ("Ahmed محمد") are handled word by word.
+- "Lab & Diagnostics" / "Radiology & Imaging" tabs no longer show "_"; the details "Close" button no longer looks disabled.
+
 ### Requests split view, full-screen details, not-done amounts (2026-11-19)
 - **Requests**: the right side shows the picked patient's **past visits** (type of visit, every staff member, amount, unpaid) above their **current arrangement** (queue and arranging requests, date and time, clinician); double-click opens it. The pending queue is one click away ("Queue (n)" chip, and the Pending / Urgent cards).
 - **Details open full screen**: clicking a patient, request, receipt, clinician or service shows its details over the whole page with a **Close** button (Esc too); choosing another screen closes it.

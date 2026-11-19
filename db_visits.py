@@ -222,14 +222,21 @@ def ensure_physio_seeded(force_reset: bool = False, service_type: str | None = N
                 for item in SGH_2026_PRICE_LIST
             ],
         )
-        conn.execute(
-            "DELETE FROM hc_staff_master WHERE LOWER(TRIM(COALESCE(department, ''))) NOT IN ('medical department', 'nursing', 'physiotherapy')"
-        )
+        # The master file only ADDS staff and fills EMPTY fields. It used to "INSERT OR REPLACE" every row on every
+        # start (wiping Arabic names and anything corrected through the Staff Excel import) and to delete everyone
+        # outside three departments (removing staff added by the import). The parsed master is already filtered.
         if staff_master:
             conn.executemany(
-                """INSERT OR REPLACE INTO hc_staff_master
-                   (id, name, position, section, department, service_type)
-                   VALUES (?, ?, ?, ?, ?, ?)""",
+                """INSERT INTO hc_staff_master
+                   (id, name, position, section, department, service_type, arabic_name)
+                   VALUES (?, ?, ?, ?, ?, ?, ?)
+                   ON CONFLICT(id) DO UPDATE SET
+                     name = CASE WHEN TRIM(COALESCE(hc_staff_master.name, '')) = '' THEN excluded.name ELSE hc_staff_master.name END,
+                     position = CASE WHEN TRIM(COALESCE(hc_staff_master.position, '')) = '' THEN excluded.position ELSE hc_staff_master.position END,
+                     section = CASE WHEN TRIM(COALESCE(hc_staff_master.section, '')) = '' THEN excluded.section ELSE hc_staff_master.section END,
+                     department = CASE WHEN TRIM(COALESCE(hc_staff_master.department, '')) = '' THEN excluded.department ELSE hc_staff_master.department END,
+                     service_type = CASE WHEN TRIM(COALESCE(hc_staff_master.service_type, '')) = '' THEN excluded.service_type ELSE hc_staff_master.service_type END,
+                     arabic_name = CASE WHEN TRIM(COALESCE(hc_staff_master.arabic_name, '')) = '' THEN excluded.arabic_name ELSE hc_staff_master.arabic_name END""",
                 [
                     (
                         str(s["id"]),
@@ -238,6 +245,7 @@ def ensure_physio_seeded(force_reset: bool = False, service_type: str | None = N
                         str(s.get("section") or ""),
                         str(s.get("department") or ""),
                         str(s.get("service_type") or "nursing"),
+                        str(s.get("arabic_name") or ""),
                     )
                     for s in staff_master.values()
                 ],
@@ -1090,8 +1098,8 @@ def add_physio_patient(
     st = service_type if service_type in HOMECARE_SERVICES else "physio"
     tgt = max(0, int(target_sessions or 0))
     clean_pin = str(pin).strip()
-    clean_name = str(name).strip()
-    clean_name_ar = str(name_ar or "").strip()
+    from patient_names import complete as _complete_names
+    clean_name, clean_name_ar = _complete_names(name, name_ar)      # either language in, both stored
     clean_phone = str(phone or "").strip()
     clean_district = str(district or "").strip()
 
@@ -1144,6 +1152,8 @@ def update_physio_patient(
             raise ValueError(f"Patient with PIN '{orig_pin}' was not found.")
 
         clean_name_ar = str(name_ar).strip() if name_ar is not None else str(existing["name_ar"] or "").strip()
+        from patient_names import complete as _complete_names
+        clean_name, clean_name_ar = _complete_names(clean_name, clean_name_ar)   # either language in, both stored
 
         if new_pin != orig_pin:
             conflict = conn.execute(
@@ -1380,6 +1390,9 @@ def merge_physio_patients(
         merged_phone = str(tgt_row["phone"] or "").strip()
         merged_district = str(tgt_row["district"] or "").strip()
         merged_name_ar = str(tgt_row["name_ar"] or "").strip()
+        from patient_names import complete as _complete_names
+        # an Arabic name that is only the automatic suggestion gives way to one typed on the other record
+        tgt_ar_is_auto = merged_name_ar == _complete_names(str(tgt_row["name"] or ""), "")[1]
         merged_target = int(tgt_row["target_sessions"] or 0)
 
         visits_moved = 0
@@ -1399,8 +1412,11 @@ def merge_physio_patients(
                     merged_phone = str(src_row["phone"]).strip()
                 if not merged_district and str(src_row["district"] or "").strip():
                     merged_district = str(src_row["district"]).strip()
-                if not merged_name_ar and str(src_row["name_ar"] or "").strip():
-                    merged_name_ar = str(src_row["name_ar"]).strip()
+                src_ar = str(src_row["name_ar"] or "").strip()
+                src_ar_is_auto = src_ar == _complete_names(str(src_row["name"] or ""), "")[1]
+                if src_ar and (not merged_name_ar or (tgt_ar_is_auto and not src_ar_is_auto)):
+                    merged_name_ar = src_ar
+                    tgt_ar_is_auto = src_ar_is_auto
                 if merged_target <= 0 and int(src_row["target_sessions"] or 0) > 0:
                     merged_target = int(src_row["target_sessions"])
 

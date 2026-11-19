@@ -166,6 +166,8 @@ reconcile_multi_visit_packages()
 try:                                    # Extended Care / Radiology records to their own service (once, backup first)
     import service_categories as _service_categories
     _service_categories.migrate_service_moves()
+    import patient_names as _patient_names
+    _patient_names.fill_missing_patient_names()   # names entered in one language get the other (empty ones only)
 except Exception as _exc:               # never block start-up; it is retried on the next start
     import logging as _logging
     _logging.getLogger(__name__).warning("Service move not done: %s", _exc)

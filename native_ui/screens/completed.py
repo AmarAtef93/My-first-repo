@@ -36,7 +36,7 @@ class CompletedScreen(Screen):
         self.tabs.addTab("All")
         self._tab_keys = [""]
         for key, name in data.services():
-            self.tabs.addTab(name)
+            self.tabs.addTab(name.replace("&", "&&"))  # "&" would become a shortcut marker ("Lab _Diagnostics")
             self._tab_keys.append(key)
         self.tabs.currentChanged.connect(self.refresh)
         root.addWidget(self.tabs)

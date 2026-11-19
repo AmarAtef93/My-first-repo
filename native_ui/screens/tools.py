@@ -13,6 +13,7 @@ from ..widgets import title_row
 from .base import Screen
 from .privacy_tab import PrivacyTab
 from .route_view import RouteTab
+from .mobile_tab import MobileTab
 from .sop_view import SopTab
 
 
@@ -52,8 +53,9 @@ class ToolsScreen(Screen):
         self.sop = SopTab(self)
         self.sop.log_session.connect(self.log_session)
         self.route = RouteTab(self)
+        self.mobile = MobileTab(self)
         for w, name in ((self.backups, "Backup && restore"), (self.receipts, "Receipt cleanup"),
-                        (self.importer, "Excel import"), (self.quality, "Data quality"), (self.staff, "Staff directory"), (self.sop, "Clinical SOP"), (self.route, "Route map"),
+                        (self.importer, "Excel import"), (self.quality, "Data quality"), (self.staff, "Staff directory"), (self.sop, "Clinical SOP"), (self.route, "Route map"), (self.mobile, "Mobile app"),
                         (self.audit, "Audit log"), (self.about, "About")):
             self.tabs.addTab(w, name)
         if security_auth.is_admin():  # user administration is for administrators only

@@ -2,6 +2,12 @@
 
 ## [Unreleased] — branch `hardening/phase1`
 
+### Clinician phone app (2026-11-19)
+- **Phone web app** (`mobile_server/static`, any Android or iPhone, add to home screen): staff ID + PIN sign-in, the clinician's own visits (today, upcoming, last 3 days), visit report at the patient's home (Done / Not done + reason, arrival / finish time, procedures, vital signs, payment, amount, receipt, notes). Works offline (reports wait on the phone), Arabic and English.
+- **Cloud sync server** (`mobile_server/app.py`, Dockerfile): relays visits to phones and reports to the desktop; PINs only as salted PBKDF2 hashes, lockout after 5 wrong PINs, 14-hour sessions, each clinician sees only their own visits, reports deleted 7 days after the desktop collected them, HTTPS and strict security headers.
+- **Desktop**: Settings & Tools > **Mobile app** — server address and desktop key (DPAPI-encrypted), Set PIN / turn access on or off, sync every 5 minutes (background) or "Sync now", and a **Phone reports** inbox: nothing changes a visit until a coordinator applies (Done / Not done with the phone's times, receipt, payment, amount and notes) or rejects it; all audited. The bell shows waiting reports.
+- Setup and data-protection notes: `docs/MOBILE_APP.md`.
+
 ### Interface review: medium and lower items (2026-11-19)
 - Every service name has a dot in the service's colour; status cells are coloured (Done, Arranging, Queue, Not done).
 - Menu badges: filled = work waiting, outlined = a total (Patients). Empty lists offer the next step ("Back up now", "Load today's visits…"). Patients shows "Visits / target".

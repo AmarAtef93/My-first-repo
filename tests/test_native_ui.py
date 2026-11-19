@@ -3051,6 +3051,102 @@ class NativeUiTests(unittest.TestCase):
         self.assertIn("Ctrl+1", win.nav["dashboard"].toolTip())
         win.close()
 
+    def test_04zg_mobile_app_server_sync_and_inbox(self) -> None:
+        """Phone app end to end: desktop sends PIN hashes and visits, the phone signs in and reports, the desktop applies."""
+        try:
+            from starlette.testclient import TestClient
+        except ImportError:
+            self.skipTest("starlette is not installed")
+        import datetime
+        import hashlib
+        import importlib
+        import db_core
+        from native_ui import mobile_sync
+        tmp = tempfile.mkdtemp(prefix="sgh_hc_mobile_")
+        desk_key = "test-desk-key-123456"
+        os.environ["MOBILE_DB"] = os.path.join(tmp, "mobile.db")
+        os.environ["DESK_KEY_SHA256"] = hashlib.sha256(desk_key.encode()).hexdigest()
+        sys.path.insert(0, os.path.join(ROOT, "mobile_server"))
+        try:
+            server = importlib.import_module("app")
+        finally:
+            sys.path.pop(0)
+        client = TestClient(server.app)
+
+        def transport(method, path, body):
+            r = client.request(method, path, json=body, headers={"X-Desk-Key": desk_key})
+            if r.status_code >= 400:
+                raise RuntimeError(r.json().get("error"))
+            return r.json()
+        mobile_sync.transport = transport
+        try:
+            # a visit in Arrangement for staff 101017, today
+            conn = db_core.get_connection()
+            with conn:
+                conn.execute("INSERT OR IGNORE INTO clinical_patients (pin, name, phone, district) "
+                             "VALUES ('MOB-P1', 'Zz Mobile Patient', '01000000009', 'Smouha')")
+            conn.close()
+            req = db.create_request({"patient_pin": "MOB-P1", "service_type": "nursing",
+                                     "items": [{"service_code": "EGHOC-0089", "service_name": "Short", "qty": 1, "unit_price": 1090}]})
+            db.transition_request_status(req["id"], "arranging",
+                                         {"assigned_staff_id": "101017", "scheduled_at": datetime.date.today().isoformat()})
+            other = db.create_request({"patient_pin": "MOB-P1", "service_type": "nursing", "items": []})
+            db.transition_request_status(other["id"], "arranging", {"assigned_staff_id": "101038"})
+            with self.assertRaises(ValueError):
+                mobile_sync.set_pin("101017", "12")
+            mobile_sync.set_pin("101017", "4321")
+            res = mobile_sync.sync()
+            self.assertEqual(res["staff"], 1)
+            self.assertIn(req["id"], [a["request_id"] for a in mobile_sync.build_assignments()])
+            self.assertNotIn(other["id"], [a["request_id"] for a in mobile_sync.build_assignments()])   # no PIN: not sent
+
+            # the phone
+            self.assertEqual(client.post("/api/login", json={"staff_id": "101017", "pin": "0000"}).status_code, 401)
+            tok = client.post("/api/login", json={"staff_id": "101017", "pin": "4321"}).json()["token"]
+            hdr = {"Authorization": "Bearer " + tok}
+            visits = client.get("/api/visits", headers=hdr).json()["visits"]
+            self.assertEqual([v["request_id"] for v in visits], [req["id"]])
+            self.assertEqual(visits[0]["district"], "Smouha")
+            rep = {"report_id": "rep-0000-0001", "request_id": req["id"], "status": "done", "arrived_at": "10:05",
+                   "finished_at": "11:00", "procedures_done": ["EGHOC-0089"], "vitals": {"bp": "120/80"},
+                   "payment_method": "Cash", "amount_collected": "1090", "receipt_number": "MOB-RCPT-1", "notes": "Stable"}
+            r1 = client.post("/api/reports", headers=hdr, json={"reports": [rep, rep]}).json()
+            self.assertIn("rep-0000-0001", r1["accepted"])
+            bad = dict(rep, report_id="rep-0000-0002", request_id=other["id"])        # not this clinician's visit
+            self.assertIn("rep-0000-0002", client.post("/api/reports", headers=hdr, json={"reports": [bad]}).json()["refused"])
+            self.assertEqual(client.get("/api/visits").status_code, 401)
+            self.assertEqual(client.get("/api/desk/reports").status_code, 403)          # desk calls need the key
+            for _ in range(5):
+                client.post("/api/login", json={"staff_id": "101017", "pin": "9999"})
+            self.assertEqual(client.post("/api/login", json={"staff_id": "101017", "pin": "4321"}).status_code, 429)
+            self.assertIn("default-src 'self'", client.get("/").headers.get("content-security-policy", ""))
+
+            # back on the desktop: the report waits in the inbox until applied
+            self.assertEqual(mobile_sync.sync()["new_reports"], 1)
+            self.assertEqual(mobile_sync.sync()["new_reports"], 0)                       # acknowledged, not fetched twice
+            waiting = mobile_sync.reports("new")
+            self.assertEqual([w["request_id"] for w in waiting], [req["id"]])
+            self.assertIn("BP 120/80", waiting[0]["summary"])
+            self.assertEqual((db.get_request(req["id"]) or {})["status"], "arranging")    # nothing changed by itself
+            self.assertEqual(mobile_sync.apply_report(waiting[0]["report_id"]), req["id"])
+            done = db.get_request(req["id"]) or {}
+            self.assertEqual((done["status"], done["receipt_number"], done.get("scheduled_time")), ("done", "MOB-RCPT-1", "10:05"))
+            self.assertIn("[Phone report]", done["notes"])
+            with self.assertRaises(ValueError):
+                mobile_sync.apply_report(waiting[0]["report_id"])
+            # the Settings tab shows access and the inbox
+            win = MainWindow()
+            tools = next(s for k, _l, s in win.screens if k == "tools")
+            tools.tabs.setCurrentWidget(tools.mobile)
+            tools.mobile.filter.setCurrentIndex(tools.mobile.filter.findData("applied"))
+            tools.mobile.refresh()
+            self.assertEqual(len(tools.mobile.reports.rows), 1)
+            self.assertIn("101017", [r["staff_id"] for r in tools.mobile.staff.rows])
+            win.close()
+        finally:
+            mobile_sync.transport = None
+            client.close()
+
     def test_05_no_web_stack_in_native_entry(self) -> None:
         # The native entry point must not import the web server or webview.
         import ast

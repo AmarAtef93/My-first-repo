@@ -248,6 +248,9 @@ class MainWindow(QMainWindow):
         self._backup_timer = QTimer(self)            # daily backup while the app stays open
         self._backup_timer.timeout.connect(self._auto_backup)
         self._backup_timer.start(60 * 60 * 1000)
+        self._phone_timer = QTimer(self)             # clinician phone app: sync every 5 minutes when set up
+        self._phone_timer.timeout.connect(self._auto_sync_phones)
+        self._phone_timer.start(5 * 60 * 1000)
         self._activity = _ActivityFilter(self)
         QApplication.instance().installEventFilter(self._activity)
         esc = QAction(self)
@@ -588,10 +591,30 @@ class MainWindow(QMainWindow):
         elif alert.kind == "package":
             self.open_screen("patients", alert.target["pin"])
             self.details.show_entity("patient", "", {"patient_pin": alert.target["pin"]})
+        elif alert.kind == "phone":
+            self.open_mobile()
         elif alert.kind == "backup":
             tools = self._screen_obj("tools")
             tools.tabs.setCurrentWidget(tools.backups)
             self.show_screen(self._screen_index("tools"))
+
+    def open_mobile(self) -> None:
+        tools = self._screen_obj("tools")
+        tools.tabs.setCurrentWidget(tools.mobile)
+        self.show_screen(self._screen_index("tools"))
+
+    def _auto_sync_phones(self) -> None:
+        """Every few minutes while the app is open: send visits to the phones and fetch their reports (background)."""
+        from . import mobile_sync
+        from .screens.mobile_tab import runner
+        if not mobile_sync.configured():
+            return
+
+        def done(res, err) -> None:
+            if not err and res and res.get("new_reports"):
+                self.refresh_badges()
+                self.statusBar().showMessage(f"{res['new_reports']} new phone report(s)", 8000)
+        runner().start(done)
 
     def _auto_backup(self) -> None:
         """While the app stays open for days, keep a daily backup (the start-up backup only runs at launch)."""

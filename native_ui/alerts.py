@@ -20,7 +20,7 @@ BACKUP_MAX_AGE_H = 48
 
 @dataclass
 class Alert:
-    kind: str                      # overdue | package | backup
+    kind: str                      # overdue | package | phone | backup
     title: str
     detail: str = ""
     target: dict[str, Any] = field(default_factory=dict)
@@ -62,6 +62,13 @@ def collect(today: datetime.date | None = None, now: datetime.datetime | None = 
         left = int(p.get("package_total") or 0) - int(p.get("completed_sessions") or 0)
         out.append(Alert("package", f"{p['patient_name'] or p['patient_pin']}  ·  {data.service_name(p['service_type'])}",
                          f"{left} session(s) left of {p.get('package_total')}", {"pin": p["patient_pin"]}))
+    try:
+        from . import mobile_sync
+        waiting = mobile_sync.pending_count()
+    except Exception:
+        waiting = 0
+    if waiting:
+        out.append(Alert("phone", f"{waiting} phone report(s) waiting", "Review and apply them to the visits", {}))
     age = backup_age_hours(now)
     if age is None:
         out.append(Alert("backup", "No backup yet", "Make a backup now", {}))

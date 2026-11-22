@@ -5,13 +5,12 @@ from __future__ import annotations
 import datetime
 import os
 
-from PySide6.QtCore import QStandardPaths
 from PySide6.QtWidgets import (
-    QComboBox, QFileDialog, QHBoxLayout, QLabel, QLineEdit, QPushButton, QTabBar, QTabWidget, QVBoxLayout,
+    QComboBox, QHBoxLayout, QLabel, QLineEdit, QPushButton, QTabBar, QTabWidget, QVBoxLayout,
 )
 
 import db
-from .. import data, i18n, privacy
+from .. import data, i18n
 from ..widgets import Column, DataTable, card, info, kpi, title_row, warn
 from .base import Screen
 
@@ -239,34 +238,41 @@ class NotDoneScreen(Screen):
         if not rows:
             info(self, "Nothing to export", "There are no requests in the current view.")
             return
-        if not privacy.confirm_export(self, "not_done", len(rows)):
-            return
-        docs = QStandardPaths.writableLocation(QStandardPaths.DocumentsLocation)
-        suggested = os.path.join(docs, f"homecare_not_done_{datetime.date.today().isoformat()}.xlsx")
-        path, _ = QFileDialog.getSaveFileName(self, i18n.tr("Export to Excel"), suggested, i18n.tr("Excel workbook (*.xlsx)"))
+        from .reports import export_report
+        path = export_report(self, self.export_report_data(), "xlsx", "not_done")
         if not path:
             return
-        try:
-            from openpyxl import Workbook
-            wb = Workbook()
-            ws = wb.active
-            ws.title = "Not done"
-            heads = ["Request", "Requested", "PIN", "Patient", "Service", "Reason", "Type", "Stage", "Amount (EGP)", "Note"]
-            if privacy.prefs()["watermark"]:
-                ws.append([privacy.notice()])
-            ws.append(heads)
-            for r in rows:
-                ws.append(privacy.mask_row_values(heads, [
-                    r["id"], str(r.get("received_at") or "")[:10], r.get("patient_pin"), r.get("patient_name") or "",
-                    data.service_name(r.get("service_type", "")), r.get("not_done_reason") or "", r.get("category") or "",
-                    stage_label(r.get("not_done_stage")), float(r.get("visit_amount") or 0)
-                    if not r.get("amount_estimated") else f"≈ {float(r.get('visit_amount') or 0):.2f}",
-                    r.get("not_done_note") or ""]))
-            for col, width in zip("ABCDEFGHIJ", (14, 12, 14, 30, 18, 36, 14, 14, 14, 36)):
-                ws.column_dimensions[col].width = width
-            wb.save(path)
-        except Exception as exc:
-            warn(self, "Export failed", str(exc))
-            return
-        privacy.record_export("not_done", path, len(rows), "xlsx")
         self.status.emit(f"Exported {len(rows)} row(s) to {os.path.basename(path)}")
+
+    def export_report_data(self):
+        """The current view as a report: one sheet of cases, one sheet with the reasons summary."""
+        from .. import reporting
+        rows = self._rows
+        cases = [{
+            "request": r["id"], "date": str(r.get("received_at") or "")[:10], "pin": r.get("patient_pin") or "",
+            "patient": r.get("patient_name") or "", "phone": r.get("patient_phone") or "",
+            "service": data.service_name(r.get("service_type", "")), "reason": r.get("not_done_reason") or "",
+            "type": r.get("category") or "", "stage": stage_label(r.get("not_done_stage")),
+            "amount": float(r.get("visit_amount") or 0), "basis": "Estimated" if r.get("amount_estimated") else "Recorded",
+            "note": r.get("not_done_note") or "",
+        } for r in rows]
+        cols: list[reporting.Col] = [
+            ("request", "Request", "text"), ("date", "Requested", "date"), ("pin", "PIN", "text"),
+            ("patient", "Patient", "text"), ("phone", "Mobile", "text"), ("service", "Service", "text"),
+            ("reason", "Reason", "text"), ("type", "Type", "text"), ("stage", "Stage", "text"),
+            ("amount", "Visit amount (EGP)", "money"), ("basis", "Amount basis", "text"), ("note", "Note", "text")]
+        total = round(sum(c["amount"] for c in cases), 2)
+        summary = [{"reason": g["reason"], "type": g["category"], "count": g["count"], "share": f"{g['share']:.0f}%",
+                    "amount": round(g["amount"], 2)} for g in self.reasons.rows]
+        scols: list[reporting.Col] = [("reason", "Reason", "text"), ("type", "Type", "text"), ("count", "Requests", "int"),
+                                      ("share", "Share", "text"), ("amount", "Value (EGP)", "money")]
+        estimated = sum(1 for c in cases if c["basis"] == "Estimated")
+        meta = [("View", self.tabs.tabText(max(0, self.tabs.currentIndex())).replace("&&", "&")),
+                ("Period", self.period.currentText()), ("Reason type", self.category.currentText()),
+                ("Requests", str(len(cases))), ("Value not realised (EGP)", data.money(total))]
+        if estimated:
+            meta.append(("Estimated amounts", f"{estimated} (standard visit price of the service)"))
+        return reporting.Report("not_done", "Not done requests", "", meta=meta, sections=[
+            reporting.Section("Requests", cols, cases, {"request": "Total", "amount": total} if cases else None),
+            reporting.Section("Reasons summary", scols, summary,
+                              {"reason": "Total", "count": len(cases), "amount": total} if summary else None)])

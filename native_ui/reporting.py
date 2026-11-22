@@ -236,74 +236,12 @@ def patient_statement(pin: str) -> Report:
 
 # ---- rendering ---------------------------------------------------------------------------------
 def write_xlsx(report: Report, path: str) -> None:
-    from openpyxl import Workbook
-    from openpyxl.styles import Alignment, Font, PatternFill
-
-    from . import privacy
+    """Excel version of a report (layout and formats in xlsx_export.py)."""
+    from . import privacy, xlsx_export
     report = privacy.protect(report)
     if i18n.is_rtl():
         report = localized(report)
-    wb = Workbook()
-    ws = wb.active
-    ws.sheet_view.rightToLeft = i18n.is_rtl()
-    if report.confidential:
-        ws.oddFooter.center.text = privacy.notice()
-        wb.properties.keywords = "CONFIDENTIAL"
-    ws.title = report.title[:31]
-    head_fill = PatternFill("solid", fgColor="E6F0F8")
-    row = 1
-    ws.cell(row=row, column=1, value=f"{HOSPITAL} — {DEPARTMENT}").font = Font(bold=True, size=12, color="0B6FA4")
-    row += 1
-    ws.cell(row=row, column=1, value=report.title).font = Font(bold=True, size=14)
-    row += 1
-    if report.confidential:
-        ws.cell(row=row, column=1, value=privacy.notice()).font = Font(bold=True, size=9, color="C0392B")
-        row += 1
-    if report.subtitle:
-        ws.cell(row=row, column=1, value=report.subtitle)
-        row += 1
-    for label, value in report.meta:
-        ws.cell(row=row, column=1, value=label).font = Font(bold=True)
-        ws.cell(row=row, column=2, value=value)
-        row += 1
-    row += 1
-    widths: dict[int, int] = {}
-    for sec in report.sections:
-        if sec.heading:
-            ws.cell(row=row, column=1, value=sec.heading).font = Font(bold=True, size=11)
-            row += 1
-        for c, (_k, title, _kind) in enumerate(sec.columns, start=1):
-            cell = ws.cell(row=row, column=c, value=title)
-            cell.font = Font(bold=True)
-            cell.fill = head_fill
-            widths[c] = max(widths.get(c, 8), len(title) + 2)
-        row += 1
-        body = list(sec.rows) + ([sec.totals] if sec.totals else [])
-        for i, r in enumerate(body):
-            is_total = sec.totals is not None and i == len(body) - 1
-            for c, (key, _t, kind) in enumerate(sec.columns, start=1):
-                raw = r.get(key)
-                if kind == "money" and raw not in (None, ""):
-                    value: Any = round(float(raw), 2)  # type: ignore[no-redef]
-                elif kind == "int" and raw not in (None, ""):
-                    value = int(raw)  # type: ignore[assignment]
-                elif kind == "date":
-                    value = str(raw or "")[:10]
-                else:
-                    value = "" if raw is None else str(raw)
-                cell = ws.cell(row=row, column=c, value=value)
-                if kind == "money":
-                    cell.number_format = "#,##0.00"
-                    cell.alignment = Alignment(horizontal="right")
-                if is_total:
-                    cell.font = Font(bold=True)
-                widths[c] = max(widths.get(c, 8), min(48, len(str(value)) + 2))
-            row += 1
-        row += 1
-    for c, w in widths.items():
-        ws.column_dimensions[ws.cell(row=1, column=c).column_letter].width = w
-    ws.sheet_view.showGridLines = True
-    wb.save(path)
+    xlsx_export.write_report(report, path)
 
 
 def _column_widths(columns: list[Col]) -> list[int]:

@@ -105,9 +105,32 @@ class AuditTab(QWidget):
             return
         from .reports import export_dir
         path, _ = QFileDialog.getSaveFileName(
-            self, i18n.tr("Export audit log"), os.path.join(export_dir(), f"audit_log_{datetime.date.today().isoformat()}.csv"),
-            i18n.tr("CSV (*.csv)"))
+            self, i18n.tr("Export audit log"), os.path.join(export_dir(), f"audit_log_{datetime.date.today().isoformat()}.xlsx"),
+            i18n.tr("Excel workbook (*.xlsx)") + ";;" + i18n.tr("CSV (*.csv)"))
         if not path:
+            return
+        if not path.lower().endswith(".csv"):
+            from .. import reporting
+            if not path.lower().endswith(".xlsx"):
+                path += ".xlsx"
+            cols: list[reporting.Col] = [("when", "When", "text"), ("user", "User", "text"), ("type", "Record type", "text"),
+                                         ("record", "Record id", "text"), ("action", "Action", "text"), ("note", "Note", "text"),
+                                         ("old", "Old value", "text"), ("new", "New value", "text")]
+            rows = [{"when": r.get("created_str", ""), "user": r.get("user_id", ""), "type": r.get("record_type", ""),
+                     "record": r.get("record_id") or r.get("request_id") or "", "action": r.get("action", ""),
+                     "note": r.get("user_note", ""), "old": str(r.get("old_value_json") or "")[:2000],
+                     "new": str(r.get("new_value_json") or "")[:2000]} for r in self._rows]
+            f = self._filters()
+            meta = [(k.replace("_", " ").capitalize(), str(v)) for k, v in f.items() if v not in (None, "", 0) and k != "limit"]
+            meta.append(("Events", str(len(rows))))
+            try:
+                reporting.write_xlsx(reporting.Report("audit_log", "Audit log", "", meta=meta,
+                                                      sections=[reporting.Section("", cols, rows)]), path)
+            except Exception as exc:
+                warn(self, "Export failed", str(exc))
+                return
+            privacy.record_export("audit_log", path, len(self._rows), "xlsx")
+            self.owner.status.emit(f"Exported {len(self._rows)} audit event(s)")
             return
         with open(path, "w", newline="", encoding="utf-8-sig") as fh:
             w = csv.writer(fh)

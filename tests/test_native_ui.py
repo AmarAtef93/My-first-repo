@@ -3147,6 +3147,55 @@ class NativeUiTests(unittest.TestCase):
             mobile_sync.transport = None
             client.close()
 
+    def test_04zh_excel_exports_layout(self) -> None:
+        """Every export: header block, real dates and numbers, totals, frozen header, filter, sheets, print setup."""
+        import datetime
+        from openpyxl import load_workbook
+        from native_ui import reporting
+        out = tempfile.mkdtemp(prefix="sgh_hc_xlsx_")
+        win = MainWindow()
+        comp = next(s for k, _l, s in win.screens if k == "completed")
+        comp.tabs.setCurrentIndex(0)
+        comp.search.setText("")
+        comp.refresh()
+        rep = comp.export_report_data()
+        self.assertEqual(rep.sections[0].columns[1], ("date", "Visit date", "date"))
+        path = os.path.join(out, "completed.xlsx")
+        reporting.write_xlsx(rep, path)
+        wb = load_workbook(path)
+        ws = wb.active
+        self.assertEqual(ws.title, "Completed visits")
+        texts = [c.value for row in ws.iter_rows(max_row=12) for c in row if c.value]
+        self.assertIn("Completed visits", texts)
+        head = next(r for r in range(1, 20) if ws.cell(row=r, column=1).value == "Request")
+        self.assertEqual(ws.freeze_panes, f"A{head + 1}")
+        self.assertTrue(ws.auto_filter.ref.startswith(f"A{head}:"))
+        if comp._rows:
+            self.assertIsInstance(ws.cell(row=head + 1, column=2).value, datetime.datetime)   # a real date
+            amt_col = [c.value for c in ws[head]].index("Amount (EGP)") + 1
+            self.assertEqual(ws.cell(row=head + 1, column=amt_col).number_format, "#,##0.00")
+            last = ws.max_row
+            while ws.cell(row=last, column=1).value != "Total":
+                last -= 1
+            self.assertAlmostEqual(ws.cell(row=last, column=amt_col).value,
+                                   round(sum(float(r.get("total_amount") or 0) for r in comp._rows), 2), places=2)
+        self.assertEqual(ws.page_setup.orientation, "landscape")
+        self.assertEqual(ws.print_title_rows, f"${head}:${head}")
+        # a report with several sections: one sheet each
+        nd = next(s for k, _l, s in win.screens if k == "notdone")
+        nd.refresh()
+        path2 = os.path.join(out, "notdone.xlsx")
+        reporting.write_xlsx(nd.export_report_data(), path2)
+        self.assertEqual(load_workbook(path2).sheetnames, ["Requests", "Reasons summary"])
+        # Arabic: right-to-left sheets
+        win.set_language("ar", persist=False)
+        path3 = os.path.join(out, "ar.xlsx")
+        reporting.write_xlsx(reporting.Report("t", "Daily schedule", sections=[
+            reporting.Section("", [("a", "Patient", "text"), ("b", "Amount (EGP)", "money")], [{"a": "X", "b": 5}])]), path3)
+        self.assertTrue(load_workbook(path3).active.sheet_view.rightToLeft)
+        win.set_language("en", persist=False)
+        win.close()
+
     def test_05_no_web_stack_in_native_entry(self) -> None:
         # The native entry point must not import the web server or webview.
         import ast

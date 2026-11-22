@@ -2,6 +2,12 @@
 
 ## [Unreleased] — branch `hardening/phase1`
 
+### Better Excel exports (2026-11-22)
+- One layout for every Excel export (`native_ui/xlsx_export.py`): hospital logo and name, report title, period / filters, who printed it and when, a blue-green brand line, the confidentiality notice when switched on.
+- Tables with a coloured header row, banded rows and borders; dates and amounts are real Excel dates and numbers (sortable, filterable, summable) with thousands separators; a bold totals row; frozen header and filters; one sheet per section (e.g. Not done: Requests + Reasons summary); A4 print setup fitted to the page width with repeated header rows, page numbers and the hospital name in the footer; right-to-left in Arabic.
+- Completed Visits export now also has visit time, Arabic name, mobile, district, sub-category, every staff member and a total; Not Done has a numeric visit amount with "Recorded / Estimated" and the reasons summary; Audit log and Data quality save as formatted Excel (CSV still available); the staff export (import template) gets a styled, frozen, filterable header.
+- Sample with made-up data: `docs/Excel_export_sample.xlsx`.
+
 ### Clinician phone app (2026-11-19)
 - **Phone web app** (`mobile_server/static`, any Android or iPhone, add to home screen): staff ID + PIN sign-in, the clinician's own visits (today, upcoming, last 3 days), visit report at the patient's home (Done / Not done + reason, arrival / finish time, procedures, vital signs, payment, amount, receipt, notes). Works offline (reports wait on the phone), Arabic and English.
 - **Cloud sync server** (`mobile_server/app.py`, Dockerfile): relays visits to phones and reports to the desktop; PINs only as salted PBKDF2 hashes, lockout after 5 wrong PINs, 14-hour sessions, each clinician sees only their own visits, reports deleted 7 days after the desktop collected them, HTTPS and strict security headers.

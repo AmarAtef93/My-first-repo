@@ -4,12 +4,11 @@ from __future__ import annotations
 
 import os
 
-from PySide6.QtCore import QStandardPaths
 from PySide6.QtWidgets import (
-    QFileDialog, QHBoxLayout, QLabel, QLineEdit, QPushButton, QTabBar, QVBoxLayout,
+    QHBoxLayout, QLabel, QLineEdit, QPushButton, QTabBar, QVBoxLayout,
 )
 
-from .. import data, i18n, privacy
+from .. import data, i18n
 from ..widgets import Column, DataTable, card, info, title_row, warn
 from .base import Screen
 
@@ -181,38 +180,35 @@ class CompletedScreen(Screen):
         if not rows:
             info(self, "Nothing to export", "There are no visits in the current view.")
             return
-        if not privacy.confirm_export(self, "completed_visits", len(rows)):
-            return
-        docs = QStandardPaths.writableLocation(QStandardPaths.DocumentsLocation)
-        # File name carries no patient data (just the view and the date).
-        import datetime
-        suggested = os.path.join(docs, f"homecare_done_{datetime.date.today().isoformat()}.xlsx")
-        path, _ = QFileDialog.getSaveFileName(self, i18n.tr("Export to Excel"), suggested,
-                                                  i18n.tr("Excel workbook (*.xlsx)"))
-        if not path:
-            return
-        try:
-            from openpyxl import Workbook
-            wb = Workbook()
-            ws = wb.active
-            ws.title = "Visits"
-            ws.sheet_view.rightToLeft = False
-            heads = ["Request", "Visit date", "PIN", "Patient", "Service", "Clinician", "Receipt #",
-                     "Payment", "Amount (EGP)", "Not-done reason"]
-            if privacy.prefs()["watermark"]:
-                ws.append([privacy.notice()])
-            ws.append(heads)
-            for r in rows:
-                ws.append(privacy.mask_row_values(heads, [
-                    r["id"], str(r.get("scheduled_at") or "")[:10], r.get("patient_pin"),
-                    r.get("patient_name") or "", data.service_name(r.get("service_type", "")),
-                    _all_staff(r.get("staff_name"), r), r.get("receipt_number") or "", r.get("payment_method") or "",
-                    float(r.get("total_amount") or 0), r.get("not_done_reason") or ""]))
-            for col, width in zip("ABCDEFGHIJ", (14, 12, 12, 32, 18, 28, 16, 12, 14, 28)):
-                ws.column_dimensions[col].width = width
-            wb.save(path)
-        except Exception as exc:
-            warn(self, "Export failed", str(exc))
-            return
-        privacy.record_export("completed_visits", path, len(rows), "xlsx")
-        self.status.emit(f"Exported {len(rows)} row(s) to {os.path.basename(path)}")
+        from .reports import export_report
+        path = export_report(self, self.export_report_data(), "xlsx", "completed_visits")
+        if path:
+            self.status.emit(f"Exported {len(rows)} row(s) to {os.path.basename(path)}")
+
+    def export_report_data(self):
+        """The current view as a report: every visit with patient, service, type of visit, staff, receipt and amount."""
+        from .. import reporting
+        rows = getattr(self, "_rows", [])
+        out = [{
+            "request": r["id"], "date": str(r.get("scheduled_at") or "")[:10], "time": r.get("scheduled_time") or "",
+            "pin": r.get("patient_pin") or "", "patient": r.get("patient_name") or "", "name_ar": r.get("patient_name_ar") or "",
+            "phone": r.get("patient_phone") or "", "district": r.get("patient_district") or "",
+            "service": data.service_name(r.get("service_type", "")), "detail": r.get("service_detail") or "",
+            "staff": _all_staff(r.get("staff_name"), r), "receipt": r.get("receipt_number") or "",
+            "payment": r.get("payment_method") or "", "amount": float(r.get("total_amount") or 0),
+        } for r in rows]
+        cols: list[reporting.Col] = [
+            ("request", "Request", "text"), ("date", "Visit date", "date"), ("time", "Time", "text"),
+            ("pin", "PIN", "text"), ("patient", "Patient", "text"), ("name_ar", "Arabic name", "text"),
+            ("phone", "Mobile", "text"), ("district", "District", "text"), ("service", "Service", "text"),
+            ("detail", "Sub-category", "text"), ("staff", "Clinician", "text"), ("receipt", "Receipt #", "text"),
+            ("payment", "Payment", "text"), ("amount", "Amount (EGP)", "money")]
+        total = round(sum(x["amount"] for x in out), 2)
+        view = self.tabs.tabText(max(0, self.tabs.currentIndex())).replace("&&", "&")
+        meta = [("View", view), ("Visits", str(len(out))), ("Total (EGP)", data.money(total))]
+        if self.search.text().strip():
+            meta.insert(1, ("Search", self.search.text().strip()))
+        dates = sorted(x["date"] for x in out if x["date"])
+        sub = f"Visit dates {dates[0]} to {dates[-1]}" if dates else ""
+        return reporting.Report("completed_visits", "Completed visits", sub, meta=meta, sections=[
+            reporting.Section("", cols, out, {"request": "Total", "amount": total} if out else None)])

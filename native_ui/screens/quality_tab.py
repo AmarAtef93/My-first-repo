@@ -12,7 +12,7 @@ from PySide6.QtWidgets import (
 
 import db
 from .. import i18n, privacy
-from ..widgets import Column, DataTable, info
+from ..widgets import Column, DataTable, info, warn
 from .base import Screen
 
 
@@ -65,9 +65,34 @@ class QualityTab(QWidget):
             return
         from .reports import export_dir
         path, _ = QFileDialog.getSaveFileName(
-            self, i18n.tr("Export issues"), os.path.join(export_dir(), f"data_quality_{datetime.date.today().isoformat()}.csv"),
-            i18n.tr("CSV (*.csv)"))
+            self, i18n.tr("Export issues"), os.path.join(export_dir(), f"data_quality_{datetime.date.today().isoformat()}.xlsx"),
+            i18n.tr("Excel workbook (*.xlsx)") + ";;" + i18n.tr("CSV (*.csv)"))
         if not path:
+            return
+        if not path.lower().endswith(".csv"):
+            from .. import reporting
+            if not path.lower().endswith(".xlsx"):
+                path += ".xlsx"
+            cols: list[reporting.Col] = [("issue", "Issue", "text"), ("severity", "Severity", "text"), ("date", "Date", "date"),
+                                         ("pin", "PIN", "text"), ("patient", "Patient", "text"), ("detail", "Detail", "text")]
+            rows = [{"issue": r.get("category_label", ""), "severity": r.get("severity", ""), "date": str(r.get("date") or "")[:10],
+                     "pin": r.get("patient_pin", ""), "patient": r.get("patient_name", ""), "detail": r.get("detail", "")}
+                    for r in self._rows]
+            by_issue: dict[str, int] = {}
+            for r in rows:
+                by_issue[r["issue"]] = by_issue.get(r["issue"], 0) + 1
+            summary = [{"issue": k, "count": v} for k, v in sorted(by_issue.items(), key=lambda kv: -kv[1])]
+            try:
+                reporting.write_xlsx(reporting.Report("data_quality", "Data quality issues", "",
+                                                      meta=[("Issues", str(len(rows)))], sections=[
+                    reporting.Section("Summary", [("issue", "Issue", "text"), ("count", "Count", "int")], summary,
+                                      {"issue": "Total", "count": len(rows)}),
+                    reporting.Section("Issues", cols, rows)]), path)
+            except Exception as exc:
+                warn(self, "Export failed", str(exc))
+                return
+            privacy.record_export("data_quality", path, len(self._rows), "xlsx")
+            self.owner.status.emit(f"Exported {len(self._rows)} issue(s)")
             return
         with open(path, "w", newline="", encoding="utf-8-sig") as fh:
             w = csv.writer(fh)

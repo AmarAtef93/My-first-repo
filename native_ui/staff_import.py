@@ -180,18 +180,30 @@ def apply(result: dict[str, Any], filename: str = "") -> dict[str, Any]:
 def export_xlsx(path: str) -> int:
     """Write the current staff to Excel with the headers the import understands (a ready-made template)."""
     from openpyxl import Workbook
-    from openpyxl.styles import Font
+    from openpyxl.styles import Alignment, Font, PatternFill
     wb = Workbook()
     ws = wb.active
     ws.title = "Staff"
+    # the header stays on row 1 so this file is also the import template
     ws.append(["ID", "Name", "Arabic name", "Position", "Department", "Section", "Service"])
     for c in ws[1]:
-        c.font = Font(bold=True)
+        c.font = Font(bold=True, color="FFFFFF")
+        c.fill = PatternFill("solid", fgColor="0B6FA4")
+        c.alignment = Alignment(horizontal="center", vertical="center")
+    ws.row_dimensions[1].height = 24
     rows = _current()
-    for sid, r in sorted(rows.items(), key=lambda kv: kv[1]["name"].casefold()):
+    band = PatternFill("solid", fgColor="F7FAFC")
+    for i, (sid, r) in enumerate(sorted(rows.items(), key=lambda kv: kv[1]["name"].casefold())):
         ws.append([sid, r["name"], r["arabic_name"], r["position"], r["department"], r["section"], r["service_type"]])
+        if i % 2:
+            for c in ws[ws.max_row]:
+                c.fill = band
+        ws.cell(row=ws.max_row, column=3).alignment = Alignment(horizontal="right")
     for col, w in zip("ABCDEFG", (12, 34, 30, 26, 22, 20, 12)):
         ws.column_dimensions[col].width = w
+    ws.freeze_panes = "A2"
+    ws.auto_filter.ref = f"A1:G{max(2, ws.max_row)}"
+    ws.sheet_properties.tabColor = "0B6FA4"
     wb.save(path)
     return len(rows)
 

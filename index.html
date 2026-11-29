@@ -1,0 +1,282 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Nursing Supervisor Toolkit</title>
+<style>
+  :root {
+    --bg: #f4f7f8; --card: #ffffff; --ink: #1b2a33; --muted: #5d6f7a;
+    --accent: #0f7c7a; --accent-soft: #e2f2f1; --warn: #b4460f; --warn-soft: #fbeee6;
+    --ok: #2f7d32; --ok-soft: #e7f3e8; --line: #d9e2e6; --radius: 12px;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #11181c; --card: #1a2328; --ink: #e6edf0; --muted: #9aaab3;
+      --accent: #4fc2bf; --accent-soft: #19393a; --warn: #f0965f; --warn-soft: #3a2519;
+      --ok: #7cc77f; --ok-soft: #1f3321; --line: #2c3a41;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+         background: var(--bg); color: var(--ink); line-height: 1.45; }
+  header { padding: 20px 16px 8px; max-width: 760px; margin: 0 auto; }
+  header h1 { margin: 0; font-size: 1.45rem; }
+  header p { margin: 4px 0 0; color: var(--muted); font-size: .95rem; }
+  nav { position: sticky; top: 0; background: var(--bg); z-index: 2;
+        display: flex; gap: 6px; padding: 10px 16px; max-width: 760px; margin: 0 auto; overflow-x: auto; }
+  nav button { flex: 1; min-width: 110px; padding: 10px 12px; border: 1px solid var(--line);
+               background: var(--card); color: var(--ink); border-radius: 999px; font-size: .92rem; cursor: pointer; }
+  nav button[aria-selected="true"] { background: var(--accent); border-color: var(--accent); color: #fff; }
+  main { max-width: 760px; margin: 0 auto; padding: 0 16px 40px; }
+  section { display: none; }
+  section.active { display: block; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius);
+          padding: 16px; margin-top: 12px; }
+  .card h2 { margin: 0 0 4px; font-size: 1.1rem; }
+  .hint { color: var(--muted); font-size: .88rem; margin: 0 0 12px; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; }
+  label { display: block; font-size: .85rem; color: var(--muted); margin-bottom: 4px; }
+  input, select, textarea { width: 100%; padding: 10px; font-size: 1rem; color: var(--ink);
+          background: var(--bg); border: 1px solid var(--line); border-radius: 8px; font-family: inherit; }
+  textarea { min-height: 64px; resize: vertical; }
+  .result { margin-top: 14px; padding: 14px; border-radius: 10px; background: var(--accent-soft); }
+  .result.warn { background: var(--warn-soft); }
+  .result.ok { background: var(--ok-soft); }
+  .big { font-size: 1.6rem; font-weight: 700; }
+  .row { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 12px; }
+  .btn { padding: 10px 16px; border-radius: 8px; border: 1px solid var(--accent); background: var(--accent);
+         color: #fff; font-size: .95rem; cursor: pointer; }
+  .btn.ghost { background: transparent; color: var(--accent); }
+  pre { white-space: pre-wrap; background: var(--bg); border: 1px solid var(--line); border-radius: 8px;
+        padding: 12px; font-size: .92rem; margin: 12px 0 0; font-family: inherit; }
+  .check { display: flex; gap: 10px; align-items: flex-start; padding: 10px 0; border-bottom: 1px solid var(--line); }
+  .check:last-child { border-bottom: 0; }
+  .check input { width: 20px; height: 20px; margin-top: 2px; flex: none; accent-color: var(--accent); }
+  .check.done span { color: var(--muted); text-decoration: line-through; }
+  .progress { height: 8px; background: var(--line); border-radius: 999px; overflow: hidden; margin-top: 8px; }
+  .progress div { height: 100%; background: var(--accent); width: 0; transition: width .2s; }
+  table { width: 100%; border-collapse: collapse; margin-top: 10px; font-size: .92rem; }
+  th, td { text-align: left; padding: 6px 4px; border-bottom: 1px solid var(--line); }
+  footer { text-align: center; color: var(--muted); font-size: .8rem; padding: 0 16px 24px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Nursing Supervisor Toolkit</h1>
+  <p>Quick tools for shift staffing, handovers and supervisor rounds.</p>
+</header>
+
+<nav role="tablist">
+  <button role="tab" aria-selected="true" data-tab="staffing">Staffing</button>
+  <button role="tab" aria-selected="false" data-tab="sbar">SBAR handover</button>
+  <button role="tab" aria-selected="false" data-tab="rounds">Rounds checklist</button>
+</nav>
+
+<main>
+  <!-- STAFFING -->
+  <section id="staffing" class="active">
+    <div class="card">
+      <h2>Nurses needed this shift</h2>
+      <p class="hint">Enter the unit census and your target nurse-to-patient ratio. Use your hospital's own policy ratios.</p>
+      <div class="grid">
+        <div><label for="unit">Unit</label>
+          <select id="unit">
+            <option value="2">ICU (1:2)</option>
+            <option value="3">Step-down / HDU (1:3)</option>
+            <option value="5" selected>Medical-surgical ward (1:5)</option>
+            <option value="4">Pediatrics (1:4)</option>
+            <option value="3">Emergency (1:3)</option>
+            <option value="custom">Custom ratio…</option>
+          </select></div>
+        <div id="customWrap" hidden><label for="ratio">Patients per nurse</label>
+          <input id="ratio" type="number" min="1" step="1" value="5"></div>
+        <div><label for="census">Patients (census)</label>
+          <input id="census" type="number" min="0" step="1" value="24"></div>
+        <div><label for="onDuty">Nurses on duty</label>
+          <input id="onDuty" type="number" min="0" step="1" value="4"></div>
+        <div><label for="hiAcuity">High-acuity patients</label>
+          <input id="hiAcuity" type="number" min="0" step="1" value="0"></div>
+      </div>
+      <p class="hint" style="margin-top:10px">High-acuity patients are counted as 2 patients each (for example isolation, 1:1 watch or a fresh post-op).</p>
+      <div id="staffResult" class="result"></div>
+    </div>
+
+    <div class="card">
+      <h2>Nursing hours per patient day (NHPPD)</h2>
+      <p class="hint">Total nursing hours worked in 24 hours ÷ midnight census.</p>
+      <div class="grid">
+        <div><label for="hNurses">Nurses (all shifts, 24h)</label>
+          <input id="hNurses" type="number" min="0" step="1" value="12"></div>
+        <div><label for="hShift">Hours per shift</label>
+          <input id="hShift" type="number" min="1" step="0.5" value="8"></div>
+        <div><label for="hCensus">Midnight census</label>
+          <input id="hCensus" type="number" min="1" step="1" value="24"></div>
+      </div>
+      <div id="nhppdResult" class="result"></div>
+    </div>
+  </section>
+
+  <!-- SBAR -->
+  <section id="sbar">
+    <div class="card">
+      <h2>SBAR handover builder</h2>
+      <p class="hint">Fill in the fields, then copy a neatly formatted handover to paste into WhatsApp, email or a report. Don't put patient names here. Use a bed number or initials.</p>
+      <div class="grid">
+        <div><label for="sUnit">Unit / bed</label><input id="sUnit" placeholder="e.g. Ward 3, Bed 12"></div>
+        <div><label for="sPt">Patient (initials, age)</label><input id="sPt" placeholder="e.g. M.A., 64y"></div>
+        <div><label for="sFrom">From (shift / nurse)</label><input id="sFrom" placeholder="e.g. Night shift"></div>
+      </div>
+      <div style="margin-top:12px"><label for="sS">S — Situation</label>
+        <textarea id="sS" placeholder="What is happening right now?"></textarea></div>
+      <div style="margin-top:12px"><label for="sB">B — Background</label>
+        <textarea id="sB" placeholder="Diagnosis, relevant history, admission date"></textarea></div>
+      <div style="margin-top:12px"><label for="sA">A — Assessment</label>
+        <textarea id="sA" placeholder="Vital signs, your clinical impression"></textarea></div>
+      <div style="margin-top:12px"><label for="sR">R — Recommendation</label>
+        <textarea id="sR" placeholder="What needs to happen next, and by when?"></textarea></div>
+      <pre id="sbarOut"></pre>
+      <div class="row">
+        <button class="btn" id="copySbar">Copy handover</button>
+        <button class="btn ghost" id="clearSbar">Clear</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- ROUNDS -->
+  <section id="rounds">
+    <div class="card">
+      <h2>Supervisor rounds checklist</h2>
+      <p class="hint">Tick items as you go. Your ticks stay saved on this device until you press reset.</p>
+      <div id="roundsProgressText" class="hint" style="margin:0"></div>
+      <div class="progress"><div id="roundsBar"></div></div>
+      <div id="checklist" style="margin-top:8px"></div>
+      <div class="row">
+        <button class="btn" id="copyRounds">Copy summary</button>
+        <button class="btn ghost" id="resetRounds">Reset for new shift</button>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer>A decision-support aid only. Always follow your hospital's policies and clinical judgment.</footer>
+
+<script>
+  // ---------- Tabs ----------
+  document.querySelectorAll('nav button').forEach(btn => {
+    btn.addEventListener('click', () => {
+      document.querySelectorAll('nav button').forEach(b => b.setAttribute('aria-selected', b === btn));
+      document.querySelectorAll('section').forEach(s => s.classList.toggle('active', s.id === btn.dataset.tab));
+    });
+  });
+
+  const $ = id => document.getElementById(id);
+  const num = id => Math.max(0, parseFloat($(id).value) || 0);
+
+  // Safe localStorage helpers
+  const store = {
+    get(key, fallback) { try { const v = localStorage.getItem(key); return v ? JSON.parse(v) : fallback; } catch { return fallback; } },
+    set(key, value) { try { localStorage.setItem(key, JSON.stringify(value)); } catch {} }
+  };
+
+  async function copyText(text, btn) {
+    const original = btn.textContent;
+    try { await navigator.clipboard.writeText(text); btn.textContent = 'Copied ✓'; }
+    catch { btn.textContent = 'Copy failed. Select the text manually.'; }
+    setTimeout(() => btn.textContent = original, 1800);
+  }
+
+  // ---------- Staffing ----------
+  function calcStaffing() {
+    const unitVal = $('unit').value;
+    $('customWrap').hidden = unitVal !== 'custom';
+    const ratio = unitVal === 'custom' ? Math.max(1, num('ratio')) : Number(unitVal);
+    const census = num('census'), onDuty = num('onDuty');
+    const hi = Math.min(num('hiAcuity'), census);
+    const weighted = census + hi;          // high-acuity patients count double
+    const needed = weighted === 0 ? 0 : Math.ceil(weighted / ratio);
+    const gap = onDuty - needed;
+    const actual = onDuty > 0 ? (census / onDuty).toFixed(1) : '—';
+    const box = $('staffResult');
+    box.className = 'result ' + (gap < 0 ? 'warn' : 'ok');
+    box.innerHTML = `
+      <div class="big">${needed} nurse${needed === 1 ? '' : 's'} needed</div>
+      <div>Target 1:${ratio} · weighted patients ${weighted} · current ratio 1:${actual}</div>
+      <div style="margin-top:6px;font-weight:600">${
+        gap < 0 ? `Short by ${-gap} nurse${gap === -1 ? '' : 's'}. Consider float staff, overtime or limiting admissions.`
+        : gap === 0 ? 'Staffing meets the target exactly.'
+        : `${gap} nurse${gap === 1 ? '' : 's'} above target. Could support another unit.`}</div>`;
+  }
+  ['unit','ratio','census','onDuty','hiAcuity'].forEach(id => $(id).addEventListener('input', calcStaffing));
+
+  function calcNhppd() {
+    const hours = num('hNurses') * num('hShift');
+    const census = Math.max(1, num('hCensus'));
+    $('nhppdResult').innerHTML = `<div class="big">${(hours / census).toFixed(2)} NHPPD</div>
+      <div>${hours} nursing hours ÷ ${census} patients</div>`;
+  }
+  ['hNurses','hShift','hCensus'].forEach(id => $(id).addEventListener('input', calcNhppd));
+
+  // ---------- SBAR ----------
+  const sbarFields = ['sUnit','sPt','sFrom','sS','sB','sA','sR'];
+  function buildSbar() {
+    const v = Object.fromEntries(sbarFields.map(id => [id, $(id).value.trim()]));
+    const now = new Date().toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' });
+    const text =
+`SBAR HANDOVER: ${now}
+${v.sUnit ? 'Unit/Bed: ' + v.sUnit + '\n' : ''}${v.sPt ? 'Patient: ' + v.sPt + '\n' : ''}${v.sFrom ? 'From: ' + v.sFrom + '\n' : ''}
+S (Situation): ${v.sS || '-'}
+B (Background): ${v.sB || '-'}
+A (Assessment): ${v.sA || '-'}
+R (Recommendation): ${v.sR || '-'}`;
+    $('sbarOut').textContent = text;
+    return text;
+  }
+  sbarFields.forEach(id => $(id).addEventListener('input', buildSbar));
+  $('copySbar').addEventListener('click', e => copyText(buildSbar(), e.target));
+  $('clearSbar').addEventListener('click', () => { sbarFields.forEach(id => $(id).value = ''); buildSbar(); });
+
+  // ---------- Rounds checklist ----------
+  const ROUNDS = [
+    'Staffing matches census on every unit; gaps covered',
+    'Absences and sick calls recorded; replacements arranged',
+    'Critical and high-acuity patients reviewed with charge nurses',
+    'Pending admissions, transfers and discharges confirmed with bed management',
+    'Crash carts and emergency equipment checked and signed',
+    'Controlled-drug counts done and signed at handover',
+    'Incidents, falls and complaints from the last shift followed up',
+    'Infection-control and isolation precautions in place',
+    'Equipment faults reported to biomedical/maintenance',
+    'Patient or family concerns escalated and documented',
+    'Shift report prepared for the next supervisor'
+  ];
+  let ticked = store.get('rounds', {});
+
+  function renderRounds() {
+    const list = $('checklist');
+    list.innerHTML = '';
+    ROUNDS.forEach((item, i) => {
+      const row = document.createElement('label');
+      row.className = 'check' + (ticked[i] ? ' done' : '');
+      row.innerHTML = `<input type="checkbox" ${ticked[i] ? 'checked' : ''}><span></span>`;
+      row.querySelector('span').textContent = item;
+      row.querySelector('input').addEventListener('change', e => {
+        ticked[i] = e.target.checked; store.set('rounds', ticked); renderRounds();
+      });
+      list.appendChild(row);
+    });
+    const done = ROUNDS.filter((_, i) => ticked[i]).length;
+    $('roundsProgressText').textContent = `${done} of ${ROUNDS.length} complete`;
+    $('roundsBar').style.width = (done / ROUNDS.length * 100) + '%';
+  }
+  $('resetRounds').addEventListener('click', () => { ticked = {}; store.set('rounds', ticked); renderRounds(); });
+  $('copyRounds').addEventListener('click', e => {
+    const now = new Date().toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' });
+    const lines = ROUNDS.map((item, i) => `${ticked[i] ? '✅' : '⬜'} ${item}`);
+    copyText(`SUPERVISOR ROUNDS: ${now}\n` + lines.join('\n'), e.target);
+  });
+
+  calcStaffing(); calcNhppd(); buildSbar(); renderRounds();
+</script>
+</body>
+</html>

@@ -10,6 +10,7 @@ Maintained by **Amar Atef** ([@AmarAtef93](https://github.com/AmarAtef93)).
 
 | File | Purpose |
 |------|---------|
+| `index.html` | **Nursing Supervisor Toolkit**: a staffing calculator, NHPPD calculator, SBAR handover builder and supervisor rounds checklist. Open it in any browser; nothing to install. |
 | `README.md` | This page: what the repo is and how to use it |
 | `.gitignore` | Tells Git which files to leave out (system junk, editor settings, secrets) |
 
@@ -38,4 +39,6 @@ git push -u origin my-change  # upload the branch, then open a pull request on G
 - [x] Create the repository
 - [x] Write a proper README
 - [x] Add a `.gitignore`
-- [ ] Add a first project
+- [x] Add a first project (Nursing Supervisor Toolkit)
+- [ ] Publish the toolkit with GitHub Pages
+- [ ] Adjust the default unit ratios to match hospital policy

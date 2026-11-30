@@ -79,6 +79,11 @@ def _draw(name: str, p: QPainter, s: float, color: QColor) -> None:
         p.drawLine(pt(8, 8), pt(8, 11))
         p.drawLine(pt(16, 8), pt(16, 11))
         p.drawPoint(pt(12, 15))
+    elif name in ("back", "forward"):          # an arrow; "forward" is the mirror image (Back in Arabic)
+        a, b = (19, 5) if name == "back" else (5, 19)
+        p.drawLine(pt(a, 12), pt(b, 12))
+        p.drawLine(pt(b, 12), pt((b + 6) if name == "back" else (b - 6), 6))
+        p.drawLine(pt(b, 12), pt((b + 6) if name == "back" else (b - 6), 18))
     elif name == "menu":
         for y in (7, 12, 17):
             p.drawLine(pt(4.5, y), pt(19.5, y))
@@ -93,7 +98,7 @@ def _draw(name: str, p: QPainter, s: float, color: QColor) -> None:
         p.drawEllipse(pt(12, 12), 7 * u, 7 * u)
 
 
-NAMES = ("lock", "menu", "cancel", "dashboard", "requests", "calendar", "check", "people", "report", "gear", "search", "globe", "bell",
+NAMES = ("back", "forward", "lock", "menu", "cancel", "dashboard", "requests", "calendar", "check", "people", "report", "gear", "search", "globe", "bell",
          "coin", "clock", "alert", "chart", "user")
 
 

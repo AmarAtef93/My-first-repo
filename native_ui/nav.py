@@ -35,10 +35,13 @@ class NavButton(QPushButton):
         self.text_label.setAttribute(Qt.WA_TransparentForMouseEvents)
         self.badge = QLabel("")
         self.badge.setAttribute(Qt.WA_TransparentForMouseEvents)
+        self.badge.setFixedHeight(20)              # a small pill, not a box the height of the row
+        self.badge.setMinimumWidth(26)
+        self.badge.setAlignment(Qt.AlignCenter)
         self.badge.hide()
         row.addWidget(self.icon_label)
         row.addWidget(self.text_label, 1)
-        row.addWidget(self.badge)
+        row.addWidget(self.badge, 0, Qt.AlignVCenter)
         self.toggled.connect(self._restyle)
         self._restyle(False)
 
@@ -81,6 +84,6 @@ class NavButton(QPushButton):
             return
         self.badge.setText(text)
         self._badge_text = text
-        self.badge.setStyleSheet(f"{BADGE_STYLES.get(kind, BADGE_STYLES['gray'])} border-radius:9px; padding:1px 8px; "
+        self.badge.setStyleSheet(f"{BADGE_STYLES.get(kind, BADGE_STYLES['gray'])} border-radius:10px; padding:0px 8px; "
                                  "font-size:8pt; font-weight:600;")
         self.badge.show()

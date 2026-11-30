@@ -3,9 +3,9 @@
 from __future__ import annotations
 
 
-from PySide6.QtCore import Signal
+from PySide6.QtCore import Qt, Signal
 from PySide6.QtWidgets import (
-    QTabWidget, QVBoxLayout,
+    QButtonGroup, QFrame, QHBoxLayout, QLabel, QPushButton, QTabWidget, QVBoxLayout, QWidget,
 )
 
 import security_auth
@@ -62,7 +62,56 @@ class ToolsScreen(Screen):
             self.tabs.insertTab(self.tabs.count() - 1, self.users, "Users")
             self.tabs.insertTab(self.tabs.count() - 1, self.privacy, "Privacy")
         self.tabs.currentChanged.connect(lambda *_: self.tabs.currentWidget().refresh())
-        root.addWidget(self.tabs, 1)
+        # Twelve tabs did not fit one row (some hid behind scroll arrows). A grouped list on the side shows them all;
+        # the tab widget stays underneath (its own tab row hidden), so everything that selects a tab still works.
+        self.tabs.tabBar().hide()
+        self.tabs.setDocumentMode(True)
+        body = QHBoxLayout()
+        body.setSpacing(14)
+        body.addWidget(self._build_section_list())
+        body.addWidget(self.tabs, 1)
+        root.addLayout(body, 1)
+
+    SECTIONS = (("Daily work", ("sop", "route", "staff")),
+                ("Data", ("quality", "receipts", "importer", "audit")),
+                ("System", ("backups", "mobile", "users", "privacy", "about")))
+
+    def _build_section_list(self) -> QWidget:
+        box = QFrame()
+        box.setObjectName("sectionList")
+        box.setFixedWidth(190)
+        lay = QVBoxLayout(box)
+        lay.setContentsMargins(8, 10, 8, 10)
+        lay.setSpacing(2)
+        self.section_buttons: dict[int, QPushButton] = {}
+        group = QButtonGroup(self)
+        group.setExclusive(True)
+        for head, keys in self.SECTIONS:
+            widgets = [getattr(self, k) for k in keys if self.tabs.indexOf(getattr(self, k)) >= 0]
+            if not widgets:
+                continue
+            lab = QLabel(head)
+            lab.setObjectName("sectionHead")
+            lay.addWidget(lab)
+            for w in widgets:
+                i = self.tabs.indexOf(w)
+                btn = QPushButton(self.tabs.tabText(i).replace("&&", "&").replace("&", "&&"))
+                btn.setObjectName("sectionNav")
+                btn.setCheckable(True)
+                btn.setCursor(Qt.PointingHandCursor)
+                btn.clicked.connect(lambda _=False, page=w: self.tabs.setCurrentWidget(page))
+                group.addButton(btn)
+                lay.addWidget(btn)
+                self.section_buttons[i] = btn
+        lay.addStretch(1)
+        self.tabs.currentChanged.connect(self._mark_section)
+        self._mark_section(self.tabs.currentIndex())
+        return box
+
+    def _mark_section(self, index: int) -> None:
+        btn = self.section_buttons.get(index)
+        if btn is not None:
+            btn.setChecked(True)
 
     def show_staff(self, text: str) -> None:
         self.tabs.setCurrentWidget(self.staff)

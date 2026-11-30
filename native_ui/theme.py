@@ -60,6 +60,11 @@ QLineEdit, QComboBox, QDateEdit, QSpinBox, QDoubleSpinBox, QTextEdit, QPlainText
     selection-background-color: {PRIMARY}; }}
 QSpinBox#cellSpin {{ padding: 0px 2px; margin: 2px; border-radius: 4px; }}
 QDateEdit {{ min-width: 96px; }}
+QFrame#sectionList {{ background: {SURFACE}; border: 1px solid {BORDER}; border-radius: 10px; }}
+QLabel#sectionHead {{ color: {MUTED}; font-size: 8.5pt; font-weight: 600; padding: 10px 10px 4px 10px; }}
+QPushButton#sectionNav {{ background: transparent; border: none; border-radius: 6px; padding: 7px 10px; text-align: left; }}
+QPushButton#sectionNav:hover {{ background: #EAF4FB; }}
+QPushButton#sectionNav:checked {{ background: #E1F1FA; color: {PRIMARY}; font-weight: 600; }}
 QLineEdit:focus, QComboBox:focus, QDateEdit:focus, QSpinBox:focus, QDoubleSpinBox:focus,
 QTextEdit:focus, QPlainTextEdit:focus {{ border: 1px solid {PRIMARY}; }}
 QPushButton {{ background: {SURFACE}; border: 1px solid {BORDER}; border-radius: 6px; padding: 7px 14px; }}

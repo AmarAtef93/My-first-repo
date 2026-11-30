@@ -228,6 +228,7 @@ class DetailPanel(QFrame):
         self.covers: QWidget | None = None
         self.title_label: QLabel | None = None
         self.restore_title: Any = None     # called when the panel closes (the main window shows the page name again)
+        self.on_visibility: Any = None     # called when the panel opens or closes (the window's Back button)
         self.setMinimumWidth(self.WIDTH)
         self.setStyleSheet("QFrame#detailPanel { background: #ffffff; border-left: 1px solid #d9e1ec; } QScrollArea, QScrollArea > QWidget > QWidget { background: #ffffff; }")
         self._history: list[tuple[str, str, dict]] = []
@@ -296,6 +297,8 @@ class DetailPanel(QFrame):
         super().showEvent(event)
         if self.covers is not None and not event.spontaneous():
             self.covers.hide()
+        if self.on_visibility is not None and not event.spontaneous():
+            self.on_visibility()
 
     def hideEvent(self, event) -> None:  # noqa: N802
         super().hideEvent(event)
@@ -303,6 +306,8 @@ class DetailPanel(QFrame):
             self.covers.show()
         if self.restore_title is not None and not event.spontaneous():
             self.restore_title()
+        if self.on_visibility is not None and not event.spontaneous():
+            self.on_visibility()
 
     def reload(self) -> None:
         if self._current is not None and self.isVisible():

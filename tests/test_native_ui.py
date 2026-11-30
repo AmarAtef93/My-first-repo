@@ -3297,6 +3297,43 @@ class NativeUiTests(unittest.TestCase):
         comp.search.clear()
         win.close()
 
+    def test_04zf7_back_navigation_settings_sections_and_badges(self) -> None:
+        """Back returns to the previous screen and out of details pages; Settings & Tools lists every section in
+        groups (no hidden tabs); sidebar counts are small pills."""
+        from PySide6.QtTest import QTest
+        win = MainWindow()
+        win.resize(1366, 728)
+        win.show()
+        keys = [k for k, _l, _s in win.screens]
+        win.show_screen(keys.index("dashboard"))
+        win._screen_history.clear()
+        win._update_back()
+        self.assertFalse(win.back_btn.isVisible())                        # nothing to go back to
+        win.open_screen("arrangement")
+        win.open_screen("patients")
+        self.assertTrue(win.back_btn.isVisible())
+        win.go_back()
+        self.assertEqual(keys[win.stack.currentIndex()], "arrangement")
+        win.go_back()
+        self.assertEqual(keys[win.stack.currentIndex()], "dashboard")
+        self.assertFalse(win.back_btn.isVisible())
+        # Settings & Tools: one button per section, grouped; choosing either way keeps both in step
+        tools = win.screens[keys.index("tools")][2]
+        win.open_screen("tools")
+        self.assertFalse(tools.tabs.tabBar().isVisible())
+        self.assertEqual(sorted(tools.section_buttons), list(range(tools.tabs.count())))
+        tools.section_buttons[tools.tabs.indexOf(tools.route)].click()
+        self.assertIs(tools.tabs.currentWidget(), tools.route)
+        tools.tabs.setCurrentWidget(tools.staff)
+        self.assertTrue(tools.section_buttons[tools.tabs.indexOf(tools.staff)].isChecked())
+        # sidebar counts: a pill, not a box the height of the menu row
+        win.refresh_badges()
+        QTest.qWait(30)
+        badge = win.nav["patients"].badge
+        self.assertTrue(badge.isVisible())
+        self.assertLessEqual(badge.height(), 20)
+        win.close()
+
     def test_04zf2_tables_fit_content_and_keep_names(self) -> None:
         """Numbers, dates and IDs are never cut; headings fit; names are not translated; cut text has a tooltip."""
         from native_ui import i18n

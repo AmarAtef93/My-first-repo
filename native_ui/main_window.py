@@ -197,6 +197,16 @@ class MainWindow(QMainWindow):
         self.menu_btn.setFixedWidth(40)
         self.menu_btn.clicked.connect(self.toggle_sidebar)
         tb.addWidget(self.menu_btn)
+        # Back: to the screen you came from (after a Dashboard card, a search result, a link), or out of a details page
+        self.back_btn = QPushButton()
+        self.back_btn.setObjectName("topbtn")
+        self.back_btn.setToolTip("Back (Alt+Left)")
+        self.back_btn.setCursor(Qt.PointingHandCursor)
+        self.back_btn.setFixedWidth(40)
+        self.back_btn.clicked.connect(self.go_back)
+        self.back_btn.hide()
+        self._screen_history: list[int] = []
+        tb.addWidget(self.back_btn)
         self.page_title = QLabel("Home Care Portal")
         self.page_title.setObjectName("pageTitle")
         self.search_btn = QPushButton("Search   Ctrl+K")
@@ -235,6 +245,7 @@ class MainWindow(QMainWindow):
         self.details.title_label = self.page_title  # shows "Patient — name" while a details page is open
         self.details.restore_title = lambda: self.page_title.setText(
             self.screens[self.stack.currentIndex()][1].replace("&&", "&"))
+        self.details.on_visibility = self._update_back
         body.addWidget(self.details, 1)
         cl.addLayout(body, 1)
         from .undo import UndoBar                     # "Visit … deleted  [Undo]" after delete / merge / combine
@@ -303,6 +314,10 @@ class MainWindow(QMainWindow):
         new_req.setShortcut(QKeySequence("Ctrl+N"))
         new_req.triggered.connect(self.new_request)
         self.addAction(new_req)
+        back = QAction(self)                         # Alt+Left: back to the previous screen (or out of a details page)
+        back.setShortcut(QKeySequence("Alt+Left"))
+        back.triggered.connect(self.go_back)
+        self.addAction(back)
         edit = QAction(self)                         # Ctrl+E: edit the selected row of the current screen
         edit.setShortcut(QKeySequence("Ctrl+E"))
         edit.triggered.connect(self.edit_current)
@@ -321,17 +336,41 @@ class MainWindow(QMainWindow):
         if i18n.is_rtl():
             self._apply_direction()
             i18n.apply(self)
+        self._history_on = True               # screens chosen from here on can be returned to with Back
 
     # ---- navigation -----------------------------------------------------------------------
-    def show_screen(self, index: int) -> None:
+    def show_screen(self, index: int, remember: bool = True) -> None:
         index = max(0, min(index, len(self.screens) - 1))
         if self.details.isVisible():         # a full-screen details page closes when another screen is chosen
             self.details.close_panel()
+        current = self.stack.currentIndex()
+        if remember and current != index and getattr(self, "_history_on", False):
+            self._screen_history = (self._screen_history + [current])[-20:]
         self.stack.setCurrentIndex(index)
         self.nav[self.screens[index][0]].setChecked(True)
         self.page_title.setText(self.screens[index][1].replace('&&', '&'))
         self.screens[index][2].refresh()
         i18n.apply(self)
+        self._update_back()
+
+    def go_back(self) -> None:
+        """Out of a details page (one step at a time), otherwise to the previous screen."""
+        if self.details.isVisible():
+            if self.details._history:
+                self.details.back()
+            else:
+                self.details.close_panel()
+            self._update_back()
+            return
+        if self._screen_history:
+            self.show_screen(self._screen_history.pop(), remember=False)
+
+    def _update_back(self) -> None:
+        btn = getattr(self, "back_btn", None)
+        if btn is None:
+            return
+        btn.setIcon(icons.icon("forward" if i18n.is_rtl() else "back", 20, "#52606D"))
+        btn.setVisible(bool(self._screen_history) or self.details.isVisible())
 
     # ---- side panel: minimise / maximise ----------------------------------------------------
     EXPANDED_WIDTH, COLLAPSED_WIDTH = 240, 68
@@ -486,6 +525,7 @@ class MainWindow(QMainWindow):
             i18n.save_pref(self.prefs_path, i18n.LANG)
         self.refresh_all()
         self.details.reload()
+        self._update_back()                  # the arrow points the other way in Arabic
         self.statusBar().showMessage("Ready")
 
     def toggle_language(self) -> None:

@@ -1,6 +1,10 @@
 {
  "_about": "Arabic translations of the interface. 'strings' are exact texts, 'templates' are texts built at run time where {} marks a variable part, 'pathway_descriptions' are keyed by SOP pathway. Keep keys unique.",
  "strings": {
+  "Daily work": "العمل اليومي",
+  "Data": "البيانات",
+  "System": "النظام",
+  "Back (Alt+Left)": "رجوع (Alt+سهم يسار)",
   "Undo": "تراجع",
   "A backup was made first.": "أُخذت نسخة احتياطية أولاً.",
   "Undone: ": "تم التراجع: ",

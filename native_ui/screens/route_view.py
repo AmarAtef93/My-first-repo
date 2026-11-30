@@ -560,15 +560,12 @@ class RouteTab(QWidget):
             mv.addWidget(b)
         ll.addLayout(mv)
 
-        opt = QHBoxLayout()
-        self.round_trip = QCheckBox("Round trip (return to base)")
+        self.round_trip = QCheckBox("Round trip (return to base)")   # its own line: it was cut beside the button
         self.round_trip.toggled.connect(self.recompute)
+        ll.addWidget(self.round_trip)
         self.sort_btn = QPushButton("Sort shortest route")
         self.sort_btn.clicked.connect(self.sort_shortest)
-        opt.addWidget(self.round_trip)
-        opt.addStretch(1)
-        opt.addWidget(self.sort_btn)
-        ll.addLayout(opt)
+        ll.addWidget(self.sort_btn)
         self.appt_btn = QPushButton("Order by appointment time")
         self.appt_btn.setToolTip("Visit patients in the order of their appointment times (stops without a time go last)")
         self.appt_btn.clicked.connect(self.order_by_appointment)
@@ -637,8 +634,8 @@ class RouteTab(QWidget):
         scroll.setWidgetResizable(True)
         scroll.setFrameShape(QScrollArea.NoFrame)
         scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
-        scroll.setMinimumWidth(400)
-        left.setMinimumWidth(380)
+        scroll.setMinimumWidth(310)          # leaves room for the Settings & Tools list on a laptop screen
+        left.setMinimumWidth(290)
         scroll.setWidget(left)
         split.addWidget(scroll)
 

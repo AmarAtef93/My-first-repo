@@ -234,6 +234,26 @@ class HomeCarePortalTestSuite(unittest.TestCase):
             for rid in made:
                 db.delete_request(rid)
 
+    def test_07c_clinician_filter_includes_other_staff_on_the_visit(self) -> None:
+        """The second staff member of a combined visit finds it under their own name (and only exact IDs match)."""
+        import reports_queries
+        conn = db_core.get_connection()
+        try:
+            with conn:
+                conn.execute("INSERT OR IGNORE INTO clinical_patients (pin, name) VALUES ('RQ-P1', 'Zz Staff Filter')")
+                vid = conn.execute(
+                    "INSERT INTO clinical_visits (patient_pin, doctor_id, visit_date, next_visit_date, service_type, "
+                    "amount, amount_paid, remaining_amount, additional_staff_ids, created_at) VALUES "
+                    "('RQ-P1', 'RQ-MAIN', '2026-11-20', '', 'nursing', 50, 0, 50, '[\"RQ-2ND\"]', '2026-11-20')").lastrowid
+            for sid, expected in (("RQ-MAIN", True), ("RQ-2ND", True), ("RQ-2", False)):
+                rows = reports_queries.get_unpaid_balances(conn, staff_id=sid)
+                self.assertEqual(any(r["visit_id"] == vid for r in rows), expected, sid)
+            self.assertIn("RQ-2ND", [r["staff_id"] for r in reports_queries.list_visit_clinicians(conn)])
+        finally:
+            with conn:
+                conn.execute("DELETE FROM clinical_visits WHERE patient_pin = 'RQ-P1'")
+            conn.close()
+
     def test_08_encrypted_backup_restore_validation_and_export_audit(self) -> None:
         # Passphrase-encrypted backup
         bak = db_core.backup_database(reason="test_enc", max_keep=30, passphrase="TestPass#2026")
@@ -395,6 +415,7 @@ class SecurityHardeningTests(unittest.TestCase):
         db_core.DB_PATH = os.path.join(fresh_dir, "fresh.db")
         self.addCleanup(lambda: setattr(db_core, "DB_PATH", original))
         self.addCleanup(lambda: shutil.rmtree(fresh_dir, ignore_errors=True))
+        db_core.init_db()          # as the app does at start-up, so sign-ins can be audited
 
     def test_16_fresh_install_has_no_default_accounts(self) -> None:
         self._with_fresh_db()
@@ -405,6 +426,13 @@ class SecurityHardeningTests(unittest.TestCase):
         self.assertTrue(security_auth.setup_required())
         for pw in ("SghAdmin#2026", "SghCoord#2026", "SghClin#2026", "SghView#2026"):
             self.assertFalse(self._login("admin", pw).json().get("ok"))
+        conn = db_core.get_connection()
+        try:                       # every failed attempt is in the audit log
+            n = conn.execute("SELECT COUNT(*) FROM hc_request_events WHERE record_type = 'auth' "
+                             "AND action = 'login_failed'").fetchone()[0]
+        finally:
+            conn.close()
+        self.assertEqual(n, 4)
         self.assertEqual(self.client.get("/api/auth/setup-status").json(), {"setup_required": True})
 
     def test_17_first_run_setup_validates_and_runs_once(self) -> None:

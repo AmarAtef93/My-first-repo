@@ -3233,7 +3233,12 @@ class NativeUiTests(unittest.TestCase):
             self.assertEqual(client.post("/api/login", json={"staff_id": "S1", "pin": "135790"}).status_code, 429)
             self.assertEqual(client.put("/api/desk/staff", content=b"{not json",
                                         headers={"X-Desk-Key": "k", "Content-Type": "application/json"}).status_code, 400)
+            big = b'{"x": "' + b"a" * (server.MAX_BODY + 10) + b'"}'                          # refused, not parsed
+            self.assertEqual(client.put("/api/desk/staff", content=big, headers={"X-Desk-Key": "k"}).status_code, 400)
             client.close()
+            secure = TestClient(server.app, base_url="https://testserver")                   # HTTPS-only announced
+            self.assertIn("max-age=", secure.get("/api/health").headers.get("strict-transport-security", ""))
+            secure.close()
         finally:
             for k, v in old_env.items():
                 if v is None:

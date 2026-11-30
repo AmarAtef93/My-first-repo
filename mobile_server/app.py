@@ -82,9 +82,17 @@ def err(status: int, message: str) -> JSONResponse:
 
 
 async def body_json(request: Request) -> dict[str, Any]:
-    raw = await request.body()
-    if len(raw) > MAX_BODY:
+    """The JSON object sent, read in pieces and refused as soon as it is larger than MAX_BODY (never held whole)."""
+    declared = request.headers.get("content-length", "")
+    if declared.isdigit() and int(declared) > MAX_BODY:
         raise ValueError("Request too large")
+    chunks, size = [], 0
+    async for chunk in request.stream():
+        size += len(chunk)
+        if size > MAX_BODY:
+            raise ValueError("Request too large")
+        chunks.append(chunk)
+    raw = b"".join(chunks)
     val = json.loads(raw or b"{}")
     if not isinstance(val, dict):
         raise ValueError("Expected a JSON object")
@@ -371,6 +379,8 @@ class SecurityHeaders(BaseHTTPMiddleware):
         resp.headers["X-Frame-Options"] = "DENY"
         resp.headers["Content-Security-Policy"] = ("default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; "
                                                    "script-src 'self'; connect-src 'self'; frame-ancestors 'none'")
+        if request.url.scheme == "https":           # browsers then refuse plain http for this site for a year
+            resp.headers["Strict-Transport-Security"] = "max-age=31536000"
         if request.url.path.startswith("/api/"):
             resp.headers["Cache-Control"] = "no-store"
         return resp

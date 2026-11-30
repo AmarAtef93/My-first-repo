@@ -7,6 +7,9 @@
 - **Phone reports**: a refused report (e.g. a receipt already used) changes nothing and can be applied again after a fix without a doubled "[Phone report]" note; a blank phone receipt no longer wipes one typed on the desktop; one malformed report can no longer break the Phone reports inbox; the server keeps report fields only in the expected shapes.
 - **Phone sign-in**: new PINs are 6 to 8 digits (older 4-digit PINs still work; give those staff a new one); besides 5 wrong PINs per staff ID, 20 wrong PINs from one network address lock it for 15 minutes; an unknown staff ID answers as slowly as a wrong PIN; the server checks PINs off its main loop, so one sign-in no longer holds up every phone.
 - Removed an unused function that would have copied the database, unencrypted, into Downloads.
+- **Every staff member counts**: choosing a clinician in the Dashboard / Reports filters, their daily schedule and their details page now include visits where they were the second staff member (e.g. the evening nurse of a combined day); the clinician picker lists them too.
+- **New installs audit from the first minute**: on a brand-new database the audit log was created without its newer columns, so sign-ins and changes of the first day were not recorded until the app was started again. Fixed.
+- **Sync server**: announces HTTPS-only to browsers (HSTS) and refuses an oversized upload while reading it instead of after.
 
 ### Better Excel exports (2026-11-22)
 - One layout for every Excel export (`native_ui/xlsx_export.py`): hospital logo and name, report title, period / filters, who printed it and when, a blue-green brand line, the confidentiality notice when switched on.

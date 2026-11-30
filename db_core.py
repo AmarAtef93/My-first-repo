@@ -746,46 +746,6 @@ def get_db_stats() -> dict[str, Any]:
     }
 
 
-def backup_database_file() -> dict[str, Any]:
-    """Creates a timestamped snapshot of alexandria_care.db in backups/ directory and returns metadata."""
-    from db_visits import ensure_physio_seeded
-    ensure_physio_seeded(force_reset=False)
-    conn = get_connection()
-    try:
-        conn.execute("PRAGMA wal_checkpoint(TRUNCATE);")
-        conn.execute("PRAGMA journal_mode=DELETE;")
-    except Exception:
-        pass
-    conn.close()
-
-    base_dir = os.path.dirname(os.path.abspath(DB_PATH))
-    backups_dir = os.path.join(base_dir, "backups")
-    os.makedirs(backups_dir, exist_ok=True)
-    ts = time.strftime("%Y%m%d_%H%M%S")
-    backup_filename = f"alexandria_care_backup_{ts}.db"
-    backup_path = os.path.join(backups_dir, backup_filename)
-    shutil.copy2(DB_PATH, backup_path)
-    size_bytes = os.path.getsize(backup_path)
-
-    downloads_dir = os.path.join(os.path.expanduser("~"), "Downloads")
-    dl_path = None
-    if os.path.exists(downloads_dir):
-        try:
-            dl_path = os.path.join(downloads_dir, backup_filename)
-            shutil.copy2(backup_path, dl_path)
-        except Exception:
-            dl_path = None
-
-    return {
-        "status": "success",
-        "filename": backup_filename,
-        "backup_path": backup_path,
-        "downloads_path": dl_path,
-        "size_bytes": size_bytes,
-        "timestamp": time.strftime("%Y-%m-%d %H:%M:%S"),
-    }
-
-
 def classify_visit_procedure_role(
     doctor_id: str,
     service_name: str,

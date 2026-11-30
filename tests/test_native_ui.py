@@ -3147,6 +3147,59 @@ class NativeUiTests(unittest.TestCase):
             mobile_sync.transport = None
             client.close()
 
+    def test_04zgz_phone_report_refused_or_malformed_changes_nothing(self) -> None:
+        """A refused report leaves the request untouched (no doubled note); a malformed one never breaks the inbox."""
+        import datetime
+        import json
+        import time
+        import db_core
+        from native_ui import mobile_sync
+        conn = db_core.get_connection()
+        with conn:
+            conn.execute("INSERT OR IGNORE INTO clinical_patients (pin, name) VALUES ('MOB-P2', 'Zz Mobile Two')")
+            conn.execute("INSERT OR IGNORE INTO clinical_patients (pin, name) VALUES ('MOB-P3', 'Zz Mobile Three')")
+        conn.close()
+        day = datetime.date.today().isoformat()
+
+        def arranged(pin: str) -> str:
+            r = db.create_request({"patient_pin": pin, "service_type": "nursing",
+                                   "items": [{"service_code": "EGHOC-0089", "service_name": "Short", "qty": 1, "unit_price": 100}]})
+            db.transition_request_status(r["id"], "arranging", {"assigned_staff_id": "101017", "scheduled_at": day})
+            return r["id"]
+        first, second = arranged("MOB-P3"), arranged("MOB-P2")
+        db.transition_request_status(first, "done", {"receipt_number": "MOB-RCPT-TAKEN", "payment_method": "Cash"})
+        before = db.get_request(second) or {}
+        conn = mobile_sync._conn()
+        with conn:
+            for rid, payload in (("rep-dup-receipt-01", {"status": "done", "receipt_number": "MOB-RCPT-TAKEN",
+                                                         "arrived_at": "09:00", "amount_collected": "inf", "notes": "n1"}),
+                                 ("rep-bad-shape-002", {"status": "done", "vitals": ["x"], "procedures_done": "EGHOC-0089"})):
+                conn.execute("INSERT INTO mobile_reports (report_id, request_id, staff_id, payload, received_at) "
+                             "VALUES (?, ?, '101017', ?, ?)", (rid, second, json.dumps(payload), time.time()))
+        conn.close()
+        self.assertIn("procedures: EGHOC-0089", " ".join(r["summary"] for r in mobile_sync.reports("new")))
+        for _ in range(2):
+            with self.assertRaises(ValueError):          # another patient's receipt: refused by the Done step
+                mobile_sync.apply_report("rep-dup-receipt-01")
+        after = db.get_request(second) or {}
+        self.assertEqual((after["status"], after.get("notes"), after.get("scheduled_time")),
+                         (before["status"], before.get("notes"), before.get("scheduled_time")))
+        for rep_id in ("rep-dup-receipt-01", "rep-bad-shape-002"):
+            mobile_sync.reject_report(rep_id, "test")
+        db.transition_request_status(second, "not_done", {"not_done_reason": "Other (note required)", "not_done_note": "test"})
+        # the sync server stores reports only in the expected shapes
+        import importlib
+        sys.path.insert(0, os.path.join(ROOT, "mobile_server"))
+        try:
+            server = importlib.import_module("app")
+        finally:
+            sys.path.pop(0)
+        clean = server.clean_report({"status": "done", "notes": "x" * 5000, "vitals": ["bad"], "procedures_done": "A",
+                                     "receipt_number": {"nested": 1}, "extra": "dropped"})
+        self.assertEqual((len(clean["notes"]), clean["vitals"], clean["procedures_done"], clean["receipt_number"]),
+                         (server.MAX_TEXT, {}, [], ""))
+        self.assertNotIn("extra", clean)
+
     def test_04zh_excel_exports_layout(self) -> None:
         """Every export: header block, real dates and numbers, totals, frozen header, filter, sheets, print setup."""
         import datetime

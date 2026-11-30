@@ -18,6 +18,7 @@ from __future__ import annotations
 import datetime
 import hashlib
 import json
+import math
 import os
 import secrets
 import time
@@ -319,9 +320,11 @@ def summary(p: dict[str, Any]) -> str:
     bits = []
     if p.get("arrived_at") or p.get("finished_at"):
         bits.append(f"{p.get('arrived_at') or '?'}-{p.get('finished_at') or '?'}")
-    if p.get("procedures_done"):
-        bits.append("procedures: " + ", ".join(map(str, p["procedures_done"])))
-    v = {k: x for k, x in (p.get("vitals") or {}).items() if x}
+    procs = p.get("procedures_done")
+    if procs:                                         # a malformed report must not break the whole inbox
+        bits.append("procedures: " + (", ".join(map(str, procs)) if isinstance(procs, list) else str(procs)))
+    vitals = p.get("vitals")
+    v = {k: x for k, x in vitals.items() if x} if isinstance(vitals, dict) else {}
     if v:
         names = {"bp": "BP", "pulse": "pulse", "temp": "temp", "spo2": "SpO2", "sugar": "sugar"}
         bits.append(" ".join(f"{names.get(k, k)} {x}" for k, x in v.items()))
@@ -361,20 +364,26 @@ def apply_report(report_id: str) -> str:
     line = summary(p)
     note = (str(req.get("notes") or "").strip() + f"\n[Phone report] {line}").strip() if line else (req.get("notes") or "")
     if p.get("status") == "done":
-        upd: dict[str, Any] = {"notes": note}
-        if p.get("arrived_at"):
-            upd["scheduled_time"] = p["arrived_at"]
-        db.update_request(rid, upd)
-        payload: dict[str, Any] = {"assigned_staff_id": row["staff_id"], "payment_method": p.get("payment_method") or "Cash",
-                                   "receipt_number": str(p.get("receipt_number") or "").strip(), "notes": note}
+        # The notes travel inside the Done step, so a refused report (e.g. a duplicate receipt) changes nothing and
+        # applying it again after a correction does not add the "[Phone report]" line twice.
+        payload: dict[str, Any] = {"assigned_staff_id": row["staff_id"], "notes": note}
+        if p.get("payment_method"):
+            payload["payment_method"] = str(p["payment_method"])
+        receipt = str(p.get("receipt_number") or "").strip()
+        if receipt:                                   # a blank phone receipt never wipes one typed on the desktop
+            payload["receipt_number"] = receipt
         try:
             if str(p.get("amount_collected") or "").strip():
-                payload["total_amount"] = float(str(p["amount_collected"]).replace(",", ""))
+                amount = float(str(p["amount_collected"]).replace(",", ""))
+                if math.isfinite(amount) and amount >= 0:
+                    payload["total_amount"] = amount
         except ValueError:
             pass
         if not str(req.get("scheduled_at") or "").strip():
             payload["scheduled_at"] = datetime.date.fromtimestamp(row["received_at"]).isoformat()
         db.transition_request_status(rid, "done", payload)
+        if p.get("arrived_at"):
+            db.update_request(rid, {"scheduled_time": str(p["arrived_at"])})
     else:
         db.transition_request_status(rid, "not_done", {"not_done_reason": p.get("not_done_reason") or "Other (note required)",
                                                        "not_done_note": line})

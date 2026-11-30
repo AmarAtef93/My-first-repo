@@ -145,6 +145,22 @@ async def my_visits(request: Request) -> Response:
 
 REPORT_FIELDS = ("status", "arrived_at", "finished_at", "procedures_done", "notes", "not_done_reason",
                  "payment_method", "amount_collected", "receipt_number", "vitals", "written_at")
+MAX_TEXT = 2000
+
+
+def _text(val: Any, limit: int = MAX_TEXT) -> str:
+    return "" if val is None or isinstance(val, (dict, list)) else str(val).strip()[:limit]
+
+
+def clean_report(rep: dict[str, Any]) -> dict[str, Any]:
+    """Keep only the known fields, in the shapes the desktop expects: text, a list of procedure codes, a vitals map."""
+    out: dict[str, Any] = {k: _text(rep.get(k)) for k in REPORT_FIELDS if k not in ("procedures_done", "vitals")}
+    procs = rep.get("procedures_done")
+    out["procedures_done"] = [_text(p, 100) for p in procs[:50] if _text(p, 100)] if isinstance(procs, list) else []
+    vitals = rep.get("vitals")
+    out["vitals"] = ({_text(k, 20): _text(v, 40) for k, v in list(vitals.items())[:20] if _text(k, 20)}
+                     if isinstance(vitals, dict) else {})
+    return out
 
 
 async def my_reports(request: Request) -> Response:
@@ -171,7 +187,7 @@ async def my_reports(request: Request) -> Response:
             if rep.get("status") not in ("done", "not_done"):
                 refused.append(rid)
                 continue
-            clean = {k: rep.get(k) for k in REPORT_FIELDS}
+            clean = clean_report(rep)
             conn.execute("INSERT OR IGNORE INTO reports (report_id, request_id, staff_id, payload, received_at) "
                          "VALUES (?, ?, ?, ?, ?)", (rid, req_id, sid, json.dumps(clean, ensure_ascii=False), time.time()))
             accepted.append(rid)                             # a resend of the same report is accepted once

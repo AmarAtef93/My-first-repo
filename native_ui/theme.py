@@ -53,6 +53,7 @@ QLabel#title {{ font-size: 15pt; font-weight: 600; }}
 QLabel#muted {{ color: {MUTED}; }}
 QFrame#card {{ background: {SURFACE}; border: 1px solid {BORDER}; border-radius: 10px; }}
 QLabel#kpiValue {{ font-size: 18pt; font-weight: 600; }}
+QLabel#kpiValueSmall {{ font-size: 13pt; font-weight: 600; }}
 QLabel#kpiLabel {{ color: {MUTED}; font-size: 9pt; }}
 QLineEdit, QComboBox, QDateEdit, QSpinBox, QDoubleSpinBox, QTextEdit, QPlainTextEdit {{
     background: {SURFACE}; border: 1px solid {BORDER}; border-radius: 6px; padding: 6px 9px;

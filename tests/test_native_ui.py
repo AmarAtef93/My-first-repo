@@ -3147,6 +3147,28 @@ class NativeUiTests(unittest.TestCase):
             mobile_sync.transport = None
             client.close()
 
+    def test_04zf3_requests_save_buttons_visible_on_a_laptop_screen(self) -> None:
+        """At 1366 x 728 the total and the save buttons are on screen without scrolling, and nothing is cut at the side."""
+        from PySide6.QtCore import QPoint, QRect
+        from PySide6.QtTest import QTest
+        win = MainWindow()
+        win.resize(1366, 728)
+        win.show()
+        i = [k for k, _l, _s in win.screens].index("requests")
+        win.show_screen(i)
+        QTest.qWait(200)
+        scr = win.screens[i][2]
+        visible = QRect(QPoint(0, 0), win.size())
+        for w in (scr.form_send_btn, scr.total_label):
+            top_left = w.mapTo(win, QPoint(0, 0))
+            self.assertTrue(visible.contains(QRect(top_left, w.size())), w.objectName() or w.text())
+        body = scr.form_scroll.widget()
+        self.assertLessEqual(body.width(), scr.form_scroll.viewport().width())          # no clipping at the side
+        scr.filter.setText("home care")                                                   # full names still searchable
+        self.assertTrue(any(not scr.tariff.isRowHidden(r) for r in range(scr.tariff.rowCount())))
+        scr.filter.clear()
+        win.close()
+
     def test_04zf2_tables_fit_content_and_keep_names(self) -> None:
         """Numbers, dates and IDs are never cut; headings fit; names are not translated; cut text has a tooltip."""
         from native_ui import i18n

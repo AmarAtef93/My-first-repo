@@ -506,7 +506,7 @@ class KpiCard(QFrame):
     from PySide6.QtCore import Signal as _Signal
     clicked = _Signal()
 
-    def __init__(self, value: str, label: str, accent: str = "", icon: str = "") -> None:
+    def __init__(self, value: str, label: str, accent: str = "", icon: str = "", compact: bool = False) -> None:
         super().__init__()
         from . import icons
         self.accent = accent or "#0B6FA4"
@@ -516,9 +516,26 @@ class KpiCard(QFrame):
         self.setAttribute(Qt.WA_Hover, True)
         self._restyle(False)
         row = QHBoxLayout(self)
+        self.tile = None
+        if compact:              # one slim line: icon, number, label (screens that need the height for work)
+            row.setContentsMargins(12, 6, 12, 6)
+            row.setSpacing(8)
+            if icon:
+                ic = QLabel()
+                ic.setPixmap(icons.pixmap(icon, 18, self.accent))
+                ic.setAttribute(Qt.WA_TransparentForMouseEvents)
+                row.addWidget(ic)
+            self.value_label = QLabel(value)
+            self.value_label.setObjectName("kpiValueSmall")
+            self.value_label.setAttribute(Qt.WA_TransparentForMouseEvents)
+            lab = QLabel(label)
+            lab.setObjectName("kpiLabel")
+            lab.setAttribute(Qt.WA_TransparentForMouseEvents)
+            row.addWidget(self.value_label)
+            row.addWidget(lab, 1)
+            return
         row.setContentsMargins(14, 12, 14, 12)
         row.setSpacing(12)
-        self.tile = None
         if icon:
             self.tile = QLabel()
             self.tile.setObjectName("kpiTile")
@@ -583,8 +600,8 @@ class KpiCard(QFrame):
         super().keyPressEvent(ev)
 
 
-def kpi(value: str, label: str, accent: str = "", icon: str = "") -> KpiCard:
-    return KpiCard(value, label, accent, icon)
+def kpi(value: str, label: str, accent: str = "", icon: str = "", compact: bool = False) -> KpiCard:
+    return KpiCard(value, label, accent, icon, compact)
 
 
 def title_row(text: str, *right_widgets: QWidget) -> QHBoxLayout:

@@ -8,6 +8,7 @@
 - **Completed Visits newest first** (by visit date), **Not Done newest first** (by request date); imported records used to appear in a jumbled order.
 - **New request**: the quantity is visible in its box, and service codes and prices are shown whole.
 - Date boxes no longer cut the last digit; the visits chart counts in whole steps (no "12.5 visits").
+- **New request fits a laptop screen**: the total, discount, notes and the Save / Send buttons stay at the bottom of the form, always in view; the fields and the price list scroll inside the form. The counters above are one slim row (still clickable), caller and phone share a line, as do service and requested date. The patient box no longer stretches the form to the longest patient name. Price-list names drop the common "Home Care" prefix (full name on hover, still searchable).
 
 ### Receipt rule, phone app safety (2026-11-30)
 - **Receipt rule as agreed**: one receipt number covers one patient's services of **one day**, or the sessions of **one multi-visit package** on different days. A second service of the same patient on the same day with the same receipt is no longer refused; reusing a receipt on another day (non-package) or for another patient is refused, both on screen and by the database itself. On the live data this matches all 21 shared receipts (20 same-day, 1 twelve-session physiotherapy package).

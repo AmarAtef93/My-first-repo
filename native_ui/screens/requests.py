@@ -4,9 +4,9 @@ from __future__ import annotations
 
 from PySide6.QtCore import QDate, Qt, QTimer, Signal
 from PySide6.QtWidgets import (
-    QAbstractItemView, QButtonGroup, QComboBox, QCompleter, QDateEdit, QDoubleSpinBox, QFormLayout, QHBoxLayout,
-    QHeaderView, QLabel, QLineEdit, QPushButton, QSpinBox, QSplitter, QStackedWidget, QTableWidget, QTableWidgetItem,
-    QVBoxLayout, QWidget,
+    QAbstractItemView, QButtonGroup, QComboBox, QCompleter, QDateEdit, QDoubleSpinBox, QFormLayout, QFrame, QHBoxLayout,
+    QHeaderView, QLabel, QLineEdit, QPushButton, QScrollArea, QSpinBox, QSplitter, QStackedWidget, QTableWidget,
+    QTableWidgetItem, QVBoxLayout, QWidget,
 )
 
 import db
@@ -16,6 +16,17 @@ from ..widgets import Column, DataTable, card, confirm, kpi, title_row, warn
 from .base import Screen
 
 _TARIFF_COLS = ["", "Code", "Service", "Price (EGP)", "Qty", "Total"]
+
+
+class _VerticalScroll(QScrollArea):
+    """Scrolls up and down only, and asks for the full width of what it holds, so nothing is clipped at the side."""
+
+    def minimumSizeHint(self):  # noqa: N802
+        hint = super().minimumSizeHint()
+        w = self.widget()
+        if w is not None:
+            hint.setWidth(w.minimumSizeHint().width() + self.verticalScrollBar().sizeHint().width() + 4)
+        return hint
 
 
 class RequestsScreen(Screen):
@@ -31,11 +42,11 @@ class RequestsScreen(Screen):
         root.setContentsMargins(20, 16, 20, 12)
         root.addLayout(title_row("Requests"))
 
-        kpis = QHBoxLayout()
-        self.k_pending = kpi("0", "Pending intake", "#0B6FA4", "requests")
-        self.k_urgent = kpi("0", "Urgent", "#C0392B", "bell")
-        self.k_value = kpi("0.00", "Pending value (EGP)", "#0B7A3B", "coin")
-        self.k_arr = kpi("0", "In arrangement", "#10A0D8", "calendar")
+        kpis = QHBoxLayout()               # one slim row: the height is for the form, which must fit a laptop screen
+        self.k_pending = kpi("0", "Pending intake", "#0B6FA4", "requests", compact=True)
+        self.k_urgent = kpi("0", "Urgent", "#C0392B", "bell", compact=True)
+        self.k_value = kpi("0.00", "Pending value (EGP)", "#0B7A3B", "coin", compact=True)
+        self.k_arr = kpi("0", "In arrangement", "#10A0D8", "calendar", compact=True)
         for k in (self.k_pending, self.k_urgent, self.k_value, self.k_arr):
             kpis.addWidget(k)
         root.addLayout(kpis)
@@ -48,8 +59,8 @@ class RequestsScreen(Screen):
         split = QSplitter(Qt.Horizontal)
         split.addWidget(self._build_form())
         split.addWidget(self._build_queue())
-        split.setStretchFactor(0, 5)
-        split.setStretchFactor(1, 6)
+        split.setStretchFactor(0, 6)              # the form is where the work happens
+        split.setStretchFactor(1, 5)
         root.addWidget(split, 1)
 
         self._reload_patients()
@@ -58,9 +69,24 @@ class RequestsScreen(Screen):
     # ---- form ---------------------------------------------------------------------------
     def _build_form(self) -> QWidget:
         box = card()
-        lay = QVBoxLayout(box)
-        lay.setContentsMargins(14, 12, 14, 12)
-        lay.addWidget(self._heading("Log incoming request"))
+        outer = QVBoxLayout(box)
+        outer.setContentsMargins(14, 12, 14, 12)
+        outer.addWidget(self._heading("Log incoming request"))
+        # The fields and the price list scroll inside the card; the total and the save buttons below stay in view,
+        # so a request can be saved on a laptop screen without scrolling the whole page.
+        body = QWidget()
+        lay = QVBoxLayout(body)
+        lay.setContentsMargins(0, 0, 4, 0)
+        scroll = _VerticalScroll()
+        scroll.setObjectName("formScroll")
+        scroll.setWidgetResizable(True)
+        scroll.setFrameShape(QFrame.NoFrame)
+        scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+        scroll.setStyleSheet("QScrollArea#formScroll { background: transparent; } "
+                             "QScrollArea#formScroll > QWidget > QWidget { background: transparent; }")
+        scroll.setWidget(body)
+        outer.addWidget(scroll, 1)
+        self.form_scroll = scroll
 
         form = QFormLayout()
         form.setLabelAlignment(Qt.AlignRight)
@@ -78,6 +104,9 @@ class RequestsScreen(Screen):
         self.patient.setProperty("is_data", True)  # patient list, not interface text
         self.patient.setEditable(True)
         self.patient.setInsertPolicy(QComboBox.NoInsert)
+        # sized like a normal field, not to the longest patient in the list (that made the whole form too wide)
+        self.patient.setSizeAdjustPolicy(QComboBox.AdjustToMinimumContentsLengthWithIcon)
+        self.patient.setMinimumContentsLength(18)
         self.patient.lineEdit().setPlaceholderText("Type PIN, patient name or mobile")
         new_pat = QPushButton("New patient")
         new_pat.clicked.connect(self._new_patient)
@@ -106,8 +135,11 @@ class RequestsScreen(Screen):
         self.caller.setMaxLength(120)
         self.phone = QLineEdit()
         self.phone.setMaxLength(30)
-        form.addRow("Caller", self.caller)
-        form.addRow("Phone", self.phone)
+        crow = QHBoxLayout()                       # caller and phone share a line (height is precious here)
+        crow.addWidget(self.caller, 3)
+        crow.addWidget(QLabel("Phone"))
+        crow.addWidget(self.phone, 2)
+        form.addRow("Caller", crow)
 
         self.service = QComboBox()
         for key, name in data.services():
@@ -116,8 +148,11 @@ class RequestsScreen(Screen):
         self.date = QDateEdit(QDate.currentDate())
         self.date.setCalendarPopup(True)
         self.date.setDisplayFormat("yyyy-MM-dd")
-        form.addRow("Service *", self.service)
-        form.addRow("Requested date", self.date)
+        srow = QHBoxLayout()                       # service and requested date share a line
+        srow.addWidget(self.service, 3)
+        srow.addWidget(QLabel("Requested date"))
+        srow.addWidget(self.date)
+        form.addRow("Service *", srow)
         lay.addLayout(form)
 
         # tariff calculator
@@ -143,8 +178,15 @@ class RequestsScreen(Screen):
             hdr.setSectionResizeMode(i, QHeaderView.Fixed)
             self.tariff.setColumnWidth(i, w)
         self.tariff.itemChanged.connect(self._recalc)
+        self.tariff.setMinimumHeight(190)           # about four services; the list grows with the window
         lay.addWidget(self.tariff, 1)
 
+        # ---- pinned footer: discount, total, notes, save
+        line = QFrame()
+        line.setFrameShape(QFrame.HLine)
+        line.setStyleSheet("color: #D9E2EC;")
+        outer.addWidget(line)
+        lay = outer
         tot = QHBoxLayout()
         self.discount = QDoubleSpinBox()
         self.discount.setRange(0, 100)
@@ -410,8 +452,11 @@ class RequestsScreen(Screen):
             chk.setCheckState(Qt.Unchecked)
             self.tariff.setItem(r, 0, chk)
             code = QTableWidgetItem(str(s["code"]))
-            name = QTableWidgetItem(str(s.get("smart_name") or s.get("name") or ""))
-            tip = [name.text(), data.category_of(str(s["code"])), str(s.get("arabic_name") or "")]
+            full = str(s.get("smart_name") or s.get("name") or "")
+            # every price-list name starts with "Home Care": show what tells them apart (the tooltip has it all)
+            short = full[len("Home Care "):] if full.lower().startswith("home care ") else full
+            name = QTableWidgetItem(short[:1].upper() + short[1:])
+            tip = [full, data.category_of(str(s["code"])), str(s.get("arabic_name") or "")]
             name.setToolTip("\n".join(t for t in tip if t))
             price = QTableWidgetItem(data.money(s.get("cash_26")))
             price.setTextAlignment(Qt.AlignRight | Qt.AlignVCenter)
@@ -445,7 +490,8 @@ class RequestsScreen(Screen):
         cat = self.category.currentData() or ""
         for r in range(self.tariff.rowCount()):
             s = self._tariff[r] if r < len(self._tariff) else {}
-            hay = f"{self.tariff.item(r, 1).text()} {self.tariff.item(r, 2).text()} {s.get('arabic_name') or ''}".casefold()
+            hay = (f"{self.tariff.item(r, 1).text()} {s.get('smart_name') or ''} {s.get('name') or ''} "
+                   f"{s.get('arabic_name') or ''}").casefold()
             hide = (bool(needle) and needle not in hay) or (bool(cat) and s.get("category") != cat)
             self.tariff.setRowHidden(r, hide)
 

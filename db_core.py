@@ -1290,3 +1290,71 @@ def restore_database(filename: str, passphrase: str | None = None) -> dict[str, 
 
 
 
+
+
+# ---- Undo after delete / merge / combine -----------------------------------------------------------------------
+# Those actions take an encrypted backup first. Undo puts that backup back, but only while nothing else has been
+# saved since (otherwise the restore would silently erase that other work), and it keeps the audit trail whole:
+# the action's own audit events are written again after the restore, followed by an "undo" event.
+_UNDO_TABLES = ("hc_requests", "hc_request_items", "clinical_visits", "clinical_patients", "clinical_staff",
+                "hc_staff_master", "hc_request_events", "mobile_reports", "mobile_staff", "clinical_settings")
+
+
+def audit_mark() -> int:
+    """The newest audit event id: take it just before an undoable action."""
+    conn = get_connection()
+    try:
+        return int(conn.execute("SELECT COALESCE(MAX(id), 0) FROM hc_request_events").fetchone()[0])
+    except sqlite3.Error:
+        return 0
+    finally:
+        conn.close()
+
+
+def content_fingerprint() -> str:
+    """A hash of everything Undo could overwrite; any save anywhere changes it."""
+    import hashlib
+    h = hashlib.sha256()
+    conn = get_connection()
+    try:
+        names = {r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type = 'table'")}
+        for t in _UNDO_TABLES:
+            if t not in names:
+                continue
+            h.update(t.encode())
+            for row in conn.execute(f"SELECT * FROM [{t}] ORDER BY rowid"):
+                h.update(repr(tuple(row)).encode())
+    finally:
+        conn.close()
+    return h.hexdigest()
+
+
+def undo_with_backup(backup: str, before_audit_id: int, fingerprint: str, label: str) -> dict[str, Any]:
+    """Undo one action: restore the backup it took, keep its audit events, add an "undo" event.
+    ValueError when something else changed since (the backup can still be restored by hand)."""
+    if not backup:
+        raise ValueError("This action took no backup, so it cannot be undone here.")
+    if content_fingerprint() != fingerprint:
+        raise ValueError(f"Something else has been saved since, so Undo would erase it too. To go back anyway, restore "
+                         f"the backup {backup} in Settings & Tools > Backup & restore.")
+    conn = get_connection()
+    try:
+        cols = [r[1] for r in conn.execute("PRAGMA table_info(hc_request_events)") if r[1] != "id"]
+        events = [tuple(r) for r in conn.execute(
+            f"SELECT {', '.join(cols)} FROM hc_request_events WHERE id > ? ORDER BY id", (int(before_audit_id),))]
+    finally:
+        conn.close()
+    res = restore_database(backup)
+    if not res.get("ok"):
+        raise ValueError(f"Undo failed: {res.get('error') or 'the backup could not be restored'}. Nothing was changed.")
+    conn = get_connection()
+    try:
+        with conn:
+            for ev in events:     # the action stays in the audit trail
+                conn.execute(f"INSERT INTO hc_request_events ({', '.join(cols)}) VALUES ({', '.join('?' for _ in cols)})", ev)
+            log_audit_event(conn, "undo", backup, "undo", new_value={"backup": backup, "safety": res.get("safety_backup")},
+                            note=f"Undone: {label}. Database put back from {backup} (taken just before); "
+                                 f"safety backup {res.get('safety_backup')}")
+    finally:
+        conn.close()
+    return res

@@ -272,6 +272,8 @@ class PatientsScreen(Screen):
         if not confirm(self, "Merge patients",
                        f"Merge {len(sources)} record(s) into {keep} and delete them? A backup is made first.", "Merge"):
             return
+        from .. import undo
+        before = undo.mark()
         try:
             res = db.merge_physio_patients(sources, keep)
         except Exception as exc:
@@ -283,3 +285,4 @@ class PatientsScreen(Screen):
              f"{m['requests_moved']} request(s) moved.\nBackup made first: {m['backup']}")
         self.status.emit(f"Merged {m['merged_count']} patient record(s) into {m['target_pin']}")
         self.changed.emit()
+        undo.offer(f"{m['merged_count']} patient record(s) merged into {m['target_pin']}", m.get("backup"), before)

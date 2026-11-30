@@ -725,8 +725,11 @@ class RequestsScreen(Screen):
         if not ids:
             warn(self, "Nothing selected", "Select one or more requests in the queue.")
             return
-        if not confirm(self, "Delete requests", f"Permanently delete {len(ids)} request(s)? This cannot be undone.",
-                       "Delete"):
+        if not confirm(self, "Delete requests", f"Delete {len(ids)} request(s)? A backup is made first, and you can "
+                       "undo it right after.", "Delete"):
             return
-        db.batch_update_requests(ids, {"action": "delete"})
+        from .. import undo
+        before = undo.mark()
+        res = db.batch_update_requests(ids, {"action": "delete"})
         self.changed.emit()
+        undo.offer(f"{res.get('updated_count', 0)} request(s) deleted", res.get("backup"), before)

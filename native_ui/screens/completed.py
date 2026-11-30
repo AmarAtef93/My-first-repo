@@ -124,6 +124,8 @@ class CompletedScreen(Screen):
                 f"Delete this completed visit and its request?\n\n{what}\n\nA backup is made first and the audit log "
                 "keeps the deleted data, but the visit disappears from every list and total."), "Delete"):
             return False
+        from .. import undo
+        before = undo.mark()
         res = db.delete_done_request(r["id"])
         if not res.get("success"):
             warn(self, "Could not delete", str(res.get("error") or "Unknown error"))
@@ -131,6 +133,7 @@ class CompletedScreen(Screen):
         BUS.data_changed.emit()
         self.refresh()
         self.status.emit(f"{r['id']} deleted (backup {res.get('backup')})")
+        undo.offer(f"Visit {r['id']} deleted", res.get("backup"), before)
         return True
 
     def combine_same_day(self, *_: object, choice: str | None = None) -> None:
@@ -161,6 +164,8 @@ class CompletedScreen(Screen):
                                          "Combine these visits now? The extra visit rows are removed (the audit log "
                                          "keeps them).", "Combine"):
                 return
+        from .. import undo
+        before = undo.mark()
         try:
             if choice == "day" and today:
                 res = visit_combine.combine_visits(today[0]["visit_ids"])
@@ -174,6 +179,7 @@ class CompletedScreen(Screen):
         BUS.data_changed.emit()
         self.refresh()
         self.status.emit(msg)
+        undo.offer(f"Visits of {r.get('patient_name') or pin} combined", res.get("backup"), before)
 
     def _export(self) -> None:
         rows = getattr(self, "_rows", [])

@@ -5,7 +5,7 @@ from __future__ import annotations
 from PySide6.QtWidgets import QCheckBox, QDialog, QHBoxLayout, QLabel, QLineEdit, QVBoxLayout
 
 import db
-from . import data, i18n
+from . import data, i18n, undo
 from .dialogs import _buttons, ask_choice
 from .widgets import Column, DataTable, confirm, info, warn
 
@@ -24,11 +24,13 @@ def merge_patient_into_registered(parent, source_pin: str) -> str:
                    f"Merge {source_pin} into {target}? Their visits and requests move to {target}, and {source_pin} is "
                    "deleted. A backup is made first.", "Merge"):
         return ""
+    before = undo.mark()
     try:
-        db.merge_physio_patients([str(source_pin)], str(target))
+        res = db.merge_physio_patients([str(source_pin)], str(target))
     except Exception as exc:
         warn(parent, "Merge failed", f"{exc}\n\nNothing was changed.")
         return ""
+    undo.offer(f"Patient {source_pin} merged into {target}", (res.get("merge_summary") or {}).get("backup"), before)
     return str(target)
 
 
@@ -95,13 +97,15 @@ def merge_request_with_visit(parent, req: dict) -> bool:
     if not dlg.exec() or dlg.visit_id is None:
         return False
     picked = dlg.picked
+    before, first_backup = undo.mark(), ""
     if str(picked["patient_pin"]) != str(req.get("patient_pin")):
         if not confirm(parent, "Merge patients",
                        f"The visit belongs to {picked['patient_name']} ({picked['patient_pin']}). Merge {req.get('patient_pin')} "
                        f"into {picked['patient_pin']} first? A backup is made first.", "Merge"):
             return False
         try:
-            db.merge_physio_patients([str(req["patient_pin"])], str(picked["patient_pin"]))
+            merged = db.merge_physio_patients([str(req["patient_pin"])], str(picked["patient_pin"]))
+            first_backup = (merged.get("merge_summary") or {}).get("backup") or ""
         except Exception as exc:
             warn(parent, "Merge failed", f"{exc}\n\nNothing was changed.")
             return False
@@ -110,9 +114,11 @@ def merge_request_with_visit(parent, req: dict) -> bool:
                      "Merge"):
         return False
     try:
-        db.link_request_to_visit(req["id"], dlg.visit_id)
+        linked = db.link_request_to_visit(req["id"], dlg.visit_id)
     except Exception as exc:
         warn(parent, "Merge failed", f"{exc}\n\nNothing was changed.")
         return False
     info(parent, "Merge complete", "The request is now completed and linked to that visit.")
+    # one Undo for the whole merge: back to before the first step (the patient merge, when there was one)
+    undo.offer(f"Request {req['id']} merged with a visit", first_backup or linked.get("backup"), before)
     return True

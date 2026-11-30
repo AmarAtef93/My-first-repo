@@ -17,6 +17,7 @@ class _Bus(QObject):
     """Any table anywhere tells the main window "show me details of this patient / clinician / ..."."""
     entity_requested = Signal(str, str, object)   # kind, value, the clicked row
     data_changed = Signal()                       # something was merged or edited outside a screen: refresh everything
+    undo_offered = Signal(object)                 # an undoable action just happened (see native_ui/undo.py)
 
 
 BUS = _Bus()

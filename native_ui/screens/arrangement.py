@@ -221,12 +221,17 @@ class ArrangementScreen(Screen):
         self.changed.emit()
 
     def _bulk(self, updates: dict, rows: list[dict]) -> None:
+        from .. import undo
+        before = undo.mark()
         res = db.batch_update_requests([r["id"] for r in rows], updates)
         if not res.get("success"):
             warn(self, "Update failed", str(res.get("error") or "Unknown error"))
             return
-        self.status.emit(f"Updated {res.get('updated_count', 0)} request(s)")
+        deleting = updates.get("action") == "delete"
+        self.status.emit(f"{'Deleted' if deleting else 'Updated'} {res.get('updated_count', 0)} request(s)")
         self.changed.emit()
+        if deleting:
+            undo.offer(f"{res.get('updated_count', 0)} request(s) deleted", res.get("backup"), before)
 
     def _bulk_staff(self) -> None:
         rows = self._need_selection()
@@ -261,5 +266,6 @@ class ArrangementScreen(Screen):
         if not rows:
             return
         if confirm(self, "Delete requests",
-                   f"Permanently delete {len(rows)} request(s)? This cannot be undone.", "Delete"):
+                   f"Delete {len(rows)} request(s)? A backup is made first, and you can undo it right after.",
+                   "Delete"):
             self._bulk({"action": "delete"}, rows)

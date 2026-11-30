@@ -3232,6 +3232,71 @@ class NativeUiTests(unittest.TestCase):
         self.assertEqual(data.detail_for_list("EGHOC-0089", "nursing"), en_short)
         win.close()
 
+    def test_04zf6_undo_after_delete_keeps_history_and_refuses_when_stale(self) -> None:
+        """Undo on the bar brings a deleted visit back and keeps the delete in the audit log; when anything else was
+        saved in between, Undo refuses and changes nothing; a bulk delete takes a backup first."""
+        import datetime
+        import db_core
+        conn = db_core.get_connection()
+        with conn:
+            conn.execute("INSERT OR IGNORE INTO clinical_patients (pin, name) VALUES ('UNDO-P1', 'Zz Undo Patient')")
+        conn.close()
+
+        def done_visit(receipt: str) -> str:
+            r = db.create_request({"patient_pin": "UNDO-P1", "service_type": "nursing",
+                                   "items": [{"service_code": "EGHOC-0089", "service_name": "Short", "qty": 1, "unit_price": 100}]})
+            db.transition_request_status(r["id"], "arranging", {"assigned_staff_id": "101017",
+                                                                "scheduled_at": datetime.date.today().isoformat()})
+            db.transition_request_status(r["id"], "done", {"receipt_number": receipt, "payment_method": "Cash"})
+            return r["id"]
+
+        win = MainWindow()
+        win.resize(1366, 728)
+        win.show()
+        i = [k for k, _l, _s in win.screens].index("completed")
+        win.show_screen(i)
+        comp = win.screens[i][2]
+        rid = done_visit("UNDO-RCPT-1")
+        comp.search.setText(rid)
+        comp.refresh()
+        comp.table.table.selectRow(0)
+        self.assertTrue(comp.delete_selected(confirmed=True))
+        QApplication.processEvents()
+        self.assertIsNone(db.get_request(rid))
+        self.assertTrue(win.undo_bar.isVisible())
+        self.assertIn(rid, win.undo_bar.label.text())
+        with _Quiet() as q:
+            win.undo_bar.button.click()
+        self.assertEqual(q.shown, [])
+        self.assertEqual((db.get_request(rid) or {}).get("status"), "done")                # the visit is back
+        self.assertFalse(win.undo_bar.isVisible())
+        conn = db_core.get_connection()
+        try:
+            actions = [r[0] for r in conn.execute(
+                "SELECT action FROM hc_request_events WHERE (record_id = ? AND action = 'delete') OR record_type = 'undo' "
+                "ORDER BY id", (rid,))]
+        finally:
+            conn.close()
+        self.assertEqual(actions[-2:], ["delete", "undo"])                                  # history kept
+
+        # something else saved in between: Undo refuses and changes nothing
+        comp.refresh()
+        comp.table.table.selectRow(0)
+        self.assertTrue(comp.delete_selected(confirmed=True))
+        QApplication.processEvents()
+        other = db.create_request({"patient_pin": "UNDO-P1", "service_type": "nursing", "items": []})
+        with _Quiet() as q:
+            win.undo_bar.button.click()
+        self.assertTrue(any("Something else has been saved" in m for m in q.shown), q.shown)
+        self.assertNotEqual(other["id"], rid)                                                # numbers never reused
+        self.assertIsNone(db.get_request(rid))
+        self.assertIsNotNone(db.get_request(other["id"]))
+
+        res = db.batch_update_requests([other["id"]], {"action": "delete"})                # bulk delete: backup first
+        self.assertTrue(res.get("backup"))
+        comp.search.clear()
+        win.close()
+
     def test_04zf2_tables_fit_content_and_keep_names(self) -> None:
         """Numbers, dates and IDs are never cut; headings fit; names are not translated; cut text has a tooltip."""
         from native_ui import i18n

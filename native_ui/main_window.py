@@ -237,6 +237,14 @@ class MainWindow(QMainWindow):
             self.screens[self.stack.currentIndex()][1].replace("&&", "&"))
         body.addWidget(self.details, 1)
         cl.addLayout(body, 1)
+        from .undo import UndoBar                     # "Visit … deleted  [Undo]" after delete / merge / combine
+        self.undo_bar = UndoBar()
+        self.undo_bar.message = lambda msg: self.statusBar().showMessage(msg, 8000)
+        ubox = QHBoxLayout()
+        ubox.setContentsMargins(20, 0, 20, 8)
+        ubox.addWidget(self.undo_bar)
+        cl.addLayout(ubox)
+        BUS.undo_offered.connect(self.undo_bar.show_offer)
         BUS.entity_requested.connect(self.details.request)
         BUS.data_changed.connect(self._after_data_changed)
         # privacy cover after inactivity

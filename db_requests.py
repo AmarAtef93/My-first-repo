@@ -197,8 +197,13 @@ def generate_request_id(service_type: str = "physio") -> str:
     conn.close()
     seq = (row[0] if row else 0) + 1
     conn = get_connection()
-    try:                                 # a deleted request must not make the next id collide with a surviving one
-        while conn.execute("SELECT 1 FROM hc_requests WHERE id = ?", (f"REQ-{today_str}-{seq:04d}",)).fetchone():
+    try:
+        # A number is never given twice: not one in use, and not one of a deleted request either (the audit log keeps
+        # every number ever used), or two different requests would share one history.
+        def taken(rid: str) -> bool:
+            return bool(conn.execute("SELECT 1 FROM hc_requests WHERE id = ?", (rid,)).fetchone()
+                        or conn.execute("SELECT 1 FROM hc_request_events WHERE request_id = ? LIMIT 1", (rid,)).fetchone())
+        while taken(f"REQ-{today_str}-{seq:04d}"):
             seq += 1
     finally:
         conn.close()
@@ -1107,6 +1112,8 @@ def batch_update_requests(request_ids: list[str], updates: dict[str, Any]) -> di
         return {"success": False, "error": "No request IDs provided"}
 
     action = updates.get("action", "update")
+    # deleting takes a backup first (as deleting a completed visit does), so it can be undone
+    backup = db_core.backup_database(reason="pre_delete_requests")["filename"] if action == "delete" else ""
     conn = get_connection()
     updated_count = 0
 
@@ -1114,14 +1121,16 @@ def batch_update_requests(request_ids: list[str], updates: dict[str, Any]) -> di
         if action == "delete":
             for rid in request_ids:
                 rid_clean = str(rid).strip()
-                req = conn.execute("SELECT visit_id FROM hc_requests WHERE id = ?", (rid_clean,)).fetchone()
+                req = conn.execute("SELECT * FROM hc_requests WHERE id = ?", (rid_clean,)).fetchone()
                 if req and req["visit_id"]:
                     try:
                         conn.execute("DELETE FROM clinical_visits WHERE id = ?", (int(req["visit_id"]),))
                     except Exception:
                         pass
                 conn.execute("DELETE FROM hc_request_items WHERE request_id = ?", (rid_clean,))
-                db_core.log_audit_event(conn, "request", rid_clean, "delete", note="Bulk deleted request", request_id=rid_clean)
+                db_core.log_audit_event(conn, "request", rid_clean, "delete", request_id=rid_clean,
+                                        old_value=dict(req) if req else None, new_value={"backup": backup},
+                                        note=f"Bulk deleted request; backup {backup}")
                 cur = conn.execute("DELETE FROM hc_requests WHERE id = ?", (rid_clean,))
                 updated_count += cur.rowcount
         else:
@@ -1175,7 +1184,7 @@ def batch_update_requests(request_ids: list[str], updates: dict[str, Any]) -> di
                                 conn.execute(f"UPDATE clinical_visits SET {', '.join(v_sets)} WHERE id = ?", v_params + [int(req["visit_id"])])
 
     conn.close()
-    return {"success": True, "updated_count": updated_count, "action": action}
+    return {"success": True, "updated_count": updated_count, "action": action, "backup": backup}
 
 
 def update_request(request_id: str, updates: dict[str, Any]) -> dict[str, Any]:

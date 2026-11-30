@@ -1,6 +1,10 @@
 {
  "_about": "Arabic translations of the interface. 'strings' are exact texts, 'templates' are texts built at run time where {} marks a variable part, 'pathway_descriptions' are keyed by SOP pathway. Keep keys unique.",
  "strings": {
+  "Undo": "تراجع",
+  "A backup was made first.": "أُخذت نسخة احتياطية أولاً.",
+  "Undone: ": "تم التراجع: ",
+  "This action took no backup, so it cannot be undone here.": "لم تُؤخذ نسخة احتياطية لهذا الإجراء، لذا لا يمكن التراجع عنه هنا.",
   "  (duplicate)": "  (مكرر)",
   "  It has been more than 2 days: back up now.": "  مرّ أكثر من يومين: خذ نسخة الآن.",
   "A backup is made automatically every day the app starts; the newest 30 are kept. Backups are encrypted (AES-256). Without a passphrase the key is tied to this Windows account, so only this user on this PC can restore them. Choose a passphrase to make a backup you can restore anywhere.": "تُؤخذ نسخة احتياطية تلقائيًا كل يوم يُفتح فيه البرنامج ويُحتفظ بآخر 30 نسخة. النسخ مشفّرة (AES-256). بدون عبارة مرور يرتبط المفتاح بحساب ويندوز هذا، فلا يستطيع الاستعادة إلا هذا المستخدم على هذا الجهاز. اختر عبارة مرور لتحصل على نسخة يمكن استعادتها في أي مكان.",
@@ -961,6 +965,50 @@
   "↑ ↓ to move   ·   Enter to open   ·   Esc to close": "↑ ↓ للتنقل   ·   Enter للفتح   ·   Esc للإغلاق"
  },
  "templates": [
+  [
+   "Deleted {} request(s)",
+   "حُذف {} طلب"
+  ],
+  [
+   "Updated {} request(s)",
+   "حُدّث {} طلب"
+  ],
+  [
+   "Visit {} deleted",
+   "حُذفت الزيارة {}"
+  ],
+  [
+   "{} request(s) deleted",
+   "حُذف {} طلب"
+  ],
+  [
+   "Visits of {} combined",
+   "دُمجت زيارات {}"
+  ],
+  [
+   "Patient {} merged into {}",
+   "دُمج المريض {} في {}"
+  ],
+  [
+   "{} patient record(s) merged into {}",
+   "دُمج {} سجل مريض في {}"
+  ],
+  [
+   "Request {} merged with a visit",
+   "دُمج الطلب {} مع زيارة"
+  ],
+  [
+   "Delete {} request(s)? A backup is made first, and you can undo it right after.",
+   "حذف {} طلب؟ تُؤخذ نسخة احتياطية أولاً، ويمكنك التراجع مباشرةً بعد ذلك."
+  ],
+  [
+   "Something else has been saved since, so Undo would erase it too. To go back anyway, restore the backup {} in Settings & Tools > Backup & restore.",
+   "حُفظ تغيير آخر منذ ذلك الحين، والتراجع سيمحوه أيضاً. للعودة على أي حال، استعد النسخة الاحتياطية {} من الإعدادات والأدوات > النسخ الاحتياطي والاستعادة."
+  ],
+  [
+   "Undo failed: {}. Nothing was changed.",
+   "تعذّر التراجع: {}. لم يتغير شيء."
+  ],
   [
    "The last backup is {} day(s) old. Make a backup now (Settings & Tools > Backup & restore).",
    "آخر نسخة احتياطية عمرها {} يوم. خذ نسخة الآن (الإعدادات والأدوات > النسخ الاحتياطي والاستعادة)."

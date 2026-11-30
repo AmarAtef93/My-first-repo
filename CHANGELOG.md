@@ -3,6 +3,8 @@
 ## [Unreleased] — branch `hardening/phase1`
 
 ### Lists and screens easier to read (2026-11-30)
+- **Undo after delete, merge and combine**: a bar at the bottom ("Visit … deleted · A backup was made first. [Undo]") for 30 seconds after deleting a completed visit or requests (Arrangement, the queue), merging patients or a request with a visit, and combining same-day visits. Undo puts back the backup taken just before; it refuses (and says how to restore by hand) if anything else was saved in the meantime, and the audit log keeps the action plus an "undone" entry. Deleting requests in Arrangement and the queue now takes a backup first and keeps the deleted request in the audit log.
+- **Request numbers are never reused**: after a request was deleted, the next new request could get its number, mixing two requests' histories in the audit log.
 - **Columns sized to what they hold** (every list): request numbers, dates, receipts, PINs, phone numbers and amounts are never cut; every heading is readable; text columns share the rest by how much they hold, so an almost empty column (Flags, Clinician) stays narrow. Hovering a cut name or note shows it in full. Widths you set by hand are still remembered.
 - **Names stay as typed in Arabic**: a name such as "Father of Rania" was shown as "Father من Rania"; names are no longer passed through translation.
 - **Completed Visits newest first** (by visit date), **Not Done newest first** (by request date); imported records used to appear in a jumbled order.

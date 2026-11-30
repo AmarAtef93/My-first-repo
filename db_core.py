@@ -603,6 +603,9 @@ def init_db() -> None:
                 created_str TEXT NOT NULL
             );
         """)
+        # On a new install the table only exists from here on: add the audit columns and append-only triggers now,
+        # or every audit entry (sign-ins included) fails until the app is started a second time.
+        _ensure_audit_columns(conn)
         conn.execute("""
             CREATE TABLE IF NOT EXISTS hc_not_done_reasons (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,

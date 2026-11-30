@@ -2,6 +2,13 @@
 
 ## [Unreleased] — branch `hardening/phase1`
 
+### Lists and screens easier to read (2026-11-30)
+- **Columns sized to what they hold** (every list): request numbers, dates, receipts, PINs, phone numbers and amounts are never cut; every heading is readable; text columns share the rest by how much they hold, so an almost empty column (Flags, Clinician) stays narrow. Hovering a cut name or note shows it in full. Widths you set by hand are still remembered.
+- **Names stay as typed in Arabic**: a name such as "Father of Rania" was shown as "Father من Rania"; names are no longer passed through translation.
+- **Completed Visits newest first** (by visit date), **Not Done newest first** (by request date); imported records used to appear in a jumbled order.
+- **New request**: the quantity is visible in its box, and service codes and prices are shown whole.
+- Date boxes no longer cut the last digit; the visits chart counts in whole steps (no "12.5 visits").
+
 ### Receipt rule, phone app safety (2026-11-30)
 - **Receipt rule as agreed**: one receipt number covers one patient's services of **one day**, or the sessions of **one multi-visit package** on different days. A second service of the same patient on the same day with the same receipt is no longer refused; reusing a receipt on another day (non-package) or for another patient is refused, both on screen and by the database itself. On the live data this matches all 21 shared receipts (20 same-day, 1 twelve-session physiotherapy package).
 - **Phone reports**: a refused report (e.g. a receipt already used) changes nothing and can be applied again after a fix without a doubled "[Phone report]" note; a blank phone receipt no longer wipes one typed on the desktop; one malformed report can no longer break the Phone reports inbox; the server keeps report fields only in the expected shapes.

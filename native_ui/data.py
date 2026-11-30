@@ -193,6 +193,12 @@ def requests(status: str, service_type: str = "", search: str = "", limit: int =
         code = r.get("main_service_code") or ""
         r["category"] = service_categories.category_name(code)
         r["service_detail"] = detail_for_list(code, str(r.get("service_type") or ""), int(r.get("visit_units") or 1))
+    # Newest first by the date people look for (imported records share one entry time, so that order looked random);
+    # the sort is stable, so records of the same day keep the newest-entered first.
+    if status == "done":
+        rows.sort(key=lambda r: (str(r.get("scheduled_at") or "")[:10], str(r.get("scheduled_time") or "")), reverse=True)
+    elif status == "not_done":
+        rows.sort(key=lambda r: str(r.get("received_at") or "")[:10], reverse=True)
     return rows
 
 

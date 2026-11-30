@@ -9,6 +9,14 @@ from typing import Any
 import db_core
 
 
+def staff_match(main_col: str, extra_col: str) -> str:
+    """SQL condition (one ? placeholder used twice -> pass the staff ID twice): the staff member is the main clinician
+    or one of the other staff on the record (`additional_staff_ids`, a JSON list), e.g. the second nurse of a
+    combined day. Callers add `[staff_id, staff_id]` to their parameters."""
+    return (f"({main_col} = ? OR EXISTS (SELECT 1 FROM json_each(CASE WHEN json_valid({extra_col}) THEN {extra_col} "
+            f"ELSE '[]' END) WHERE CAST(json_each.value AS TEXT) = ?))")
+
+
 def _visit_filters(date_from: str = "", date_to: str = "", service_type: str = "",
                    staff_id: str = "", alias: str = "v") -> tuple[str, list[Any]]:
     """SQL fragments (starting with ' AND ') restricting clinical_visits to a period, service and clinician."""
@@ -23,8 +31,8 @@ def _visit_filters(date_from: str = "", date_to: str = "", service_type: str = "
         sql += f" AND {alias}.service_type = ?"
         params.append(service_type)
     if staff_id:
-        sql += f" AND {alias}.doctor_id = ?"
-        params.append(str(staff_id))
+        sql += " AND " + staff_match(f"{alias}.doctor_id", f"{alias}.additional_staff_ids")
+        params += [str(staff_id), str(staff_id)]
     return sql, params
 
 
@@ -62,8 +70,8 @@ def get_overdue_visits(conn: sqlite3.Connection | None = None, today_str: str | 
         extra += " AND r.service_type = ?"
         xparams.append(service_type)
     if staff_id:
-        extra += " AND r.assigned_staff_id = ?"
-        xparams.append(str(staff_id))
+        extra += " AND " + staff_match("r.assigned_staff_id", "r.additional_staff_ids")
+        xparams += [str(staff_id), str(staff_id)]
     try:
         rows = conn.execute(f"""
             SELECT r.id AS request_id, r.patient_pin, COALESCE(p.name, '') AS patient_name,
@@ -101,8 +109,8 @@ def get_revenue_summary(conn: sqlite3.Connection | None = None, date_from: str =
             clauses.append("service_type = ?")
             params.append(service_type)
         if staff_id:
-            clauses.append("doctor_id = ?")
-            params.append(str(staff_id))
+            clauses.append(staff_match("doctor_id", "additional_staff_ids"))
+            params += [str(staff_id), str(staff_id)]
         where_sql = ("WHERE " + " AND ".join(clauses)) if clauses else ""
 
         by_service = [
@@ -155,8 +163,8 @@ def get_daily_schedule(conn: sqlite3.Connection | None = None, date_str: str = "
             date_filter += " AND r.service_type = ?"
             params.append(service_type)
         if staff_id:
-            date_filter += " AND r.assigned_staff_id = ?"
-            params.append(str(staff_id))
+            date_filter += " AND " + staff_match("r.assigned_staff_id", "r.additional_staff_ids")
+            params += [str(staff_id), str(staff_id)]
         rows = conn.execute(f"""
             SELECT r.id AS request_id, r.patient_pin, COALESCE(p.name, '') AS patient_name,
                    COALESCE(p.name_ar, '') AS patient_name_ar, COALESCE(p.district, '') AS district,
@@ -248,8 +256,8 @@ def get_request_counts(conn: sqlite3.Connection | None = None, service_type: str
             extra += " AND service_type = ?"
             params.append(service_type)
         if staff_id:
-            extra += " AND assigned_staff_id = ?"
-            params.append(str(staff_id))
+            extra += " AND " + staff_match("assigned_staff_id", "additional_staff_ids")
+            params += [str(staff_id), str(staff_id)]
         out = {}
         for status in ("new", "arranging"):
             out[status] = conn.execute(
@@ -372,14 +380,20 @@ def list_visit_clinicians(conn: sqlite3.Connection | None = None) -> list[dict[s
     if owns:
         conn = db_core.get_connection()
     try:
+        # main clinicians and the other staff on visits (e.g. the second nurse of a combined day)
         rows = conn.execute("""
-            SELECT v.doctor_id AS staff_id,
-                   COALESCE(NULLIF(m.name, ''), NULLIF(s.name, ''), v.doctor_id) AS staff_name, COUNT(*) AS visits
-            FROM clinical_visits v
-            LEFT JOIN hc_staff_master m ON m.id = v.doctor_id
-            LEFT JOIN clinical_staff s ON s.id = v.doctor_id
-            WHERE TRIM(COALESCE(v.doctor_id, '')) <> ''
-            GROUP BY v.doctor_id ORDER BY staff_name COLLATE NOCASE
+            WITH worked(staff_id) AS (
+                SELECT doctor_id FROM clinical_visits
+                UNION ALL
+                SELECT CAST(j.value AS TEXT) FROM clinical_visits v,
+                       json_each(CASE WHEN json_valid(v.additional_staff_ids) THEN v.additional_staff_ids ELSE '[]' END) j)
+            SELECT w.staff_id,
+                   COALESCE(NULLIF(m.name, ''), NULLIF(s.name, ''), w.staff_id) AS staff_name, COUNT(*) AS visits
+            FROM worked w
+            LEFT JOIN hc_staff_master m ON m.id = w.staff_id
+            LEFT JOIN clinical_staff s ON s.id = w.staff_id
+            WHERE TRIM(COALESCE(w.staff_id, '')) <> ''
+            GROUP BY w.staff_id ORDER BY staff_name COLLATE NOCASE
         """).fetchall()
         return [dict(r) for r in rows]
     finally:
@@ -405,8 +419,8 @@ def get_not_done_summary(conn: sqlite3.Connection | None = None, date_from: str 
             where += " AND r.service_type = ?"
             params.append(service_type)
         if staff_id:
-            where += " AND r.assigned_staff_id = ?"
-            params.append(str(staff_id))
+            where += " AND " + staff_match("r.assigned_staff_id", "r.additional_staff_ids")
+            params += [str(staff_id), str(staff_id)]
         total = conn.execute(
             f"SELECT COUNT(*), ROUND(COALESCE(SUM(r.total_amount), 0), 2) FROM hc_requests r {where}", params).fetchone()
         by_reason = [dict(x) for x in conn.execute(f"""

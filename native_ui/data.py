@@ -10,6 +10,7 @@ from __future__ import annotations
 from typing import Any
 
 import db
+import reports_queries
 import service_categories
 from db_visits import HOMECARE_SERVICES
 
@@ -289,9 +290,9 @@ def scheduled_visits(day: str, staff_id: str = "") -> list[dict[str, Any]]:
          "r.scheduled_time, r.assigned_staff_id FROM hc_requests r LEFT JOIN clinical_patients p ON p.pin = r.patient_pin "
          "WHERE r.status = 'arranging' AND substr(r.scheduled_at, 1, 10) = ?")
     params: list[Any] = [day]
-    if staff_id:
-        q += " AND r.assigned_staff_id = ?"
-        params.append(str(staff_id))
+    if staff_id:                                     # main clinician or one of the other staff on the visit
+        q += " AND " + reports_queries.staff_match("r.assigned_staff_id", "r.additional_staff_ids")
+        params += [str(staff_id), str(staff_id)]
     q += " ORDER BY COALESCE(NULLIF(r.scheduled_time, ''), '99:99'), r.id"
     return _rows(q, params)
 

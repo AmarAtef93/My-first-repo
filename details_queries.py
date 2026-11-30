@@ -9,6 +9,7 @@ from __future__ import annotations
 from typing import Any
 
 import db_core
+import reports_queries
 
 VISIT_SQL = """
     SELECT v.visit_date, v.patient_pin, p.name AS patient_name, v.service_type, v.doctor_id,
@@ -70,13 +71,16 @@ def clinician(sid: str) -> dict[str, Any] | None:
         "SELECT id, name, service_type, role_title AS position FROM clinical_staff WHERE id = ?", (sid,))
     if not s:
         return None
+    # every visit this person worked on: as main clinician or as other staff (e.g. the second nurse of a combined day)
+    on_visit = reports_queries.staff_match("doctor_id", "additional_staff_ids")
     return {
         "staff": s,
         "totals": _one("SELECT COUNT(*) n, COUNT(DISTINCT patient_pin) pts, COALESCE(SUM(amount),0) billed, MAX(visit_date) last "
-                       "FROM clinical_visits WHERE doctor_id = ?", (sid,)),
-        "visits": _q(VISIT_SQL + " WHERE v.doctor_id = ? ORDER BY v.visit_date DESC, v.id DESC LIMIT 25", (sid,)),
-        "open_requests": _q(REQ_SQL + " WHERE r.assigned_staff_id = ? AND r.status NOT IN ('done') ORDER BY r.created_at DESC LIMIT 25",
-                            (sid,)),
+                       f"FROM clinical_visits WHERE {on_visit}", (sid, sid)),
+        "visits": _q(VISIT_SQL + " WHERE " + reports_queries.staff_match("v.doctor_id", "v.additional_staff_ids")
+                     + " ORDER BY v.visit_date DESC, v.id DESC LIMIT 25", (sid, sid)),
+        "open_requests": _q(REQ_SQL + " WHERE " + reports_queries.staff_match("r.assigned_staff_id", "r.additional_staff_ids")
+                            + " AND r.status NOT IN ('done') ORDER BY r.created_at DESC LIMIT 25", (sid, sid)),
     }
 
 

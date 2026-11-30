@@ -3202,6 +3202,36 @@ class NativeUiTests(unittest.TestCase):
         self.assertEqual([t.table.item(r, 0).text() for r in range(3)], ["B", "C", "A"])         # by the real date
         t.close()
 
+    def test_04zf5_sub_categories_and_price_list_in_arabic(self) -> None:
+        """Arabic screens show the sub-category and price-list names from the price list's Arabic, with Arabic numbers
+        agreeing ('ورديتان', 'باقة أسبوعين'); English is unchanged; switching language renames the price list."""
+        import service_categories as sc
+        from native_ui import data, i18n
+        ext = next(c for c in sorted(sc.EXTENDED_CODES) if sc.extended_info(c).get("weeks") == 2)
+        en_short = data.detail_for_list("EGHOC-0089", "nursing")
+        self.assertTrue(en_short.startswith("Nursing Procedures"))
+        win = MainWindow()
+        i = [k for k, _l, _s in win.screens].index("requests")
+        req = win.screens[i][2]
+        req.service.setCurrentIndex(req.service.findData("physio"))
+        en_name = req.tariff.item(0, 2).text()
+        i18n.set_language("ar")
+        try:
+            self.assertEqual(data.detail_for_list("EGHOC-0089", "nursing"),
+                             sc.CATEGORY_NAMES_AR["nursing_procedures"] + "  ·  " + sc.CODE_ARABIC["EGHOC-0089"])
+            ar_ext = data.detail_for_list(ext, "extended", 2)
+            self.assertIn("باقة أسبوعين", ar_ext)
+            self.assertIn("ورديتان", ar_ext)
+            self.assertNotIn("Nurse", ar_ext)
+            req.refresh()                                                      # language switched: names follow
+            self.assertEqual(req.tariff.item(0, 2).text(), req._tariff[0]["arabic_name"])
+        finally:
+            i18n.set_language("en")
+        req.refresh()
+        self.assertEqual(req.tariff.item(0, 2).text(), en_name)
+        self.assertEqual(data.detail_for_list("EGHOC-0089", "nursing"), en_short)
+        win.close()
+
     def test_04zf2_tables_fit_content_and_keep_names(self) -> None:
         """Numbers, dates and IDs are never cut; headings fit; names are not translated; cut text has a tooltip."""
         from native_ui import i18n

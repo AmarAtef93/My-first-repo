@@ -383,7 +383,29 @@ class RequestsScreen(Screen):
         if idx >= 0:
             self.service.setCurrentIndex(idx)
 
+    def _set_tariff_lang(self) -> None:
+        # Arabic price-list names put what tells them apart at the end ("... - ستة جلسات"): cut them in the middle
+        self.tariff.setWordWrap(False)                 # (Qt ignores the elide mode while wrapping is on)
+        self.tariff.setTextElideMode(Qt.ElideMiddle if i18n.is_rtl() else Qt.ElideRight)
+        self._tariff_lang = i18n.LANG
+
+    @staticmethod
+    def _tariff_name(s: dict) -> str:
+        """The price-list name in the interface language. Arabic: the price list's Arabic name. English: without the
+        "Home Care" every name starts with (the tooltip keeps the full name; ticked items save the full name)."""
+        if i18n.is_rtl() and s.get("arabic_name"):
+            return str(s["arabic_name"])
+        full = str(s.get("smart_name") or s.get("name") or "")
+        short = full[len("Home Care "):] if full.lower().startswith("home care ") else full
+        return short[:1].upper() + short[1:]
+
     def refresh(self) -> None:
+        if getattr(self, "_tariff_lang", i18n.LANG) != i18n.LANG:      # language switched: rename in place, keep ticks
+            for r, item in enumerate(self._tariff):
+                cell = self.tariff.item(r, 2)
+                if cell is not None:
+                    cell.setText(self._tariff_name(item))
+            self._set_tariff_lang()
         self._reload_patients(keep=True)
         self._load_queue()
         counts = data.counts()
@@ -453,9 +475,7 @@ class RequestsScreen(Screen):
             self.tariff.setItem(r, 0, chk)
             code = QTableWidgetItem(str(s["code"]))
             full = str(s.get("smart_name") or s.get("name") or "")
-            # every price-list name starts with "Home Care": show what tells them apart (the tooltip has it all)
-            short = full[len("Home Care "):] if full.lower().startswith("home care ") else full
-            name = QTableWidgetItem(short[:1].upper() + short[1:])
+            name = QTableWidgetItem(self._tariff_name(s))
             tip = [full, data.category_of(str(s["code"])), str(s.get("arabic_name") or "")]
             name.setToolTip("\n".join(t for t in tip if t))
             price = QTableWidgetItem(data.money(s.get("cash_26")))
@@ -476,6 +496,7 @@ class RequestsScreen(Screen):
             tot.setTextAlignment(Qt.AlignRight | Qt.AlignVCenter)
             self.tariff.setItem(r, 5, tot)
         self._building = False
+        self._set_tariff_lang()
         # codes are what tell the packages apart: the column fits the longest one, and the price the largest amount
         fm = self.tariff.fontMetrics()
         for col in (1, 3):

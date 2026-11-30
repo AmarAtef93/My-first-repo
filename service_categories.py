@@ -37,6 +37,10 @@ CATEGORIES: tuple[tuple[str, str, str, str], ...] = (
 CATEGORY_NAMES = {k: n for k, n, _a, _d in CATEGORIES}
 CATEGORY_NAMES_AR = {k: a for k, _n, a, _d in CATEGORIES}
 EXTENDED_CATEGORIES = ("extended_care", "foreign_nursing")
+# Arabic for the Extended Care roles that extended_info() reads from the price-list names
+ROLE_AR = {"ICU nurse": "تمريض رعاية مركزة", "Nurse aid": "مساعد تمريض", "Specialty nurse": "تمريض تخصصي",
+           "Premium nurse": "تمريض مميز", "Short nursing care": "رعاية تمريضية قصيرة", "Extra hour": "ساعة إضافية",
+           "Nurse": "تمريض"}
 
 # (code, category, official name, cash 2026, international 2026, Arabic name) from 'Home Care 2026 Price list.xlsx'
 PRICE_LIST_2026: tuple[tuple[str, str, str, int, int, str], ...] = (

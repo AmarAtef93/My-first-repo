@@ -155,9 +155,40 @@ def visit_type(code: str) -> str:
     return " + ".join(names)
 
 
+def _ar_count(n: int, one: str, two: str, few: str, many: str) -> str:
+    """Arabic number agreement: 1 'ساعة', 2 'ساعتان', 3-10 '3 ساعات', 11+ '12 ساعة'."""
+    return one if n == 1 else two if n == 2 else f"{n} {few}" if 3 <= n <= 10 else f"{n} {many}"
+
+
+def _service_detail_ar(code: str, units: int) -> str:
+    """The Arabic sub-category: price-list category and item names in Arabic, Extended Care in words."""
+    from . import i18n
+    sc = service_categories
+    cat = sc.CATEGORY_NAMES_AR.get(sc.category_key(code), "")
+    ext = sc.extended_info(code)
+    bits: tuple[str, ...]
+    if ext:
+        role = sc.ROLE_AR.get(ext["role"], ext["role"])
+        hours = int(ext["hours"] or 0)
+        label = (f"{role} {_ar_count(hours, 'ساعة', 'ساعتان', 'ساعات', 'ساعة')}"
+                 if hours and ext["role"] not in ("Short nursing care", "Extra hour") else role)
+        weeks = int(ext["weeks"] or 0)
+        plan = ("باقة " + _ar_count(weeks, "أسبوع", "أسبوعين", "أسابيع", "أسبوعاً")) if weeks else i18n.translate(ext["plan"], "ar")
+        many = _ar_count(units, "", "ورديتان", "ورديات", "وردية") if units > 1 else ""
+        bits = (cat, label, plan, i18n.translate("Foreign", "ar") if ext["origin"] == "Foreign" else "",
+                i18n.translate(ext["setting"], "ar") if ext["setting"] != "Home" else "", many)
+    else:
+        names = [sc.CODE_ARABIC.get(c) or visit_type(c) for c in sc.split_codes(code)]
+        bits = (cat, " + ".join(n for n in names if n), f"x{units}" if units > 1 else "")
+    return "  ·  ".join(b for b in bits if b)
+
+
 def service_detail(code: str, units: int = 1) -> str:
-    """Sub-category and the type of visit: 'Nursing Procedures · Short Nursing Visit (2 Hours)',
-    'Extended Care · Nurse aid 8h · 4-week package · 2 shifts'."""
+    """Sub-category and the type of visit, in the interface language: 'Nursing Procedures · Short Nursing Visit
+    (2 Hours)', 'Extended Care · Nurse aid 8h · 4-week package · 2 shifts' (Arabic: from the price list's Arabic)."""
+    from . import i18n
+    if i18n.is_rtl():
+        return _service_detail_ar(code, units)
     cat = service_categories.category_name(code)
     ext = service_categories.extended_info(code)
     many = f"{units} shifts" if ext and units > 1 else (f"x{units}" if units > 1 else "")
@@ -172,10 +203,11 @@ def service_detail(code: str, units: int = 1) -> str:
 
 def detail_for_list(code: str, service_type: str, units: int = 1) -> str:
     """service_detail without a leading category that only repeats the service ("Extended Care · ...")."""
+    from . import i18n
     text = service_detail(code, units)
     head, sep, rest = text.partition("  ·  ")
-    if sep and head.strip().casefold() in (service_name(service_type).casefold(),
-                                           str((HOMECARE_SERVICES.get(service_type) or {}).get("name", "")).casefold()):
+    names = (service_name(service_type), str((HOMECARE_SERVICES.get(service_type) or {}).get("name", "")))
+    if sep and head.strip().casefold() in {n.casefold() for n in names} | {i18n.tr(n).casefold() for n in names if n}:
         return rest
     return text
 

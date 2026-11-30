@@ -3169,6 +3169,39 @@ class NativeUiTests(unittest.TestCase):
         scr.filter.clear()
         win.close()
 
+    def test_04zf4_friendly_dates_today_and_overdue(self) -> None:
+        """Lists show 'Wed 19 Nov' / Today; sorting uses the real date; open visits past due are red, today's bold."""
+        import datetime
+        from native_ui import i18n
+        from native_ui.widgets import Column, DataTable, friendly_day
+        ref = datetime.date(2026, 11, 30)
+        self.assertEqual([friendly_day(d, ref) for d in ("2026-11-30", "2026-12-01", "2026-11-29", "2026-11-19",
+                                                         "2025-12-31", "—")],
+                         ["Today", "Tomorrow", "Yesterday", "Thu 19 Nov", "Wed 31 Dec 2025", "—"])
+        i18n.set_language("ar")
+        try:
+            self.assertEqual(friendly_day("2026-11-30", ref), "اليوم")
+            self.assertIn("نوفمبر", friendly_day("2026-11-19", ref))
+        finally:
+            i18n.set_language("en")
+        today = datetime.date.today()
+        past, later = today - datetime.timedelta(days=40), today + datetime.timedelta(days=40)
+        t = DataTable([Column("id", "Request", 80), Column("scheduled_at", "Visit date", 100, due=True,
+                                                          fmt=lambda v, r: (str(v)[:10] + " " + r["t"]).strip())], "Zz dates")
+        t.set_rows([{"id": "A", "scheduled_at": later.isoformat(), "t": ""},
+                    {"id": "B", "scheduled_at": past.isoformat(), "t": "09:30"},
+                    {"id": "C", "scheduled_at": today.isoformat(), "t": ""}])
+        cells = {t.table.item(r, 0).text(): t.table.item(r, 1) for r in range(3)}
+        self.assertEqual(cells["C"].text(), "Today")
+        self.assertTrue(cells["C"].font().bold())
+        self.assertTrue(cells["B"].text().endswith(" 09:30"))
+        self.assertEqual(cells["B"].foreground().color().name().upper(), theme.DANGER.upper())    # overdue
+        self.assertNotEqual(cells["A"].foreground().color().name().upper(), theme.DANGER.upper())
+        self.assertEqual(cells["B"].toolTip().split("  ")[0], past.isoformat() + " 09:30")       # real date on hover
+        t.table.sortItems(1)
+        self.assertEqual([t.table.item(r, 0).text() for r in range(3)], ["B", "C", "A"])         # by the real date
+        t.close()
+
     def test_04zf2_tables_fit_content_and_keep_names(self) -> None:
         """Numbers, dates and IDs are never cut; headings fit; names are not translated; cut text has a tooltip."""
         from native_ui import i18n

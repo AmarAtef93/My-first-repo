@@ -292,7 +292,7 @@ class RequestsScreen(Screen):
             Column("id", "Request", 150),
             Column("status", "Status", 85, fmt=lambda v, r: {"new": "Queue", "received": "Queue",
                                                              "arranging": "Arranging"}.get(str(v), str(v).title())),
-            Column("scheduled_at", "Visit date", 115,
+            Column("scheduled_at", "Visit date", 115, due=True,
                    fmt=lambda v, r: (str(v or "")[:10] + " " + str(r.get("scheduled_time") or "")).strip() or "—"),
             Column("service_type", "Service", 105, fmt=lambda v, r: data.service_name(v)),
             Column("staff_name", "Clinician", stretch=True, fmt=lambda v, r: data.all_staff(v, r)),

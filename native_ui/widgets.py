@@ -35,11 +35,35 @@ KEEP_WIDTH_KEYS = {"id", "request_id", "scheduled_at", "visit_date", "received_a
                    "pin", "patient_pin", "phone", "mobile", "caller_phone", "receipt_number"}   # read digit by digit
 
 
+DATE_KEYS = {"scheduled_at", "visit_date", "received_at", "date", "last", "next_visit_date", "last_visit_date"}
+_ISO_DAY = __import__("re").compile(r"^(\d{4}-\d{2}-\d{2})(.*)$", __import__("re").S)
+
+
+def friendly_day(iso: str, today: "Any" = None) -> str:
+    """'Today', 'Tomorrow', 'Yesterday', or 'Wed 19 Nov' (with the year when it is not this year), in the interface
+    language; the digits stay Western, as on the Dashboard chart. Anything that is not an ISO date is returned as is."""
+    import datetime
+    try:
+        d = datetime.date.fromisoformat(str(iso)[:10])
+    except ValueError:
+        return str(iso)
+    today = today or datetime.date.today()
+    near = {0: "Today", 1: "Tomorrow", -1: "Yesterday"}.get((d - today).days)
+    if near:
+        return i18n.tr(near)
+    from PySide6.QtCore import QLocale
+    loc = QLocale(QLocale.Arabic, QLocale.Egypt) if i18n.is_rtl() else QLocale(QLocale.English, QLocale.UnitedKingdom)
+    text = f"{loc.dayName(d.isoweekday(), QLocale.ShortFormat)} {d.day} {loc.monthName(d.month, QLocale.ShortFormat)}"
+    return text + (f" {d.year}" if d.year != today.year else "")
+
+
 class Column:
     def __init__(self, key: str, title: str, width: int = 0, align: str = "left",
                  fmt: Callable[[Any, dict], str] | None = None, stretch: bool = False, entity: str | None = None,
-                 keep: bool | None = None):
+                 keep: bool | None = None, due: bool = False):
         self.key, self.title, self.width, self.align, self.fmt, self.stretch = key, title, width, align, fmt, stretch
+        # due: the date of an open visit; today's is marked, a past one is overdue (red)
+        self.due = due
         # keep: never narrower than `width` when space is short (request numbers, dates); default for ids and dates
         self.keep = keep if keep is not None else key in KEEP_WIDTH_KEYS
         # entity: "patient" | "clinician" | "service" | "receipt" | "request" | "" (none); None = decide from the key
@@ -433,6 +457,8 @@ class DataTable(QWidget):
     def _fill(self, upto: int) -> None:
         """Create table rows for self.rows[self._shown:upto]."""
         rows, row_color = self.rows, self._row_color
+        import datetime
+        today = datetime.date.today().isoformat()
         start = self._shown
         if upto <= start:
             self._update_more()
@@ -450,7 +476,13 @@ class DataTable(QWidget):
                 if not self._is_person(col):  # interface words (Cash, Urgent, ...); a name like "Father of Rania" stays
                     text = i18n.tr(text)
                 numeric = raw if isinstance(raw, (int, float)) and not isinstance(raw, bool) else None
-                item = _SortItem(text, numeric)
+                day = _ISO_DAY.match(text) if col.key in DATE_KEYS else None
+                if day:                      # "Wed 19 Nov 10:00"; sorts and reads in full on hover as the real date
+                    iso = day.group(1)
+                    item = _SortItem(friendly_day(iso) + day.group(2), text)
+                    item.setToolTip(text)
+                else:
+                    item = _SortItem(text, numeric)
                 item.setTextAlignment(self._alignment(col))
                 if c == 0:
                     item.setData(Qt.UserRole, r)  # index into self.rows, stable across sorting
@@ -464,11 +496,21 @@ class DataTable(QWidget):
                     dot = service_dot(str(raw))
                     if dot is not None:
                         item.setIcon(dot)
+                marked = bool(day and col.due and iso <= today)
+                if marked:
+                    if iso == today:         # due today: bold, in the primary blue
+                        f = item.font()
+                        f.setBold(True)
+                        item.setFont(f)
+                        item.setForeground(QColor(theme.PRIMARY))
+                    else:                    # past and still open: overdue
+                        item.setForeground(QColor(theme.DANGER))
+                        item.setToolTip(text + "  ·  " + i18n.tr("Overdue"))
                 if col.key in STATUS_KEYS and str(raw or "") in theme.STATUS_COLORS:
                     bg, fg = theme.STATUS_COLORS[str(raw)]
                     item.setBackground(QColor(bg))
                     item.setForeground(QColor(fg))
-                elif color:
+                elif color and not marked:
                     item.setForeground(QColor(color))
                 self.table.setItem(r, c, item)
         self.table.setUpdatesEnabled(True)

@@ -342,7 +342,7 @@ class DashboardScreen(Screen):
             Column("request_id", "Request", 150),
             Column("patient_name", "Patient", stretch=True),
             Column("service_type", "Service", 140, fmt=lambda v, r: data.service_name(v)),
-            Column("scheduled_at", "Was due", 95, fmt=lambda v, r: str(v or "")[:10]),
+            Column("scheduled_at", "Was due", 95, due=True, fmt=lambda v, r: str(v or "")[:10]),
             Column("staff_name", "Clinician", 150, fmt=lambda v, r: data.all_staff(v, r)),
         ], "No overdue visits.")
         self.overdue.table.doubleClicked.connect(self._open_overdue)

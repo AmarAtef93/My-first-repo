@@ -2,6 +2,12 @@
 
 ## [Unreleased] — branch `hardening/phase1`
 
+### Receipt rule, phone app safety (2026-11-30)
+- **Receipt rule as agreed**: one receipt number covers one patient's services of **one day**, or the sessions of **one multi-visit package** on different days. A second service of the same patient on the same day with the same receipt is no longer refused; reusing a receipt on another day (non-package) or for another patient is refused, both on screen and by the database itself. On the live data this matches all 21 shared receipts (20 same-day, 1 twelve-session physiotherapy package).
+- **Phone reports**: a refused report (e.g. a receipt already used) changes nothing and can be applied again after a fix without a doubled "[Phone report]" note; a blank phone receipt no longer wipes one typed on the desktop; one malformed report can no longer break the Phone reports inbox; the server keeps report fields only in the expected shapes.
+- **Phone sign-in**: new PINs are 6 to 8 digits (older 4-digit PINs still work; give those staff a new one); besides 5 wrong PINs per staff ID, 20 wrong PINs from one network address lock it for 15 minutes; an unknown staff ID answers as slowly as a wrong PIN; the server checks PINs off its main loop, so one sign-in no longer holds up every phone.
+- Removed an unused function that would have copied the database, unencrypted, into Downloads.
+
 ### Better Excel exports (2026-11-22)
 - One layout for every Excel export (`native_ui/xlsx_export.py`): hospital logo and name, report title, period / filters, who printed it and when, a blue-green brand line, the confidentiality notice when switched on.
 - Tables with a coloured header row, banded rows and borders; dates and amounts are real Excel dates and numbers (sortable, filterable, summable) with thousands separators; a bold totals row; frozen header and filters; one sheet per section (e.g. Not done: Requests + Reasons summary); A4 print setup fitted to the page width with repeated header rows, page numbers and the hospital name in the footer; right-to-left in Arabic.

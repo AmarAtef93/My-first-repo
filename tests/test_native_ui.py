@@ -3094,7 +3094,7 @@ class NativeUiTests(unittest.TestCase):
             db.transition_request_status(other["id"], "arranging", {"assigned_staff_id": "101038"})
             with self.assertRaises(ValueError):
                 mobile_sync.set_pin("101017", "12")
-            mobile_sync.set_pin("101017", "4321")
+            mobile_sync.set_pin("101017", "432100")
             res = mobile_sync.sync()
             self.assertEqual(res["staff"], 1)
             self.assertIn(req["id"], [a["request_id"] for a in mobile_sync.build_assignments()])
@@ -3102,7 +3102,7 @@ class NativeUiTests(unittest.TestCase):
 
             # the phone
             self.assertEqual(client.post("/api/login", json={"staff_id": "101017", "pin": "0000"}).status_code, 401)
-            tok = client.post("/api/login", json={"staff_id": "101017", "pin": "4321"}).json()["token"]
+            tok = client.post("/api/login", json={"staff_id": "101017", "pin": "432100"}).json()["token"]
             hdr = {"Authorization": "Bearer " + tok}
             visits = client.get("/api/visits", headers=hdr).json()["visits"]
             self.assertEqual([v["request_id"] for v in visits], [req["id"]])
@@ -3118,7 +3118,7 @@ class NativeUiTests(unittest.TestCase):
             self.assertEqual(client.get("/api/desk/reports").status_code, 403)          # desk calls need the key
             for _ in range(5):
                 client.post("/api/login", json={"staff_id": "101017", "pin": "9999"})
-            self.assertEqual(client.post("/api/login", json={"staff_id": "101017", "pin": "4321"}).status_code, 429)
+            self.assertEqual(client.post("/api/login", json={"staff_id": "101017", "pin": "432100"}).status_code, 429)
             self.assertIn("default-src 'self'", client.get("/").headers.get("content-security-policy", ""))
 
             # back on the desktop: the report waits in the inbox until applied
@@ -3199,6 +3199,47 @@ class NativeUiTests(unittest.TestCase):
         self.assertEqual((len(clean["notes"]), clean["vitals"], clean["procedures_done"], clean["receipt_number"]),
                          (server.MAX_TEXT, {}, [], ""))
         self.assertNotIn("extra", clean)
+
+    def test_04zgz2_mobile_server_limits_wrong_pins_per_address(self) -> None:
+        """Guessing across many staff IDs from one address is stopped; right PINs never count against it."""
+        try:
+            from starlette.testclient import TestClient
+        except ImportError:
+            self.skipTest("starlette is not installed")
+        import hashlib
+        import importlib
+        import time
+        tmp = tempfile.mkdtemp(prefix="sgh_hc_mobile_ip_")
+        old_env = {k: os.environ.get(k) for k in ("MOBILE_DB", "DESK_KEY_SHA256")}
+        os.environ["MOBILE_DB"] = os.path.join(tmp, "mobile.db")
+        os.environ["DESK_KEY_SHA256"] = hashlib.sha256(b"k").hexdigest()
+        sys.path.insert(0, os.path.join(ROOT, "mobile_server"))
+        try:
+            server = importlib.import_module("app")
+        finally:
+            sys.path.pop(0)
+        try:
+            salt = "00" * 16
+            conn = server.connect()
+            with conn:
+                conn.execute("INSERT INTO staff (staff_id, name, pin_hash, pin_salt, active, updated_at) VALUES "
+                             "('S1', 'Zz', ?, ?, 1, ?)", (server.pin_hash("135790", salt), salt, time.time()))
+            conn.close()
+            client = TestClient(server.app)
+            for _ in range(server.MAX_IP_FAILS + 2):           # right PINs do not use up the address's allowance
+                self.assertEqual(client.post("/api/login", json={"staff_id": "S1", "pin": "135790"}).status_code, 200)
+            for i in range(server.MAX_IP_FAILS):               # one wrong PIN each on many staff IDs
+                self.assertEqual(client.post("/api/login", json={"staff_id": f"X{i}", "pin": "000000"}).status_code, 401)
+            self.assertEqual(client.post("/api/login", json={"staff_id": "S1", "pin": "135790"}).status_code, 429)
+            self.assertEqual(client.put("/api/desk/staff", content=b"{not json",
+                                        headers={"X-Desk-Key": "k", "Content-Type": "application/json"}).status_code, 400)
+            client.close()
+        finally:
+            for k, v in old_env.items():
+                if v is None:
+                    os.environ.pop(k, None)
+                else:
+                    os.environ[k] = v
 
     def test_04zh_excel_exports_layout(self) -> None:
         """Every export: header block, real dates and numbers, totals, frozen header, filter, sheets, print setup."""

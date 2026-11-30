@@ -233,7 +233,7 @@ class MobileTab(QWidget):
         if not r:
             info(self, "Set PIN", "Select a clinician first.")
             return
-        pin, ok = QInputDialog.getText(self, i18n.tr("Set PIN"), i18n.tr(f"New PIN for {r['name']} (4 to 8 digits):"),
+        pin, ok = QInputDialog.getText(self, i18n.tr("Set PIN"), i18n.tr(f"New PIN for {r['name']} (6 to 8 digits):"),
                                        QLineEdit.Password)
         if not ok:
             return

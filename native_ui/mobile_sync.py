@@ -145,8 +145,8 @@ def _conn():
 
 def set_pin(staff_id: str, pin: str) -> None:
     pin = str(pin or "").strip()
-    if not (pin.isdigit() and 4 <= len(pin) <= 8):
-        raise ValueError("The PIN must be 4 to 8 digits.")
+    if not (pin.isdigit() and 6 <= len(pin) <= 8):          # 6+ digits: a guessed PIN must take months, not days
+        raise ValueError("The PIN must be 6 to 8 digits.")
     salt = secrets.token_bytes(16).hex()
     h = hashlib.pbkdf2_hmac("sha256", pin.encode(), bytes.fromhex(salt), PBKDF2_ROUNDS).hex()
     conn = _conn()

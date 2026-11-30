@@ -20,7 +20,8 @@ service, visit time, coordinator notes; and the reports. Using a cloud host mean
 party: **get the hospital's data-protection / IT approval and choose a host and region they accept** (for example
 the hospital's own Azure or AWS account, or a server inside the hospital reachable over VPN).
 Built-in protections: HTTPS only (the desktop refuses a non-https address); PINs never stored in clear (salted
-PBKDF2, 200,000 rounds; the desktop sends only the hash); 5 wrong PINs lock that staff ID for 15 minutes; a phone
+PBKDF2, 200,000 rounds; the desktop sends only the hash); 5 wrong PINs lock that staff ID, and 20 lock that network address, for 15 minutes (set
+`FORWARDED_ALLOW_IPS=*` behind the host's HTTPS proxy, as the Dockerfile does); a phone
 session lasts 14 hours; a clinician sees and reports only their own visits; turning phone access off in the desktop
 signs that clinician out at the next sync; the desktop key is kept encrypted for its Windows account (DPAPI); the
 server keeps only the key's SHA-256; strict browser security headers; signing out wipes the phone's copy.
@@ -43,7 +44,7 @@ server keeps only the key's SHA-256; strict browser security headers; signing ou
 
 ## Giving a clinician access
 7. Mobile app tab > Phone access: select the clinician (everyone with visits in Arrangement is listed) >
-   **Set PIN…** (4-8 digits). Tell them their staff ID, the PIN and the address. It takes effect at the next sync.
+   **Set PIN…** (6-8 digits; PINs given before 2026-11-30 may be 4 digits and still work, so give those staff a new one). Tell them their staff ID, the PIN and the address. It takes effect at the next sync.
 8. On the phone: open the address in Chrome (Android) or Safari (iPhone), sign in, then "Add to Home screen".
 9. **Turn off** removes access (lost phone, staff leaving); a new PIN replaces the old one.
 

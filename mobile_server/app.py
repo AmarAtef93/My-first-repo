@@ -11,6 +11,10 @@ Environment
   MOBILE_DB        path of the SQLite file (default ./mobile.db; put it on the host's persistent disk)
   DESK_KEY_SHA256  SHA-256 hex of the desktop key (the desktop shows the key once; the server keeps only its hash)
   REPORT_KEEP_DAYS days an acknowledged report is kept before deletion (default 7)
+  FORWARDED_ALLOW_IPS  (uvicorn) set to "*" when the host's HTTPS proxy is the only way in, so the limit on wrong PINs
+                   per network address sees each phone's own address instead of the proxy's
+
+Slow work (PIN hashing, SQLite) runs in a worker thread, so one sign-in never holds up the other phones.
 """
 
 from __future__ import annotations
@@ -26,6 +30,7 @@ from contextlib import closing
 from typing import Any
 
 from starlette.applications import Starlette
+from starlette.concurrency import run_in_threadpool
 from starlette.middleware import Middleware
 from starlette.middleware.base import BaseHTTPMiddleware
 from starlette.requests import Request
@@ -37,6 +42,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 STATIC = os.path.join(HERE, "static")
 SESSION_HOURS = 14                 # one working day; the phone asks for the PIN again after that
 MAX_FAILS, FAIL_WINDOW = 5, 15 * 60  # five wrong PINs lock that staff ID for 15 minutes
+MAX_IP_FAILS = 20                    # ... and twenty from one network address (guessing across many staff IDs)
 PBKDF2_ROUNDS = 200_000
 MAX_BODY = 512 * 1024
 
@@ -58,6 +64,7 @@ def connect() -> sqlite3.Connection:
         CREATE TABLE IF NOT EXISTS reports (report_id TEXT PRIMARY KEY, request_id TEXT NOT NULL, staff_id TEXT NOT NULL,
             payload TEXT NOT NULL, received_at REAL NOT NULL, acked_at REAL);
         CREATE TABLE IF NOT EXISTS fails (staff_id TEXT NOT NULL, ts REAL NOT NULL);
+        CREATE TABLE IF NOT EXISTS ip_fails (ip TEXT NOT NULL, ts REAL NOT NULL);
     """)
     return conn
 
@@ -85,34 +92,59 @@ async def body_json(request: Request) -> dict[str, Any]:
 
 
 # ---- phone side -------------------------------------------------------------------------------------------------
-def _staff_of(request: Request, conn: sqlite3.Connection) -> str | None:
+def _bearer(request: Request) -> str:
     auth = request.headers.get("authorization", "")
-    if not auth.lower().startswith("bearer "):
+    return auth[7:].strip() if auth.lower().startswith("bearer ") else ""
+
+
+def _staff_of(token: str, conn: sqlite3.Connection) -> str | None:
+    if not token:
         return None
     row = conn.execute("SELECT s.staff_id FROM sessions s JOIN staff t ON t.staff_id = s.staff_id "
                        "WHERE s.token_hash = ? AND s.expires_at > ? AND t.active = 1",
-                       (_sha(auth[7:].strip()), time.time())).fetchone()
+                       (_sha(token), time.time())).fetchone()
     return row["staff_id"] if row else None
 
 
-async def login(request: Request) -> Response:
-    try:
-        data = await body_json(request)
-    except ValueError as exc:
-        return err(400, str(exc))
-    sid, pin = str(data.get("staff_id") or "").strip(), str(data.get("pin") or "").strip()
-    if not sid or not pin:
-        return err(400, "Enter your staff ID and PIN.")
+_DUMMY_SALT = secrets.token_bytes(16).hex()
+_DUMMY_HASH = pin_hash(secrets.token_urlsafe(8), _DUMMY_SALT)
+
+
+def client_ip(request: Request) -> str:
+    return request.client.host if request.client else "?"
+
+
+def _login(sid: str, pin: str, ip: str) -> Response:
     now = time.time()
-    with closing(connect()) as conn, conn:
-        conn.execute("DELETE FROM fails WHERE ts < ?", (now - FAIL_WINDOW,))
-        if conn.execute("SELECT COUNT(*) FROM fails WHERE staff_id = ?", (sid,)).fetchone()[0] >= MAX_FAILS:
-            return err(429, "Too many wrong PINs. Try again in 15 minutes.")
-        st = conn.execute("SELECT * FROM staff WHERE staff_id = ? AND active = 1", (sid,)).fetchone()
-        if not st or not hmac.compare_digest(pin_hash(pin, st["pin_salt"]), st["pin_hash"]):
+    # 1. Count this attempt as a failure up front, in one locked step: parallel guesses cannot all slip under the limit.
+    with closing(connect()) as conn:
+        conn.execute("BEGIN IMMEDIATE")
+        try:
+            conn.execute("DELETE FROM fails WHERE ts < ?", (now - FAIL_WINDOW,))
+            conn.execute("DELETE FROM ip_fails WHERE ts < ?", (now - FAIL_WINDOW,))
+            if (conn.execute("SELECT COUNT(*) FROM fails WHERE staff_id = ?", (sid,)).fetchone()[0] >= MAX_FAILS
+                    or conn.execute("SELECT COUNT(*) FROM ip_fails WHERE ip = ?", (ip,)).fetchone()[0] >= MAX_IP_FAILS):
+                conn.execute("COMMIT")
+                return err(429, "Too many wrong PINs. Try again in 15 minutes.")
             conn.execute("INSERT INTO fails (staff_id, ts) VALUES (?, ?)", (sid, now))
-            return err(401, "Staff ID or PIN is not correct.")
+            ip_row = conn.execute("INSERT INTO ip_fails (ip, ts) VALUES (?, ?)", (ip, now)).lastrowid
+            st = conn.execute("SELECT * FROM staff WHERE staff_id = ? AND active = 1", (sid,)).fetchone()
+            conn.execute("COMMIT")
+        except BaseException:
+            conn.execute("ROLLBACK")
+            raise
+    # 2. Check the PIN outside the lock. An unknown staff ID costs the same time as a wrong PIN.
+    if st:
+        ok = hmac.compare_digest(pin_hash(pin, st["pin_salt"]), st["pin_hash"])
+    else:
+        hmac.compare_digest(pin_hash(pin, _DUMMY_SALT), _DUMMY_HASH)
+        ok = False
+    if not ok:
+        return err(401, "Staff ID or PIN is not correct.")
+    # 3. Right PIN: this attempt was not a failure after all; clear the staff ID's count and open a session.
+    with closing(connect()) as conn, conn:
         conn.execute("DELETE FROM fails WHERE staff_id = ?", (sid,))
+        conn.execute("DELETE FROM ip_fails WHERE rowid = ?", (ip_row,))
         conn.execute("DELETE FROM sessions WHERE expires_at < ?", (now,))
         token = secrets.token_urlsafe(32)
         expires = now + SESSION_HOURS * 3600
@@ -120,17 +152,32 @@ async def login(request: Request) -> Response:
     return JSONResponse({"token": token, "staff_id": sid, "name": st["name"], "expires_at": expires})
 
 
+async def login(request: Request) -> Response:
+    try:
+        data = await body_json(request)
+    except ValueError as exc:
+        return err(400, str(exc))
+    sid, pin = str(data.get("staff_id") or "").strip()[:64], str(data.get("pin") or "").strip()[:64]
+    if not sid or not pin:
+        return err(400, "Enter your staff ID and PIN.")
+    return await run_in_threadpool(_login, sid, pin, client_ip(request))
+
+
+def _logout(token: str) -> None:
+    with closing(connect()) as conn, conn:
+        conn.execute("DELETE FROM sessions WHERE token_hash = ?", (_sha(token),))
+
+
 async def logout(request: Request) -> Response:
-    auth = request.headers.get("authorization", "")
-    if auth.lower().startswith("bearer "):
-        with closing(connect()) as conn, conn:
-            conn.execute("DELETE FROM sessions WHERE token_hash = ?", (_sha(auth[7:].strip()),))
+    token = _bearer(request)
+    if token:
+        await run_in_threadpool(_logout, token)
     return JSONResponse({"ok": True})
 
 
-async def my_visits(request: Request) -> Response:
+def _my_visits(token: str) -> Response:
     with closing(connect()) as conn:
-        sid = _staff_of(request, conn)
+        sid = _staff_of(token, conn)
         if not sid:
             return err(401, "Please sign in again.")
         rows = conn.execute("SELECT payload FROM assignments WHERE staff_id = ? AND active = 1", (sid,)).fetchall()
@@ -141,6 +188,10 @@ async def my_visits(request: Request) -> Response:
         v["reported"] = v.get("request_id") in sent
     visits.sort(key=lambda v: (str(v.get("date") or ""), str(v.get("time") or "99:99")))
     return JSONResponse({"visits": visits, "server_time": time.time()})
+
+
+async def my_visits(request: Request) -> Response:
+    return await run_in_threadpool(_my_visits, _bearer(request))
 
 
 REPORT_FIELDS = ("status", "arrived_at", "finished_at", "procedures_done", "notes", "not_done_reason",
@@ -163,17 +214,14 @@ def clean_report(rep: dict[str, Any]) -> dict[str, Any]:
     return out
 
 
-async def my_reports(request: Request) -> Response:
-    try:
-        data = await body_json(request)
-    except ValueError as exc:
-        return err(400, str(exc))
+def _my_reports(token: str, data: dict[str, Any]) -> Response:
     accepted, refused = [], []
     with closing(connect()) as conn, conn:
-        sid = _staff_of(request, conn)
+        sid = _staff_of(token, conn)
         if not sid:
             return err(401, "Please sign in again.")
-        for rep in (data.get("reports") or [])[:100]:
+        reports = data.get("reports")
+        for rep in (reports if isinstance(reports, list) else [])[:100]:
             if not isinstance(rep, dict):
                 continue
             rid, req_id = str(rep.get("report_id") or ""), str(rep.get("request_id") or "")
@@ -194,6 +242,14 @@ async def my_reports(request: Request) -> Response:
     return JSONResponse({"accepted": accepted, "refused": refused})
 
 
+async def my_reports(request: Request) -> Response:
+    try:
+        data = await body_json(request)
+    except ValueError as exc:
+        return err(400, str(exc))
+    return await run_in_threadpool(_my_reports, _bearer(request), data)
+
+
 # ---- desktop side -----------------------------------------------------------------------------------------------
 def _desk_ok(request: Request) -> bool:
     expected = os.environ.get("DESK_KEY_SHA256", "").strip().lower()
@@ -204,7 +260,14 @@ def _desk_ok(request: Request) -> bool:
 async def desk_staff(request: Request) -> Response:
     if not _desk_ok(request):
         return err(403, "Not allowed.")
-    data = await body_json(request)
+    try:
+        data = await body_json(request)
+    except ValueError as exc:
+        return err(400, str(exc))
+    return await run_in_threadpool(_desk_staff, data)
+
+
+def _desk_staff(data: dict[str, Any]) -> Response:
     now = time.time()
     with closing(connect()) as conn, conn:
         listed = set()
@@ -230,7 +293,14 @@ async def desk_staff(request: Request) -> Response:
 async def desk_assignments(request: Request) -> Response:
     if not _desk_ok(request):
         return err(403, "Not allowed.")
-    data = await body_json(request)
+    try:
+        data = await body_json(request)
+    except ValueError as exc:
+        return err(400, str(exc))
+    return await run_in_threadpool(_desk_assignments, data)
+
+
+def _desk_assignments(data: dict[str, Any]) -> Response:
     now = time.time()
     with closing(connect()) as conn, conn:
         conn.execute("UPDATE assignments SET active = 0")           # the desktop sends the whole current set
@@ -249,6 +319,10 @@ async def desk_assignments(request: Request) -> Response:
 async def desk_reports(request: Request) -> Response:
     if not _desk_ok(request):
         return err(403, "Not allowed.")
+    return await run_in_threadpool(_desk_reports)
+
+
+def _desk_reports() -> Response:
     with closing(connect()) as conn:
         rows = conn.execute("SELECT * FROM reports WHERE acked_at IS NULL ORDER BY received_at").fetchall()
     return JSONResponse({"reports": [{"report_id": r["report_id"], "request_id": r["request_id"], "staff_id": r["staff_id"],
@@ -258,7 +332,14 @@ async def desk_reports(request: Request) -> Response:
 async def desk_ack(request: Request) -> Response:
     if not _desk_ok(request):
         return err(403, "Not allowed.")
-    data = await body_json(request)
+    try:
+        data = await body_json(request)
+    except ValueError as exc:
+        return err(400, str(exc))
+    return await run_in_threadpool(_desk_ack, data)
+
+
+def _desk_ack(data: dict[str, Any]) -> Response:
     now = time.time()
     keep_days = float(os.environ.get("REPORT_KEEP_DAYS", "7") or 7)
     with closing(connect()) as conn, conn:

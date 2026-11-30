@@ -841,7 +841,7 @@
   "Text size": "حجم النص",
   "The new password is temporary: the person must choose their own at next sign-in.": "كلمة المرور الجديدة مؤقتة: على الشخص اختيار كلمته بنفسه عند الدخول التالي.",
   "The patient name is required.": "اسم المريض مطلوب.",
-  "The PIN must be 4 to 8 digits.": "يجب أن يتكون الرقم السري من 4 إلى 8 أرقام.",
+  "The PIN must be 6 to 8 digits.": "يجب أن يتكون الرقم السري من 6 إلى 8 أرقام.",
   "The privacy PIN needs at least 4 characters.": "يحتاج رقم الخصوصية إلى 4 أحرف على الأقل.",
   "The record you keep stays; the others are merged into it and then deleted. Their visits and requests move to the kept patient, and a missing phone, district, Arabic name or session target is filled in from them. A backup is made first.": "يبقى السجل الذي تختاره، وتُدمج السجلات الأخرى فيه ثم تُحذف. تنتقل زياراتها وطلباتها إلى المريض المُبقى، ويُستكمل منها أي هاتف أو منطقة أو اسم عربي أو هدف جلسات ناقص. تُؤخذ نسخة احتياطية أولًا.",
   "The request becomes Done and takes the visit's clinician, date, receipt, payment and amount. A placeholder request that exists for that visit is removed so it is not counted twice. A backup is made first.": "يصبح الطلب منتهيًا ويأخذ أخصائي الزيارة وتاريخها وإيصالها وطريقة الدفع والمبلغ. يُحذف أي طلب بديل موجود لتلك الزيارة حتى لا تُحتسب مرتين. تؤخذ نسخة احتياطية أولًا.",
@@ -1516,8 +1516,8 @@
    "فشلت المزامنة {}: {}"
   ],
   [
-   "New PIN for {} (4 to 8 digits):",
-   "رقم سري جديد لـ {} (من 4 إلى 8 أرقام):"
+   "New PIN for {} (6 to 8 digits):",
+   "رقم سري جديد لـ {} (من 6 إلى 8 أرقام):"
   ],
   [
    "Give {} their staff ID ({}), the PIN, and the address {}. It takes effect at the next sync.",

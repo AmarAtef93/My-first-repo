@@ -3147,6 +3147,34 @@ class NativeUiTests(unittest.TestCase):
             mobile_sync.transport = None
             client.close()
 
+    def test_04zf2_tables_fit_content_and_keep_names(self) -> None:
+        """Numbers, dates and IDs are never cut; headings fit; names are not translated; cut text has a tooltip."""
+        from native_ui import i18n
+        from PySide6.QtTest import QTest
+        from native_ui.widgets import Column, DataTable
+        cols = [Column("id", "Request", 80), Column("patient_name", "Patient", stretch=True),
+                Column("note", "Note", 200), Column("flags", "Flags", 200),
+                Column("total_amount", "Amount", 60, "right")]
+        rows = [{"id": "REQ-20261130-0021", "patient_name": "Father of Rania", "note": "x" * 60, "flags": "",
+                 "total_amount": 1234567.5}]
+        i18n.set_language("ar")
+        try:
+            t = DataTable(cols, "Zz fit test")
+            t.resize(700, 200)
+            t.show()
+            t.set_rows(rows)
+            QTest.qWait(30)
+            t._autofit()
+            self.assertEqual(t.table.item(0, 1).text(), "Father of Rania")          # a name, not "Father من Rania"
+        finally:
+            i18n.set_language("en")
+        fm = t.table.fontMetrics()
+        for c in (0, 4):                                                          # whole, even in a narrow window
+            self.assertGreater(t.table.columnWidth(c), fm.horizontalAdvance(t.table.item(0, c).text()) + 20)
+        self.assertLess(t.table.columnWidth(3), t.table.columnWidth(2))           # an empty column stays narrow
+        self.assertEqual(t.table.item(0, 2).toolTip(), "x" * 60)                  # hover shows the whole note
+        t.close()
+
     def test_04zgz_phone_report_refused_or_malformed_changes_nothing(self) -> None:
         """A refused report leaves the request untouched (no doubled note); a malformed one never breaks the inbox."""
         import datetime

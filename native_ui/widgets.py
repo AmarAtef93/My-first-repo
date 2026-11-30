@@ -31,7 +31,8 @@ ENTITY_BY_KEY = {
 
 
 KEEP_WIDTH_KEYS = {"id", "request_id", "scheduled_at", "visit_date", "received_at", "date",
-                   "amount", "total_amount", "visit_amount", "remaining_amount"}
+                   "amount", "total_amount", "visit_amount", "remaining_amount",
+                   "pin", "patient_pin", "phone", "mobile", "caller_phone", "receipt_number"}   # read digit by digit
 
 
 class Column:
@@ -84,6 +85,8 @@ def service_dot(service_type: str) -> Any:
 
 
 STATUS_KEYS = {"status", "to_status"}
+PERSON_KEYS = {"name", "patient_name", "staff_name", "caller_name", "doctor_name", "name_ar", "patient_name_ar",
+               "clinician", "clinician_name", "assigned_staff_name"}
 
 
 class DataTable(QWidget):
@@ -233,8 +236,47 @@ class DataTable(QWidget):
         self._save_pending = False
         self._save_layout()
 
+    @staticmethod
+    def _is_person(col: "Column") -> bool:
+        """Columns holding people's names: shown exactly as typed, never translated."""
+        return col.entity in ("patient", "clinician") or col.key in PERSON_KEYS
+
+    def _is_fixed(self, col: "Column") -> bool:
+        """Columns that must never be cut: request numbers, dates, amounts and other numbers."""
+        return col.keep or col.align == "right"
+
+    def _measure(self) -> None:
+        """Natural width of each column from what it shows: its heading, and the text of the rows on screen."""
+        try:
+            hfm = self.table.horizontalHeader().fontMetrics()
+            fm = self.table.fontMetrics()
+        except RuntimeError:
+            return
+        sample = min(self.table.rowCount(), 300)
+        natural, minimum = [], []
+        for i, c in enumerate(self.columns):
+            head = hfm.horizontalAdvance(i18n.tr(c.title)) + 30           # padding and the sort arrow
+            cells = []
+            for r in range(sample):
+                it = self.table.item(r, i)
+                if it is not None and it.text():
+                    cells.append(fm.horizontalAdvance(it.text()) + 34 + (20 if not it.icon().isNull() else 0))   # cell padding, focus frame
+            cells.sort()
+            if self._is_fixed(c):          # numbers and dates: the widest value, whole
+                content = cells[-1] if cells else 0
+                nat = min(max(self._base_width(c) if not cells else 0, head, content), 280)
+                natural.append(nat)
+                minimum.append(nat)
+            else:                          # text: room for most values (a few very long notes may be cut, tooltip has all)
+                content = cells[int(len(cells) * 0.9)] if cells else 0
+                nat = min(max(self._base_width(c) if not cells else 0, head, content, 56), 380)
+                natural.append(nat)
+                minimum.append(min(nat, max(head, 72)))
+        self._natural, self._minimum = natural, minimum
+
     def _autofit(self) -> None:
-        """Spread the available width over all columns in proportion to their natural width."""
+        """Size the columns to their content: numbers and dates whole, every heading readable, and the text columns
+        sharing what is left in proportion to how much they hold (an almost empty column stays narrow)."""
         if self._user_sized or not self.columns:
             return
         try:
@@ -243,17 +285,26 @@ class DataTable(QWidget):
             return
         needs_bar = vbar.maximum() > 0 and not vbar.isVisible()        # the scrollbar is about to take its width
         total_w = self.table.viewport().width() - (vbar.sizeHint().width() if needs_bar else 0) - 4
-        base = [self._base_width(c) for c in self.columns]
-        if total_w <= sum(base):
-            # short of space: text columns give up to a third of their width before the table scrolls sideways;
-            # request numbers and dates keep theirs
-            fixed = sum(b for b, c in zip(base, self.columns) if c.keep)
-            flex = sum(b for b, c in zip(base, self.columns) if not c.keep) or 1
-            scale = max(0.65, (total_w - fixed) / flex)
-            widths = [b if c.keep else max(56, int(b * scale)) for b, c in zip(base, self.columns)]
-        else:                                   # every column grows by the same factor, so the proportions stay natural
-            scale = total_w / sum(base)
-            widths = [int(b * scale) for b in base]
+        if not self.rows or not getattr(self, "_natural", None):
+            base = [self._base_width(c) for c in self.columns]      # no data yet: the declared proportions
+            scale = max(0.65, total_w / sum(base)) if sum(base) else 1
+            widths = [b if (c.keep and scale < 1) else int(b * scale) for b, c in zip(base, self.columns)]
+        else:
+            nat, mins = self._natural, self._minimum
+            text = [i for i, c in enumerate(self.columns) if not self._is_fixed(c)]
+            if total_w >= sum(nat):           # room to spare: it goes to the text columns
+                widths = list(nat)
+                grow = text or list(range(len(nat)))
+                share = sum(nat[i] for i in grow) or 1
+                spare = total_w - sum(nat)
+                for i in grow:
+                    widths[i] += int(spare * nat[i] / share)
+            else:                             # short of room: text columns give up width, never below their heading
+                widths = list(mins)
+                spare = max(0, total_w - sum(mins))
+                give = sum(nat[i] - mins[i] for i in text) or 1
+                for i in text:
+                    widths[i] += int(min(nat[i] - mins[i], spare * (nat[i] - mins[i]) / give))
         self._fitting = True
         try:
             for i, w in enumerate(widths):
@@ -348,6 +399,7 @@ class DataTable(QWidget):
             finally:
                 self._fitting = False
         self._stack.setCurrentIndex(0 if rows else 1)
+        self._measure()                          # widths follow the new content
         from PySide6.QtCore import QTimer
         QTimer.singleShot(0, self._autofit)      # the vertical scrollbar may have appeared: refit
 
@@ -395,14 +447,19 @@ class DataTable(QWidget):
             for c, col in enumerate(self.columns):
                 raw = row.get(col.key)
                 text = col.fmt(raw, row) if col.fmt else ("" if raw is None else str(raw))
-                text = i18n.tr(text)  # domain words (Cash, Urgent, ...) only; names and numbers pass through
+                if not self._is_person(col):  # interface words (Cash, Urgent, ...); a name like "Father of Rania" stays
+                    text = i18n.tr(text)
                 numeric = raw if isinstance(raw, (int, float)) and not isinstance(raw, bool) else None
                 item = _SortItem(text, numeric)
                 item.setTextAlignment(self._alignment(col))
                 if c == 0:
                     item.setData(Qt.UserRole, r)  # index into self.rows, stable across sorting
+                # hovering shows the whole text when a narrow column cuts it (a long name, a note)
+                full = text if (len(text) > 12 and not self._is_fixed(col)) else ""
                 if col.entity:
-                    item.setToolTip(i18n.tr("Click to see details"))
+                    item.setToolTip((full + "\n" if full else "") + i18n.tr("Click to see details"))
+                elif full:
+                    item.setToolTip(full)
                 if col.key == "service_type" and raw:
                     dot = service_dot(str(raw))
                     if dot is not None:
@@ -645,12 +702,16 @@ class BarChart(QWidget):
             p.end()
             return
         peak = self._nice_max(max(v for _l, v, _t in self.points))
+        steps = 4
+        if all(float(v).is_integer() for _l, v, _t in self.points):   # counts: whole steps (no "12.5 visits")
+            peak = max(peak, 4.0)
+            steps = 4 if peak % 4 == 0 else 5 if peak % 5 == 0 else 2
         p.setPen(QPen(QColor("#D6E6F2"), 1))
-        for i in range(5):
-            y = area.bottom() - area.height() * i / 4
+        for i in range(steps + 1):
+            y = area.bottom() - area.height() * i / steps
             p.drawLine(int(area.left()), int(y), int(area.right()), int(y))
             p.setPen(QColor("#52606D"))
-            p.drawText(QRectF(0, y - 8, left - 6, 16), Qt.AlignRight | Qt.AlignVCenter, f"{peak * i / 4:g}")
+            p.drawText(QRectF(0, y - 8, left - 6, 16), Qt.AlignRight | Qt.AlignVCenter, f"{peak * i / steps:g}")
             p.setPen(QPen(QColor("#D6E6F2"), 1))
         n = len(self.points)
         slot = area.width() / n

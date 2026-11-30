@@ -194,6 +194,46 @@ class HomeCarePortalTestSuite(unittest.TestCase):
         finally:
             db.delete_request(rid)
 
+    def test_07b_receipt_rule_same_patient_same_day_or_package(self) -> None:
+        """One receipt: one patient's services of one day, or one package's sessions; refused otherwise (app and DB)."""
+        conn = db_core.get_connection()
+        with conn:
+            for pin in ("RR-P1", "RR-P2"):
+                conn.execute("INSERT OR IGNORE INTO clinical_patients (pin, name) VALUES (?, 'Zz Receipt Rule')", (pin,))
+        pkg = conn.execute("SELECT code FROM hc_service_catalog WHERE included_visits > 1 ORDER BY code LIMIT 1").fetchone()[0]
+        conn.close()
+        made: list[str] = []
+
+        def done(pin: str, svc: str, code: str, day: str, receipt: str) -> bool:
+            r = db.create_request({"patient_pin": pin, "service_type": svc,
+                                   "items": [{"service_code": code, "service_name": "x", "qty": 1, "unit_price": 100}]})
+            made.append(r["id"])
+            db.transition_request_status(r["id"], "arranging", {"assigned_staff_id": "101017", "scheduled_at": day})
+            try:
+                db.transition_request_status(r["id"], "done", {"receipt_number": receipt, "payment_method": "Cash"})
+                return True
+            except ValueError:
+                return False
+        try:
+            self.assertTrue(done("RR-P1", "doctor", "EGHOC-0001", "2026-11-20", "RR-1"))
+            self.assertTrue(done("RR-P1", "nursing", "EGHOC-0089", "2026-11-20", "RR-1"))     # same patient, same day
+            self.assertFalse(done("RR-P1", "nursing", "EGHOC-0089", "2026-11-21", "RR-1"))    # another day
+            self.assertFalse(done("RR-P2", "nursing", "EGHOC-0089", "2026-11-20", "RR-1"))    # another patient
+            self.assertTrue(done("RR-P1", "physio", pkg, "2026-11-20", "RR-PKG"))
+            self.assertTrue(done("RR-P1", "physio", pkg, "2026-11-23", "RR-PKG"))             # package sessions
+            conn = db_core.get_connection()
+            try:
+                with self.assertRaises(sqlite3.IntegrityError):                                # the database refuses too
+                    with conn:
+                        conn.execute("INSERT INTO clinical_visits (patient_pin, doctor_id, visit_date, next_visit_date, "
+                                     "service_type, receipt_number, service_code) VALUES "
+                                     "('RR-P1', '101017', '2026-11-25', '', 'nursing', 'RR-1', 'EGHOC-0089')")
+            finally:
+                conn.close()
+        finally:
+            for rid in made:
+                db.delete_request(rid)
+
     def test_08_encrypted_backup_restore_validation_and_export_audit(self) -> None:
         # Passphrase-encrypted backup
         bak = db_core.backup_database(reason="test_enc", max_keep=30, passphrase="TestPass#2026")

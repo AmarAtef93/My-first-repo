@@ -1496,11 +1496,13 @@ def merge_physio_patients(
         conn.close()
 
 
-def check_duplicate_receipt(receipt_number: str, exclude_id: int | None = None) -> list[dict[str, Any]]:
-    """Checks if a receipt number has already been used on a conflicting visit record.
+def check_duplicate_receipt(receipt_number: str, exclude_id: int | None = None, patient_pin: str = "",
+                            visit_date: str = "", service_code: str = "") -> list[dict[str, Any]]:
+    """Visits that already use this receipt in a way the receipt rule forbids (see db_core.is_receipt_conflict).
 
-    Allows a Doctor visit and Nurse/Lab/Physio procedure for the same patient to share
-    the same hospital receipt without marking it as duplicate.
+    The visit being checked is either an existing one (`exclude_id`) or one about to be saved, described by
+    `patient_pin`, `visit_date` and `service_code` (given values win over the stored ones). With neither, every
+    other visit using the receipt is returned.
     """
     rcpt = str(receipt_number or "").strip()
     if not rcpt or "inpatient" in rcpt.lower():
@@ -1511,17 +1513,23 @@ def check_duplicate_receipt(receipt_number: str, exclude_id: int | None = None) 
            WHERE LOWER(TRIM(receipt_number)) = LOWER(TRIM(?))"""
     params: list[Any] = [rcpt]
     target_visit: dict[str, Any] | None = None
-    if exclude_id is not None:
-        tv = conn.execute(
-            "SELECT id, patient_pin, doctor_id, service_type, service_name FROM clinical_visits WHERE id = ?",
-            (int(exclude_id),),
-        ).fetchone()
-        if tv:
-            target_visit = dict(tv)
-        q += " AND id != ?"
-        params.append(int(exclude_id))
-    rows = [dict(r) for r in conn.execute(q, params).fetchall()]
-    conn.close()
+    try:
+        if exclude_id is not None:
+            tv = conn.execute(
+                "SELECT id, patient_pin, visit_date, service_code FROM clinical_visits WHERE id = ?",
+                (int(exclude_id),),
+            ).fetchone()
+            if tv:
+                target_visit = dict(tv)
+            q += " AND id != ?"
+            params.append(int(exclude_id))
+        given = {k: str(v).strip() for k, v in (("patient_pin", patient_pin), ("visit_date", visit_date),
+                                                ("service_code", service_code)) if str(v or "").strip()}
+        if given:
+            target_visit = {**(target_visit or {}), **given}
+        rows = [dict(r) for r in conn.execute(q, params).fetchall()]
+    finally:
+        conn.close()
     if target_visit:
         rows = [r for r in rows if is_receipt_conflict(target_visit, r)]
     return rows

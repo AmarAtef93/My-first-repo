@@ -660,33 +660,40 @@ def init_db() -> None:
         conn.execute("CREATE INDEX IF NOT EXISTS idx_requests_receipt ON hc_requests(receipt_number);")
         conn.execute("CREATE INDEX IF NOT EXISTS idx_requests_staff ON hc_requests(assigned_staff_id);")
 
-        # The receipt rule, enforced by the database itself (not only by the app): one receipt number may cover
-        # several services of the SAME patient, never two different patients. Blank receipts and "Inpatient Bill"
-        # labels are exempt. When a patient is merged or re-numbered, all their visits move together, so a visit
-        # sharing a receipt with the patient it is leaving (OLD.patient_pin) is not a conflict.
+        # The receipt rule, enforced by the database itself (not only by the app; same rule as is_receipt_conflict):
+        # one receipt number may cover several services of the SAME patient on the SAME day, or the sessions of one
+        # multi-visit package (same package code, different days); never another patient. Blank receipts and
+        # "Inpatient Bill" labels are exempt. When a patient is merged or a day re-dated, all visits of the receipt
+        # move one by one, so a visit sharing the receipt with the patient / day it is leaving (OLD) is not a conflict.
         conn.execute("CREATE INDEX IF NOT EXISTS idx_visits_receipt_norm ON clinical_visits(LOWER(TRIM(receipt_number)));")
-        conn.execute("""
-            CREATE TRIGGER IF NOT EXISTS trg_receipt_one_patient_insert
+        conn.execute("DROP TRIGGER IF EXISTS trg_receipt_one_patient_insert")
+        conn.execute("DROP TRIGGER IF EXISTS trg_receipt_one_patient_update")
+        _pkg = ("(UPPER(TRIM(v.service_code)) = UPPER(TRIM(NEW.service_code)) AND EXISTS (SELECT 1 FROM hc_service_catalog c "
+                "WHERE UPPER(TRIM(c.code)) = UPPER(TRIM(NEW.service_code)) AND c.included_visits > 1))")
+        conn.execute(f"""
+            CREATE TRIGGER IF NOT EXISTS trg_receipt_rule_insert
             BEFORE INSERT ON clinical_visits
             WHEN TRIM(COALESCE(NEW.receipt_number, '')) <> '' AND LOWER(NEW.receipt_number) NOT LIKE '%inpatient%'
              AND EXISTS (SELECT 1 FROM clinical_visits v
                          WHERE LOWER(TRIM(v.receipt_number)) = LOWER(TRIM(NEW.receipt_number))
-                           AND v.patient_pin <> NEW.patient_pin)
+                           AND (v.patient_pin <> NEW.patient_pin
+                                OR (SUBSTR(v.visit_date, 1, 10) <> SUBSTR(NEW.visit_date, 1, 10) AND NOT {_pkg})))
             BEGIN
-                SELECT RAISE(ABORT, 'Receipt conflict: this receipt number already belongs to another patient.');
+                SELECT RAISE(ABORT, 'Receipt conflict: this receipt number already belongs to another patient or another day.');
             END;
         """)
-        conn.execute("""
-            CREATE TRIGGER IF NOT EXISTS trg_receipt_one_patient_update
-            BEFORE UPDATE OF receipt_number, patient_pin ON clinical_visits
+        conn.execute(f"""
+            CREATE TRIGGER IF NOT EXISTS trg_receipt_rule_update
+            BEFORE UPDATE OF receipt_number, patient_pin, visit_date, service_code ON clinical_visits
             WHEN TRIM(COALESCE(NEW.receipt_number, '')) <> '' AND LOWER(NEW.receipt_number) NOT LIKE '%inpatient%'
              AND EXISTS (SELECT 1 FROM clinical_visits v
                          WHERE v.id <> NEW.id
                            AND LOWER(TRIM(v.receipt_number)) = LOWER(TRIM(NEW.receipt_number))
-                           AND v.patient_pin <> NEW.patient_pin
-                           AND v.patient_pin <> OLD.patient_pin)
+                           AND ((v.patient_pin <> NEW.patient_pin AND v.patient_pin <> OLD.patient_pin)
+                                OR (SUBSTR(v.visit_date, 1, 10) <> SUBSTR(NEW.visit_date, 1, 10)
+                                    AND SUBSTR(v.visit_date, 1, 10) <> SUBSTR(OLD.visit_date, 1, 10) AND NOT {_pkg})))
             BEGIN
-                SELECT RAISE(ABORT, 'Receipt conflict: this receipt number already belongs to another patient.');
+                SELECT RAISE(ABORT, 'Receipt conflict: this receipt number already belongs to another patient or another day.');
             END;
         """)
 
@@ -790,27 +797,42 @@ def is_receipt_conflict(
     visit_a: dict[str, Any],
     visit_b: dict[str, Any],
 ) -> bool:
-    """Return True if two visits sharing a receipt represent a real duplicate conflict.
+    """Return True if two visits may NOT share one receipt number (the receipt rule, agreed 2026-11-16).
 
-    A single hospital receipt may legitimately cover combined Doctor + Nurse (+ Lab/Physio)
-    procedures for the same patient. Conflicts occur only across different patients or
-    when two visits on the same receipt share the same procedure role.
+    One hospital receipt may cover several services of the SAME patient on the SAME day, or the sessions of one
+    multi-visit package (same package service code, on different days). Anything else is a conflict: another
+    patient, or the same patient on another day with a non-package service. The database triggers
+    `trg_receipt_rule_*` enforce exactly this rule; keep the two in step.
     """
     pin_a = str(visit_a.get("patient_pin") or "").strip()
     pin_b = str(visit_b.get("patient_pin") or "").strip()
     if pin_a and pin_b and pin_a != pin_b:
         return True
-    role_a, _ = classify_visit_procedure_role(
-        visit_a.get("doctor_id", ""),
-        visit_a.get("service_name", ""),
-        visit_a.get("service_type", ""),
-    )
-    role_b, _ = classify_visit_procedure_role(
-        visit_b.get("doctor_id", ""),
-        visit_b.get("service_name", ""),
-        visit_b.get("service_type", ""),
-    )
-    return role_a == role_b
+    day_a = str(visit_a.get("visit_date") or "").strip()[:10]
+    day_b = str(visit_b.get("visit_date") or "").strip()[:10]
+    if not day_a or not day_b or day_a == day_b:
+        return False
+    code_a = str(visit_a.get("service_code") or "").strip().upper()
+    code_b = str(visit_b.get("service_code") or "").strip().upper()
+    return not (code_a and code_a == code_b and code_a in package_service_codes())
+
+
+_PACKAGE_CODES: frozenset[str] | None = None
+
+
+def package_service_codes(refresh: bool = False) -> frozenset[str]:
+    """Price-list codes that include more than one visit (packages); their sessions share the package receipt."""
+    global _PACKAGE_CODES
+    if _PACKAGE_CODES is None or refresh:
+        conn = get_connection()
+        try:
+            _PACKAGE_CODES = frozenset(str(r[0]).strip().upper() for r in conn.execute(
+                "SELECT code FROM hc_service_catalog WHERE included_visits > 1"))
+        except sqlite3.Error:
+            return frozenset()
+        finally:
+            conn.close()
+    return _PACKAGE_CODES
 
 
 def sync_visit_to_request(conn: sqlite3.Connection, visit_id: int) -> str | None:

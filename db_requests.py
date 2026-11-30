@@ -400,7 +400,11 @@ def get_request(request_id: str) -> dict[str, Any] | None:
     # Duplicate receipt warning flag
     if req.get("receipt_number"):
         exclude_id = req.get("visit_id")
-        dups = check_duplicate_receipt(req["receipt_number"], exclude_id=exclude_id)
+        items = req.get("items") or []
+        dups = check_duplicate_receipt(
+            req["receipt_number"], exclude_id=exclude_id, patient_pin=req.get("patient_pin") or "",
+            visit_date="" if exclude_id else str(req.get("scheduled_at") or ""),
+            service_code="" if exclude_id or not items else str(items[0].get("service_code") or ""))
         req["is_duplicate_receipt"] = bool(dups)
         req["duplicate_receipt_matches"] = dups
     else:
@@ -511,7 +515,8 @@ def list_requests(
     visit_by_id: dict[int, dict[str, Any]] = {}
     if res:
         for row in conn.execute(
-            "SELECT id, patient_pin, doctor_id, service_type, service_name, LOWER(TRIM(receipt_number)) AS rn "
+            "SELECT id, patient_pin, doctor_id, service_type, service_name, visit_date, service_code, "
+            "LOWER(TRIM(receipt_number)) AS rn "
             "FROM clinical_visits WHERE TRIM(COALESCE(receipt_number, '')) <> ''"
         ):
             d = dict(row)
@@ -526,7 +531,8 @@ def list_requests(
                 tv_dict = visit_by_id.get(vid)
                 if tv_dict is None:
                     tv = conn.execute(
-                        "SELECT id, patient_pin, doctor_id, service_type, service_name FROM clinical_visits WHERE id = ?",
+                        "SELECT id, patient_pin, doctor_id, service_type, service_name, visit_date, service_code "
+                        "FROM clinical_visits WHERE id = ?",
                         (vid,),
                     ).fetchone()
                     tv_dict = dict(tv) if tv else None
@@ -630,13 +636,6 @@ def transition_request_status(
             if not receipt_number:
                 raise ValueError("Receipt number is mandatory before completing a visit.")
 
-            # Enforce unique non-empty receipt numbers on Done
-            exclude_visit_id = req.get("visit_id")
-            dups = check_duplicate_receipt(receipt_number, exclude_id=exclude_visit_id)
-            if dups:
-                dup_ids = ", ".join(f"#{d['id']}" for d in dups)
-                raise ValueError(f"Duplicate receipt '{receipt_number}' is already used on visit {dup_ids}. Enter a unique receipt number.")
-
             # Total amount
             if "total_amount" in data and data["total_amount"] is not None:
                 try:
@@ -657,6 +656,14 @@ def transition_request_status(
                 def_code, def_name = DEFAULT_SGH_CODE_BY_SERVICE.get(req["service_type"], ("EGHOC-0127", "Home Care Visit"))
                 service_code = def_code
                 service_name = def_name
+
+            # The receipt rule: one receipt covers one patient's services of one day (or one package's sessions).
+            dups = check_duplicate_receipt(receipt_number, exclude_id=req.get("visit_id"), patient_pin=req["patient_pin"],
+                                           visit_date=scheduled_at, service_code=service_code)
+            if dups:
+                dup_ids = ", ".join(f"#{d['id']} ({d.get('visit_date') or '?'})" for d in dups)
+                raise ValueError(f"Receipt '{receipt_number}' is already used on visit {dup_ids} of another patient or "
+                                 "another day. One receipt covers one patient's services of one day (or one package).")
 
             linked_visit_id = req.get("visit_id")
 
@@ -1613,7 +1620,7 @@ def resolve_entity_detail(entity_type: str, entity_id: str) -> dict[str, Any]:
     elif etype == "receipt":
         clean_rcpt = eid.strip()
         v_rows = conn.execute("""
-            SELECT v.id, v.patient_pin, p.name AS patient_name, v.doctor_id, s.name AS doctor_name, v.visit_date, v.service_type, v.service_name, v.amount, v.payment_method, v.receipt_number
+            SELECT v.id, v.patient_pin, p.name AS patient_name, v.doctor_id, s.name AS doctor_name, v.visit_date, v.service_type, v.service_code, v.service_name, v.amount, v.payment_method, v.receipt_number
             FROM clinical_visits v
             LEFT JOIN clinical_patients p ON v.patient_pin = p.pin
             LEFT JOIN hc_staff_master s ON v.doctor_id = s.id

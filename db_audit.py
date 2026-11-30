@@ -178,7 +178,8 @@ def audit_data_quality(conn: sqlite3.Connection | None = None) -> dict[str, Any]
             v_ids = [int(x) for x in str(dr["visit_ids"]).split(",") if x.strip()]
             placeholders = ",".join("?" for _ in v_ids)
             r_rows = [dict(rr) for rr in conn.execute(
-                f"SELECT id, patient_pin, doctor_id, visit_date, service_type, service_name, amount FROM clinical_visits WHERE id IN ({placeholders})",
+                f"SELECT id, patient_pin, doctor_id, visit_date, service_type, service_code, service_name, amount "
+                f"FROM clinical_visits WHERE id IN ({placeholders})",
                 v_ids
             ).fetchall()]
             has_conflict = any(

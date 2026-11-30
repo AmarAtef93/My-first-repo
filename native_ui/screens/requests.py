@@ -139,7 +139,7 @@ class RequestsScreen(Screen):
         self.tariff.setSelectionMode(QAbstractItemView.NoSelection)
         hdr = self.tariff.horizontalHeader()
         hdr.setSectionResizeMode(2, QHeaderView.Stretch)
-        for i, w in ((0, 30), (1, 95), (3, 85), (4, 80), (5, 85)):
+        for i, w in ((0, 30), (1, 95), (3, 85), (4, 92), (5, 85)):
             hdr.setSectionResizeMode(i, QHeaderView.Fixed)
             self.tariff.setColumnWidth(i, w)
         self.tariff.itemChanged.connect(self._recalc)
@@ -421,7 +421,9 @@ class RequestsScreen(Screen):
             self.tariff.setItem(r, 2, name)
             self.tariff.setItem(r, 3, price)
             spin = QSpinBox()
+            spin.setObjectName("cellSpin")          # compact, so the number shows inside the table cell
             spin.setRange(1, 99)
+            spin.setAlignment(Qt.AlignCenter)
             spin.valueChanged.connect(self._recalc)
             self.tariff.setCellWidget(r, 4, spin)
             tot = QTableWidgetItem("")
@@ -429,6 +431,12 @@ class RequestsScreen(Screen):
             tot.setTextAlignment(Qt.AlignRight | Qt.AlignVCenter)
             self.tariff.setItem(r, 5, tot)
         self._building = False
+        # codes are what tell the packages apart: the column fits the longest one, and the price the largest amount
+        fm = self.tariff.fontMetrics()
+        for col in (1, 3):
+            texts = [self.tariff.item(r, col).text() for r in range(self.tariff.rowCount())]
+            if texts:
+                self.tariff.setColumnWidth(col, max(85, max(fm.horizontalAdvance(t) for t in texts) + 26))
         self._apply_filter()
         self._recalc()
 

@@ -57,6 +57,8 @@ QLabel#kpiLabel {{ color: {MUTED}; font-size: 9pt; }}
 QLineEdit, QComboBox, QDateEdit, QSpinBox, QDoubleSpinBox, QTextEdit, QPlainTextEdit {{
     background: {SURFACE}; border: 1px solid {BORDER}; border-radius: 6px; padding: 6px 9px;
     selection-background-color: {PRIMARY}; }}
+QSpinBox#cellSpin {{ padding: 0px 2px; margin: 2px; border-radius: 4px; }}
+QDateEdit {{ min-width: 96px; }}
 QLineEdit:focus, QComboBox:focus, QDateEdit:focus, QSpinBox:focus, QDoubleSpinBox:focus,
 QTextEdit:focus, QPlainTextEdit:focus {{ border: 1px solid {PRIMARY}; }}
 QPushButton {{ background: {SURFACE}; border: 1px solid {BORDER}; border-radius: 6px; padding: 7px 14px; }}

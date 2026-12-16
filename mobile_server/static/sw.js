@@ -1,5 +1,5 @@
 /* App shell offline cache. API calls always go to the network (patient data is never cached by the worker). */
-const CACHE = "sgh-hc-v1";
+const CACHE = "sgh-hc-v2";
 const SHELL = ["/", "/static/app.js", "/static/app.css", "/static/manifest.json", "/static/icon-192.png", "/static/icon-512.png"];
 
 self.addEventListener("install", (e) => {

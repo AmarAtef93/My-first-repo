@@ -669,6 +669,8 @@ def init_db() -> None:
         # "Inpatient Bill" labels are exempt. When a patient is merged or a day re-dated, all visits of the receipt
         # move one by one, so a visit sharing the receipt with the patient / day it is leaving (OLD) is not a conflict.
         conn.execute("CREATE INDEX IF NOT EXISTS idx_visits_receipt_norm ON clinical_visits(LOWER(TRIM(receipt_number)));")
+        # Older receipt cleanup installed global uniqueness, conflicting with the sharing rules below.
+        conn.execute("DROP INDEX IF EXISTS idx_clinical_visits_unique_receipt")
         conn.execute("DROP TRIGGER IF EXISTS trg_receipt_one_patient_insert")
         conn.execute("DROP TRIGGER IF EXISTS trg_receipt_one_patient_update")
         _pkg = ("(UPPER(TRIM(v.service_code)) = UPPER(TRIM(NEW.service_code)) AND EXISTS (SELECT 1 FROM hc_service_catalog c "

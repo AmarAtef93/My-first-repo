@@ -10,17 +10,12 @@ import unittest
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 os.environ.setdefault("SGH_NO_MAP_TILES", "1")          # the route map never calls the tile server in tests
-_TMP = os.environ.get("HOMECARE_DATA_DIR") or tempfile.mkdtemp(prefix="sgh_hc_native_")
+_TMP = tempfile.mkdtemp(prefix="sgh_hc_native_")
 os.environ["HOMECARE_DATA_DIR"] = _TMP
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if ROOT not in sys.path:
     sys.path.insert(0, ROOT)
-
-for _fn in ("alexandria_care.db", "sgh_staff_master.json", "validated_hc_seed.json", "sample_process.json"):
-    _src, _dst = os.path.join(ROOT, "data", _fn), os.path.join(_TMP, _fn)
-    if os.path.exists(_src) and not os.path.exists(_dst):
-        shutil.copy2(_src, _dst)
 
 from PySide6.QtCore import Qt  # noqa: E402
 from PySide6.QtWidgets import QApplication, QMessageBox  # noqa: E402
@@ -62,6 +57,32 @@ class NativeUiTests(unittest.TestCase):
         cls.win.show()
         cls.pin = "NATIVE-T1"
         db.add_physio_patient(cls.pin, "Native Test Patient", 10, "physio", "0100000000", "Test", "مريض اختبار")
+
+        import datetime
+        import db_core
+        for pin in ("FIX-A", "FIX-B"):
+            db.add_physio_patient(pin, "Fixture " + pin, 5)
+
+        # Use a synthetic roster even when no local staff file has been imported.
+        conn = db.get_connection()
+        try:
+            with conn:
+                conn.executemany("INSERT OR IGNORE INTO hc_staff_master (id, name, service_type) VALUES (?, ?, 'nursing')",
+                                 [("101017", "Test Primary"), ("101038", "Test Assistant")])
+                # Shared history for charts, receipt cleanup, search and clinician drill-down.
+                today = datetime.date.today()
+                for pin, days, receipt in (("FIX-A", 90, "FIX-10001"), ("FIX-B", 0, "")):
+                    day = (today - datetime.timedelta(days=days)).isoformat()
+                    visit = conn.execute(
+                        "INSERT INTO clinical_visits (patient_pin, doctor_id, visit_date, next_visit_date, created_at, "
+                        "service_type, service_code, service_name, amount, amount_paid, remaining_amount, receipt_number) "
+                        "VALUES (?, '101017', ?, '', 0, 'nursing', 'EGHOC-0089', 'Short', 100, 100, 0, ?)",
+                        (pin, day, receipt))
+                    db_core.sync_visit_to_request(conn, visit.lastrowid)
+        finally:
+            conn.close()
+        req = db.create_request({"patient_pin": "FIX-A", "service_type": "nursing"})
+        db.transition_request_status(req["id"], "arranging", {"assigned_staff_id": "101038"})
 
     def _screen(self, key: str):
         return next(s for k, _l, s in self.win.screens if k == key)
@@ -156,12 +177,39 @@ class NativeUiTests(unittest.TestCase):
         self.assertEqual([p["pin"] for p in self._screen("patients").table.rows], [self.pin])
         self._screen("patients").search.setText("")
 
+    def _seed_nursing_visit(self):
+        import datetime
+        # A fresh checkout has no visit history. Keep the fixture in the reporting period.
+        today = datetime.date.today().isoformat()
+        conn = db.get_connection()
+        try:
+            with conn:
+                visit_id = conn.execute(
+                    "INSERT INTO clinical_visits (patient_pin, doctor_id, visit_date, next_visit_date, "
+                    "created_at, service_type, amount, amount_paid, remaining_amount) "
+                    "VALUES (?, '101017', ?, ?, 0, 'nursing', 100, 75, 25)",
+                    (self.pin, today, today),
+                ).lastrowid
+        finally:
+            conn.close()
+
+        def remove_visit():
+            connection = db.get_connection()
+            try:
+                with connection:
+                    connection.execute("DELETE FROM clinical_visits WHERE id = ?", (visit_id,))
+            finally:
+                connection.close()
+
+        self.addCleanup(remove_visit)
+
     def test_03c_reports_build_export_and_match_shared_queries(self) -> None:
         import datetime
         import reports_queries
         from native_ui import reporting
         from openpyxl import load_workbook
 
+        self._seed_nursing_visit()
         # Revenue numbers equal the shared query; totals row equals the sum of the rows.
         first = datetime.date.today().replace(day=1).isoformat()
         rev = reporting.revenue(first, datetime.date.today().isoformat())
@@ -241,7 +289,9 @@ class NativeUiTests(unittest.TestCase):
         self.assertEqual(period_range("all", t), ("", ""))
         self.assertEqual(period_range("custom", t, ("2026-10-31", "2026-10-01")), ("2026-10-01", "2026-10-31"))  # swapped
 
+        self._seed_nursing_visit()
         dash = self._screen("dashboard")
+        dash.invalidate_cache()
         dash.reset_filters()  # earlier tests may have left a filter set
         self.assertEqual(dash.period.currentData(), DEFAULT_PERIOD)
 
@@ -1400,7 +1450,12 @@ class NativeUiTests(unittest.TestCase):
         panel.close_panel()
         # a request visible in the Arrangement list
         arr = self._screen("arrangement")
+        req = db.create_request({"patient_pin": self.pin, "service_type": "nursing"})
+        self.addCleanup(db.delete_request, req["id"])
+        db.transition_request_status(req["id"], "arranging", {"assigned_staff_id": "101017"})
         win.open_screen("arrangement")
+        arr.search.setText(self.pin)
+        self.addCleanup(arr.search.clear)
         arr.refresh()
         self.assertTrue(arr.table.rows)
         row = arr.table.rows[0]
@@ -1436,11 +1491,15 @@ class NativeUiTests(unittest.TestCase):
         # regression: clicking a clinician inside the panel's own table used to crash the app
         panel.show_entity("service", "nursing", {})
         tbl = next(t for t in panel.body.findChildren(DataTable) if any(c.key == "staff_name" for c in t.columns))
-        if tbl.rows:
-            tbl.table.cellClicked.emit(0, [c.key for c in tbl.columns].index("staff_name"))
-            QTest.qWait(50)
-            self.assertEqual(panel._current[0], "clinician")
-            self.assertTrue(panel.back_btn.isVisible())
+        # Other services can have unassigned rows. Click the fixture clinician explicitly.
+        staff_row = next(i for i, row in enumerate(tbl.rows) if str(row["doctor_id"]) == "101017")
+        tbl.table.cellClicked.emit(staff_row, [c.key for c in tbl.columns].index("staff_name"))
+        for _ in range(100):
+            QTest.qWait(20)
+            if panel._current[0] == "clinician":
+                break
+        self.assertEqual(panel._current[0], "clinician")
+        self.assertTrue(panel.back_btn.isVisible())
         # every kind builds without errors, including unknown values
         from native_ui import details
         pin = row["patient_pin"]
@@ -2502,6 +2561,7 @@ class NativeUiTests(unittest.TestCase):
         try:
             with conn:
                 conn.execute(ins, ("TRG-1", "TRG-R-1"))
+                conn.execute(ins, ("TRG-1", "TRG-R-1"))  # exact repeat after the cleanup test
                 conn.execute(ins, ("TRG-1", " trg-r-1"))            # same patient: allowed (several services, one receipt)
                 conn.execute(ins, ("TRG-2", "Inpatient Bill"))
                 conn.execute(ins, ("TRG-1", "Inpatient Bill"))      # the label is exempt

@@ -1802,26 +1802,6 @@ def validate_or_import_excel_file(
 
 
 
-def try_create_unique_receipt_index(conn: sqlite3.Connection) -> bool:
-    """Creates a partial unique index on non-empty clinical_visits.receipt_number if no duplicates remain."""
-    dups = conn.execute("""
-        SELECT TRIM(receipt_number) AS rcpt
-        FROM clinical_visits
-        WHERE TRIM(COALESCE(receipt_number, '')) != ''
-        GROUP BY TRIM(receipt_number)
-        HAVING COUNT(*) > 1
-        LIMIT 1
-    """).fetchone()
-    if dups:
-        return False
-    conn.execute("""
-        CREATE UNIQUE INDEX IF NOT EXISTS idx_clinical_visits_unique_receipt
-        ON clinical_visits(TRIM(receipt_number))
-        WHERE TRIM(COALESCE(receipt_number, '')) != ''
-    """)
-    return True
-
-
 def get_receipt_cleanup_items() -> dict[str, Any]:
     """Returns blank-receipt visits and duplicate-receipt groups for manual cleanup."""
     conn = get_connection()
@@ -1900,7 +1880,6 @@ def fix_visit_receipt(visit_id: int, new_receipt: str) -> dict[str, Any]:
                 new_value={"receipt_number": rcpt},
                 note="Manual receipt cleanup",
             )
-            index_created = try_create_unique_receipt_index(conn)
-        return {"ok": True, "visit_id": int(visit_id), "receipt_number": rcpt, "unique_index_active": index_created}
+        return {"ok": True, "visit_id": int(visit_id), "receipt_number": rcpt, "unique_index_active": False}
     finally:
         conn.close()

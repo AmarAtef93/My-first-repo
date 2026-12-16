@@ -8,12 +8,15 @@ block_cipher = None
 
 datas = [
     ('app_paths.py', '.'),
-    ('dist/demo_alexandria_care.db', 'data'),
-    ('data/sample_process.json', 'data'),
-    ('data/sgh_staff_master.json', 'data'),
     ('app_icon.ico', '.'),
     ('native_ui/assets', 'native_ui/assets'),
 ]
+
+# Source-only builds initialize an empty database on first launch. Release
+# builds can supply the prepared demo and optional reference files.
+for asset in ('dist/demo_alexandria_care.db', 'data/sample_process.json', 'data/sgh_staff_master.json'):
+    if os.path.isfile(os.path.join(SPECPATH, asset)):
+        datas.append((asset, 'data'))
 
 hiddenimports = ['argon2', '_argon2_cffi_bindings', 'openpyxl']
 

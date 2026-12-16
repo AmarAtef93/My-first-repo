@@ -22,7 +22,9 @@ jobs:
           python -m mypy
           python scripts/check_translations.py
       - name: Tests
-        run: python -m unittest tests.test_native_ui -v
+        run: |
+          python -m pip install starlette==1.10.0 httpx2==2.16.0
+          python -m unittest tests.test_native_ui -v
       - name: Build exe
         run: python -m PyInstaller --noconfirm HomeCarePortal.spec
       - uses: actions/upload-artifact@v4

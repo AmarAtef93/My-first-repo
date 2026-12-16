@@ -1491,11 +1491,15 @@ class NativeUiTests(unittest.TestCase):
         # regression: clicking a clinician inside the panel's own table used to crash the app
         panel.show_entity("service", "nursing", {})
         tbl = next(t for t in panel.body.findChildren(DataTable) if any(c.key == "staff_name" for c in t.columns))
-        if tbl.rows:
-            tbl.table.cellClicked.emit(0, [c.key for c in tbl.columns].index("staff_name"))
-            QTest.qWait(50)
-            self.assertEqual(panel._current[0], "clinician")
-            self.assertTrue(panel.back_btn.isVisible())
+        # Other services can have unassigned rows. Click the fixture clinician explicitly.
+        staff_row = next(i for i, row in enumerate(tbl.rows) if str(row["doctor_id"]) == "101017")
+        tbl.table.cellClicked.emit(staff_row, [c.key for c in tbl.columns].index("staff_name"))
+        for _ in range(100):
+            QTest.qWait(20)
+            if panel._current[0] == "clinician":
+                break
+        self.assertEqual(panel._current[0], "clinician")
+        self.assertTrue(panel.back_btn.isVisible())
         # every kind builds without errors, including unknown values
         from native_ui import details
         pin = row["patient_pin"]
@@ -2557,6 +2561,7 @@ class NativeUiTests(unittest.TestCase):
         try:
             with conn:
                 conn.execute(ins, ("TRG-1", "TRG-R-1"))
+                conn.execute(ins, ("TRG-1", "TRG-R-1"))  # exact repeat after the cleanup test
                 conn.execute(ins, ("TRG-1", " trg-r-1"))            # same patient: allowed (several services, one receipt)
                 conn.execute(ins, ("TRG-2", "Inpatient Bill"))
                 conn.execute(ins, ("TRG-1", "Inpatient Bill"))      # the label is exempt

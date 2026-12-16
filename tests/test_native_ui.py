@@ -162,6 +162,30 @@ class NativeUiTests(unittest.TestCase):
         from native_ui import reporting
         from openpyxl import load_workbook
 
+        # A fresh checkout has no visit history. Keep the fixture in the reporting period.
+        today = datetime.date.today().isoformat()
+        conn = db.get_connection()
+        try:
+            with conn:
+                visit_id = conn.execute(
+                    "INSERT INTO clinical_visits (patient_pin, doctor_id, visit_date, next_visit_date, "
+                    "created_at, service_type, amount, amount_paid, remaining_amount) "
+                    "VALUES (?, 'test-doctor', ?, ?, 0, 'nursing', 100, 75, 25)",
+                    (self.pin, today, today),
+                ).lastrowid
+        finally:
+            conn.close()
+
+        def remove_visit():
+            connection = db.get_connection()
+            try:
+                with connection:
+                    connection.execute("DELETE FROM clinical_visits WHERE id = ?", (visit_id,))
+            finally:
+                connection.close()
+
+        self.addCleanup(remove_visit)
+
         # Revenue numbers equal the shared query; totals row equals the sum of the rows.
         first = datetime.date.today().replace(day=1).isoformat()
         rev = reporting.revenue(first, datetime.date.today().isoformat())

@@ -43,7 +43,11 @@ def _one(sql: str, params: tuple = ()) -> dict[str, Any]:
 
 # ---- patient ---------------------------------------------------------------------------------------------
 def find_patient_pin(name: str) -> str:
-    return str(_one("SELECT pin FROM clinical_patients WHERE name = ? COLLATE NOCASE OR name_ar = ?", (name, name)).get("pin", ""))
+    if not name.strip():
+        return ""
+    matches = _q("SELECT pin FROM clinical_patients WHERE name = ? COLLATE NOCASE OR name_ar = ? LIMIT 2",
+                 (name, name))
+    return str(matches[0]["pin"]) if len(matches) == 1 else ""
 
 
 def patient(pin: str) -> dict[str, Any] | None:

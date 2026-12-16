@@ -79,9 +79,9 @@ def _patient(value: str, row: dict) -> dict[str, Any]:
     pin = str(row.get("patient_pin") or row.get("pin") or "").strip()
     if not pin:  # only a name was clicked
         pin = Q.find_patient_pin(value)
-    d = Q.patient(pin)
+    d = Q.patient(pin) if pin else None
     if not d:
-        return {"kind": "patient", "title": value or "—", "subtitle": "", "facts": [("Status", "Patient record not found")],
+        return {"kind": "patient", "title": value or "—", "subtitle": "", "facts": [("Status", "Cannot identify patient. Select by hospital PIN.")],
                 "tables": [], "links": []}
     p, tot, by_status = d["patient"], d["totals"], d["by_status"]
     temp = pin.startswith("WA-")

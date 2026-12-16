@@ -3,6 +3,10 @@
 "use strict";
 
 const AR = {
+  "Storage full or blocked. Report not saved.": "التخزين ممتلئ أو محظور. لم يتم حفظ التقرير.",
+  "Sign in as the previous clinician to recover unsent reports.": "سجل الدخول بحساب الطبيب السابق لاستعادة التقارير غير المرسلة.",
+  "Rejected reports": "تقارير مرفوضة",
+  "Retry": "إعادة المحاولة",
   "Home Care": "الرعاية المنزلية", "Sign in": "تسجيل الدخول", "Staff ID": "رقم الموظف", "PIN": "الرقم السري",
   "Sign out": "تسجيل الخروج", "Today": "اليوم", "Upcoming": "القادمة", "Earlier": "السابقة", "Refresh": "تحديث",
   "No visits assigned to you.": "لا توجد زيارات مسندة إليك.", "To report": "للإبلاغ", "Reported": "تم الإبلاغ",
@@ -36,7 +40,7 @@ const SERVICE_COLORS = { physio: "#28a848", nursing: "#10a0d8", extended: "#0d94
 
 const S = {
   get(k, d) { try { const v = localStorage.getItem("hc_" + k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } },
-  set(k, v) { try { localStorage.setItem("hc_" + k, JSON.stringify(v)); } catch (e) { /* storage full or blocked */ } },
+  set(k, v) { try { localStorage.setItem("hc_" + k, JSON.stringify(v)); return true; } catch (e) { return false; } },
   clear() { Object.keys(localStorage).filter(k => k.startsWith("hc_") && k !== "hc_lang").forEach(k => localStorage.removeItem(k)); },
 };
 let lang = S.get("lang", "en");
@@ -44,7 +48,10 @@ const t = (s) => (lang === "ar" && AR[s]) ? AR[s] : s;
 const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const $ = (sel) => document.querySelector(sel);
 const view = () => $("#view");
-const today = () => new Date().toISOString().slice(0, 10);
+const today = () => {
+  const d = new Date();
+  return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+};
 const nowHM = () => new Date().toTimeString().slice(0, 5);
 const svc = (v) => (lang === "ar" && v.service_ar) ? v.service_ar : (v.service || "");
 const uid = () => (crypto.randomUUID ? crypto.randomUUID() : String(Date.now()) + Math.random().toString(16).slice(2));
@@ -58,6 +65,7 @@ async function api(path, opts = {}) {
     resp = await fetch(path, { method: opts.method || "GET", headers, body: opts.body ? JSON.stringify(opts.body) : undefined, cache: "no-store" });
   } catch (e) { throw { offline: true, message: t("No connection. Try again when online.") }; }
   const data = await resp.json().catch(() => ({}));
+  if (path !== "/api/login" && session?.token !== S.get("session", null)?.token) throw new Error("Session changed");
   if (resp.status === 401 && path !== "/api/login") { S.set("session", null); render(); throw { message: t("Please sign in again.") }; }
   if (!resp.ok) throw { message: t(data.error || ("Error " + resp.status)) };
   return data;
@@ -71,7 +79,7 @@ function applyLang() {
 }
 
 function netBar() {
-  const out = S.get("outbox", []);
+  const out = S.get("session", null) ? S.get("outbox", []).filter(r => !r.rejected) : [];
   const online = navigator.onLine;
   const el = $("#net");
   const upd = S.get("updated", "");
@@ -83,7 +91,19 @@ function netBar() {
 }
 
 // ---- screens ---------------------------------------------------------------------------------------------------
+function startSession(s) {
+  const previous = S.get("last_sid", null);
+  if (previous !== s.staff_id) {
+    if (S.get("outbox", []).length || Object.keys(localStorage).some(k => k.startsWith("hc_draft_"))) {
+      throw new Error(t("Sign in as the previous clinician to recover unsent reports."));
+    }
+    S.clear();
+  }
+  if (!S.set("last_sid", s.staff_id) || !S.set("session", s)) throw new Error(t("Storage full or blocked. Report not saved."));
+}
+
 function renderLogin(message) {
+  view().oninput = null;
   view().innerHTML = `
     <div class="card login">
       <label for="sid">${t("Staff ID")}</label><input id="sid" inputmode="numeric" autocomplete="username" value="${esc(S.get("last_sid", ""))}">
@@ -96,7 +116,7 @@ function renderLogin(message) {
     const sid = $("#sid").value.trim(), pin = $("#pin").value.trim();
     try {
       const s = await api("/api/login", { method: "POST", body: { staff_id: sid, pin } });
-      S.set("session", s); S.set("last_sid", sid);
+      startSession(s);
       await refresh(); render();
     } catch (e) { renderLogin(e.message); }
   };
@@ -104,6 +124,7 @@ function renderLogin(message) {
 
 function statusOf(v) {
   const out = S.get("outbox", []);
+  if (out.some(r => r.rejected && r.request_id === v.request_id)) return ["nd", t("Rejected reports")];
   if (out.some(r => r.request_id === v.request_id)) return ["wait", t("Waiting to send")];
   const sent = S.get("sent", {});
   if (sent[v.request_id] || v.reported) return [sent[v.request_id] === "not_done" ? "nd" : "done", t("Reported")];
@@ -111,11 +132,15 @@ function statusOf(v) {
 }
 
 function renderList() {
+  view().oninput = null;
+  if (!S.get("session", null)) return renderLogin();
+  const rejected = S.get("outbox", []).filter(r => r.rejected);
   const visits = S.get("visits", []);
   const d = today();
   const groups = [["Today", visits.filter(v => v.date === d)], ["Upcoming", visits.filter(v => v.date > d)],
                   ["Earlier", visits.filter(v => !v.date || v.date < d)]];
   let html = `<div class="actions" style="margin-top:0"><button id="ref">${t("Refresh")}</button><button id="out" class="danger">${t("Sign out")}</button></div>`;
+  if (rejected.length) html += `<div class="msg err">${t("Rejected reports")}: ${rejected.map(r => esc(r.request_id)).join(", ")} <button id="retry">${t("Retry")}</button></div>`;
   if (!visits.length) html += `<div class="empty">${t("No visits assigned to you.")}</div>`;
   for (const [title, list] of groups) {
     if (!list.length) continue;
@@ -132,6 +157,10 @@ function renderList() {
   }
   view().innerHTML = html;
   view().querySelectorAll(".visit").forEach(b => b.onclick = () => renderVisit(b.dataset.id));
+  if (rejected.length) $("#retry").onclick = async () => {
+    await flush(true);
+    renderList();
+  };
   $("#ref").onclick = async () => { await refresh().catch(() => {}); renderList(); };
   $("#out").onclick = () => {
     if (S.get("outbox", []).length && !confirm(t("Unsent reports will be lost. Sign out anyway?"))) return;
@@ -143,8 +172,9 @@ function renderList() {
 function renderVisit(id, message) {
   const v = S.get("visits", []).find(x => x.request_id === id);
   if (!v) { renderList(); return; }
-  const draft = S.get("draft_" + id, {});
-  const already = statusOf(v)[0] !== "todo";
+  const rejected = S.get("outbox", []).find(r => r.rejected && r.request_id === id);
+  const draft = S.get("draft_" + id, rejected || {});
+  const already = !rejected && ["done", "nd"].includes(statusOf(v)[0]);
   const items = (v.items || []).map((it, i) => `<label class="check"><input type="checkbox" data-code="${esc(it.code)}" ${(!draft.procedures_done || draft.procedures_done.includes(it.code)) ? "checked" : ""}>
      <span>${esc(lang === "ar" && it.name_ar ? it.name_ar : it.name)}${it.qty > 1 ? " × " + esc(it.qty) : ""}</span></label>`).join("");
   const opt = (list, cur) => list.map(x => `<option value="${esc(x)}" ${x === cur ? "selected" : ""}>${esc(t(x))}</option>`).join("");
@@ -198,7 +228,7 @@ function renderVisit(id, message) {
     not_done_reason: $("#reason").value, notes: $("#notes").value.trim(),
   });
   const keepDraft = () => S.set("draft_" + id, collect());
-  view().addEventListener("input", keepDraft);
+  view().oninput = keepDraft;
   $("#st_done").onclick = () => { status = "done"; sync(); keepDraft(); };
   $("#st_nd").onclick = () => { status = "not_done"; sync(); keepDraft(); };
   $("#arr_now").onclick = () => { $("#arr").value = nowHM(); keepDraft(); };
@@ -210,8 +240,11 @@ function renderVisit(id, message) {
     if (r.status === "not_done" && !r.not_done_reason) return renderVisit(id, t("Choose a reason."));
     if (r.status === "done" && !r.receipt_number) return renderVisit(id, t("Enter the receipt number."));
     const out = S.get("outbox", []);
+    const index = rejected ? out.findIndex(x => x.report_id === rejected.report_id) : -1;
+    if (index >= 0) out.splice(index, 1);
     out.push({ ...r, report_id: uid(), request_id: id, written_at: new Date().toISOString() });
-    S.set("outbox", out);
+    if (!S.set("outbox", out)) return alert(t("Storage full or blocked. Report not saved."));
+    $("#save").disabled = true;
     localStorage.removeItem("hc_draft_" + id);
     flush().finally(() => { renderList(); netBar(); });
   };
@@ -227,17 +260,20 @@ async function refresh() {
 }
 
 let flushing = false;
-async function flush() {
-  const out = S.get("outbox", []);
+async function flush(retry = false) {
+  const out = S.get("outbox", []).filter(r => retry ? r.rejected : !r.rejected).slice(0, 100);
   if (!out.length || flushing || !S.get("session", null)) return;
   flushing = true;
   try {
     const res = await api("/api/reports", { method: "POST", body: { reports: out } });
-    const done = new Set([...(res.accepted || []), ...(res.refused || [])]);
+    const done = new Set(res.accepted || []);
+    const refused = new Set(res.refused || []);
     const sent = S.get("sent", {});
     out.filter(r => (res.accepted || []).includes(r.report_id)).forEach(r => { sent[r.request_id] = r.status; });
     S.set("sent", sent);
-    S.set("outbox", S.get("outbox", []).filter(r => !done.has(r.report_id)));
+    S.set("outbox", S.get("outbox", []).filter(r => !done.has(r.report_id))
+      .map(r => refused.has(r.report_id) ? { ...r, rejected: true } : r));
+    if ($("#ref")) renderList();
   } catch (e) { /* offline: try again later */ }
   finally { flushing = false; netBar(); }
 }

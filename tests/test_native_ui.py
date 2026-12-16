@@ -1434,6 +1434,7 @@ class NativeUiTests(unittest.TestCase):
         # a request visible in the Arrangement list
         arr = self._screen("arrangement")
         req = db.create_request({"patient_pin": self.pin, "service_type": "nursing"})
+        self.addCleanup(db.delete_request, req["id"])
         db.transition_request_status(req["id"], "arranging", {"assigned_staff_id": "101017"})
         win.open_screen("arrangement")
         arr.search.setText(self.pin)

@@ -10,17 +10,12 @@ import unittest
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 os.environ.setdefault("SGH_NO_MAP_TILES", "1")          # the route map never calls the tile server in tests
-_TMP = os.environ.get("HOMECARE_DATA_DIR") or tempfile.mkdtemp(prefix="sgh_hc_native_")
+_TMP = tempfile.mkdtemp(prefix="sgh_hc_native_")
 os.environ["HOMECARE_DATA_DIR"] = _TMP
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if ROOT not in sys.path:
     sys.path.insert(0, ROOT)
-
-for _fn in ("alexandria_care.db", "sgh_staff_master.json", "validated_hc_seed.json", "sample_process.json"):
-    _src, _dst = os.path.join(ROOT, "data", _fn), os.path.join(_TMP, _fn)
-    if os.path.exists(_src) and not os.path.exists(_dst):
-        shutil.copy2(_src, _dst)
 
 from PySide6.QtCore import Qt  # noqa: E402
 from PySide6.QtWidgets import QApplication, QMessageBox  # noqa: E402
@@ -62,6 +57,15 @@ class NativeUiTests(unittest.TestCase):
         cls.win.show()
         cls.pin = "NATIVE-T1"
         db.add_physio_patient(cls.pin, "Native Test Patient", 10, "physio", "0100000000", "Test", "مريض اختبار")
+
+        # Use a synthetic roster even when no local staff file has been imported.
+        conn = db.get_connection()
+        try:
+            with conn:
+                conn.executemany("INSERT OR IGNORE INTO hc_staff_master (id, name, service_type) VALUES (?, ?, 'nursing')",
+                                 [("101017", "Test Primary"), ("101038", "Test Assistant")])
+        finally:
+            conn.close()
 
     def _screen(self, key: str):
         return next(s for k, _l, s in self.win.screens if k == key)
@@ -156,12 +160,8 @@ class NativeUiTests(unittest.TestCase):
         self.assertEqual([p["pin"] for p in self._screen("patients").table.rows], [self.pin])
         self._screen("patients").search.setText("")
 
-    def test_03c_reports_build_export_and_match_shared_queries(self) -> None:
+    def _seed_nursing_visit(self):
         import datetime
-        import reports_queries
-        from native_ui import reporting
-        from openpyxl import load_workbook
-
         # A fresh checkout has no visit history. Keep the fixture in the reporting period.
         today = datetime.date.today().isoformat()
         conn = db.get_connection()
@@ -170,7 +170,7 @@ class NativeUiTests(unittest.TestCase):
                 visit_id = conn.execute(
                     "INSERT INTO clinical_visits (patient_pin, doctor_id, visit_date, next_visit_date, "
                     "created_at, service_type, amount, amount_paid, remaining_amount) "
-                    "VALUES (?, 'test-doctor', ?, ?, 0, 'nursing', 100, 75, 25)",
+                    "VALUES (?, '101017', ?, ?, 0, 'nursing', 100, 75, 25)",
                     (self.pin, today, today),
                 ).lastrowid
         finally:
@@ -186,6 +186,13 @@ class NativeUiTests(unittest.TestCase):
 
         self.addCleanup(remove_visit)
 
+    def test_03c_reports_build_export_and_match_shared_queries(self) -> None:
+        import datetime
+        import reports_queries
+        from native_ui import reporting
+        from openpyxl import load_workbook
+
+        self._seed_nursing_visit()
         # Revenue numbers equal the shared query; totals row equals the sum of the rows.
         first = datetime.date.today().replace(day=1).isoformat()
         rev = reporting.revenue(first, datetime.date.today().isoformat())
@@ -265,7 +272,9 @@ class NativeUiTests(unittest.TestCase):
         self.assertEqual(period_range("all", t), ("", ""))
         self.assertEqual(period_range("custom", t, ("2026-10-31", "2026-10-01")), ("2026-10-01", "2026-10-31"))  # swapped
 
+        self._seed_nursing_visit()
         dash = self._screen("dashboard")
+        dash.invalidate_cache()
         dash.reset_filters()  # earlier tests may have left a filter set
         self.assertEqual(dash.period.currentData(), DEFAULT_PERIOD)
 
@@ -1424,7 +1433,11 @@ class NativeUiTests(unittest.TestCase):
         panel.close_panel()
         # a request visible in the Arrangement list
         arr = self._screen("arrangement")
+        req = db.create_request({"patient_pin": self.pin, "service_type": "nursing"})
+        db.transition_request_status(req["id"], "arranging", {"assigned_staff_id": "101017"})
         win.open_screen("arrangement")
+        arr.search.setText(self.pin)
+        self.addCleanup(arr.search.clear)
         arr.refresh()
         self.assertTrue(arr.table.rows)
         row = arr.table.rows[0]

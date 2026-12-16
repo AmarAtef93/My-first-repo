@@ -58,14 +58,31 @@ class NativeUiTests(unittest.TestCase):
         cls.pin = "NATIVE-T1"
         db.add_physio_patient(cls.pin, "Native Test Patient", 10, "physio", "0100000000", "Test", "مريض اختبار")
 
+        import datetime
+        import db_core
+        for pin in ("FIX-A", "FIX-B"):
+            db.add_physio_patient(pin, "Fixture " + pin, 5)
+
         # Use a synthetic roster even when no local staff file has been imported.
         conn = db.get_connection()
         try:
             with conn:
                 conn.executemany("INSERT OR IGNORE INTO hc_staff_master (id, name, service_type) VALUES (?, ?, 'nursing')",
                                  [("101017", "Test Primary"), ("101038", "Test Assistant")])
+                # Shared history for charts, receipt cleanup, search and clinician drill-down.
+                today = datetime.date.today()
+                for pin, days, receipt in (("FIX-A", 90, "FIX-10001"), ("FIX-B", 0, "")):
+                    day = (today - datetime.timedelta(days=days)).isoformat()
+                    visit = conn.execute(
+                        "INSERT INTO clinical_visits (patient_pin, doctor_id, visit_date, next_visit_date, created_at, "
+                        "service_type, service_code, service_name, amount, amount_paid, remaining_amount, receipt_number) "
+                        "VALUES (?, '101017', ?, '', 0, 'nursing', 'EGHOC-0089', 'Short', 100, 100, 0, ?)",
+                        (pin, day, receipt))
+                    db_core.sync_visit_to_request(conn, visit.lastrowid)
         finally:
             conn.close()
+        req = db.create_request({"patient_pin": "FIX-A", "service_type": "nursing"})
+        db.transition_request_status(req["id"], "arranging", {"assigned_staff_id": "101038"})
 
     def _screen(self, key: str):
         return next(s for k, _l, s in self.win.screens if k == key)
